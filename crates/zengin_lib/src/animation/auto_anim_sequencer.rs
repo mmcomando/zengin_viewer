@@ -13,7 +13,6 @@
 
 use std::path::Path;
 
-use avian3d::prelude::LinearVelocity;
 use bevy::prelude::*;
 use dev_util::perf_debug;
 use dev_util::warn_once;
@@ -22,17 +21,26 @@ use super::{AnimationGraph, AnimationIndex, animation_name_from_path};
 use crate::PlayerCharacter;
 use crate::gameplay::objects::NpcModel;
 use crate::{
-    ArrowShot, CachedAssetHandles, MeleeHit, NpcEquippedWeapon, NpcTalentOverlay, NpcWeaponMode,
-    WeaponClass, WeaponMode, face_direction_quat, get_animation_path,
+    ArrowShot, CachedAssetHandles, NpcEquippedWeapon, NpcTalentOverlay, NpcWeaponMode, WeaponClass,
+    WeaponMode, get_animation_path,
 };
 
-use super::components::{AnimationEnds, AnimationTrigger};
+use super::components::AnimationEnds;
 use super::controller::AnimationController;
 use super::data::AnimationData;
 use super::player_melee_combo::player_melee_combo;
 use super::send_desired::send_desired_animations;
 
 use crate::AppState;
+
+mod facing;
+mod melee_hits;
+mod selection;
+
+use facing::update_model_facing;
+use melee_hits::emit_melee_hits_on_optimal_frame;
+use selection::MELEE_ATTACK_ANIMATIONS;
+pub use selection::{DesiredAnimation, MeleeAttackKind, TurnDirection};
 
 pub struct AutoAnimSequencerPlugin;
 
@@ -80,22 +88,6 @@ impl Plugin for AutoAnimSequencerPlugin {
     }
 }
 
-/// Yaw turn speed of the model while following the movement intent, radians
-/// per second.
-const TURN_SPEED: f32 = 6.0;
-
-/// Yaw turn speed while turning in place with fists, radians per second
-/// (Gothic's 90 degrees).
-const TURN_IN_PLACE_SPEED_FISTS: f32 = std::f32::consts::FRAC_PI_2;
-
-/// Yaw turn speed while turning in place with a weapon drawn, radians per
-/// second (Gothic's 180 degrees).
-const TURN_IN_PLACE_SPEED_ARMED: f32 = std::f32::consts::PI;
-
-/// Prefix of the model script event tag marking the impact frame of an attack
-/// animation (`OPTIMAL_FRAME` plus the item suffix).
-const OPTIMAL_FRAME_TRIGGER: &str = "OPTIMAL_FRAME";
-
 /// Animation graph asset with the human scheme transition graph, generated
 /// from the anims archives (see the export tool). Resolved against the crate
 /// directory so it is found regardless of the working directory.
@@ -112,174 +104,6 @@ const MANUAL_EDGES_ASSET: &str = concat!(
 
 /// Scheme used for entities whose `NpcModel.animation_scheme` is unknown.
 const DEFAULT_SCHEME: &str = "HUMANS";
-
-/// The animations the sequencer can desire, resolved to graph nodes.
-#[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DesiredAnimation {
-    /// Standing idle.
-    Stand,
-    /// Run loop.
-    Run,
-    /// Walk loop (`AI_SetWalkMode` with `NPC_WALK`).
-    Walk,
-    /// Sneak loop (`AI_SetWalkMode` with `NPC_SNEAK`).
-    Sneak,
-    /// Bow fire: the reload loop, an arrow shot on every wrap.
-    Fire,
-    /// Melee attack: the scheme swing or combo animation; hits land on its
-    /// optimal frames.
-    MeleeAttack(MeleeAttackKind),
-    /// Turn in place towards the camera direction.
-    Turn(TurnDirection),
-    /// Death: the final lying pose, reached through the scheme's death
-    /// transition when one exists.
-    Dead,
-    /// Sideways run loop that keeps the facing.
-    StrafeLeft,
-    /// Sideways run loop that keeps the facing.
-    StrafeRight,
-}
-
-/// Which way the model turns in place.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum TurnDirection {
-    Left,
-    Right,
-}
-
-impl TurnDirection {
-    /// Scheme relative turn animation names, best match first.
-    fn candidates(self) -> &'static [&'static str] {
-        match self {
-            Self::Left => &["T_RUNTURNL", "T_FISTRUNTURNL"],
-            Self::Right => &["T_RUNTURNR", "T_FISTRUNTURNR"],
-        }
-    }
-}
-
-/// Which melee attack animation to play; the animation scheme and weapon
-/// class resolve the concrete animation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum MeleeAttackKind {
-    /// The weapon's default swing; for 1H weapons it is the right swing.
-    Default,
-    /// Skill dependent 1H combo animation, one hit per combo segment.
-    Combo,
-    /// Left swing.
-    Left,
-    /// Right swing, the same animation as [`Self::Default`] for 1H weapons.
-    Right,
-    /// Unarmed and claw attack, for schemes without weapon swings.
-    Fist,
-}
-
-impl MeleeAttackKind {
-    /// Scheme relative animation names this kind may resolve to, best match
-    /// first; a scheme gets its first existing name. 1H schemes only have
-    /// left/right swings, so the default one is the right swing.
-    fn candidates(
-        self,
-        weapon_mode: WeaponMode,
-        melee_class: Option<WeaponClass>,
-    ) -> &'static [&'static str] {
-        let two_handed =
-            weapon_mode == WeaponMode::Melee && melee_class == Some(WeaponClass::TwoHanded);
-        match self {
-            Self::Default | Self::Right if two_handed => {
-                &["T_2HATTACKR", "T_1HATTACKR", "S_FISTATTACK", "T_FISTATTACK"]
-            }
-            Self::Default | Self::Right => &["T_1HATTACKR", "S_FISTATTACK", "T_FISTATTACK"],
-            Self::Combo if two_handed => {
-                &["S_2HATTACK", "T_2HATTACKR", "S_FISTATTACK", "T_FISTATTACK"]
-            }
-            Self::Combo => &["S_1HATTACK", "T_1HATTACKR", "S_FISTATTACK", "T_FISTATTACK"],
-            Self::Left if two_handed => {
-                &["T_2HATTACKL", "T_1HATTACKL", "S_FISTATTACK", "T_FISTATTACK"]
-            }
-            Self::Left => &["T_1HATTACKL", "S_FISTATTACK", "T_FISTATTACK"],
-            Self::Fist => &["S_FISTATTACK", "T_FISTATTACK"],
-        }
-    }
-}
-
-/// Animation names of every melee swing, for recognizing attack animations.
-const MELEE_ATTACK_ANIMATIONS: &[&str] = &[
-    "T_1HATTACKR",
-    "T_1HATTACKL",
-    "S_1HATTACK",
-    "T_2HATTACKR",
-    "T_2HATTACKL",
-    "S_2HATTACK",
-    "S_FISTATTACK",
-    "T_FISTATTACK",
-];
-
-impl DesiredAnimation {
-    /// Scheme relative animation names this state may resolve to, best match
-    /// first. Humans use the `S_RUN`/`T_1HATTACKR` naming, creatures the
-    /// `S_FISTRUN`/`S_FISTATTACK` one; a scheme gets its first existing name.
-    fn candidates(
-        self,
-        weapon_mode: WeaponMode,
-        melee_class: Option<WeaponClass>,
-    ) -> &'static [&'static str] {
-        match self {
-            DesiredAnimation::Stand => &["S_RUN", "S_FISTRUN", "S_FISTRUNL", "S_FISTWALK"],
-            DesiredAnimation::Run => &["S_RUNL", "S_FISTRUNL", "S_FISTRUN", "S_FISTWALK"],
-            DesiredAnimation::Walk => walk_candidates(weapon_mode),
-            DesiredAnimation::Sneak => sneak_candidates(weapon_mode),
-            DesiredAnimation::Fire => &["T_BOWRELOAD"],
-            DesiredAnimation::MeleeAttack(kind) => kind.candidates(weapon_mode, melee_class),
-            DesiredAnimation::Turn(direction) => direction.candidates(),
-            DesiredAnimation::Dead => &["S_DEAD", "S_DEADB"],
-            DesiredAnimation::StrafeLeft => strafe_candidates("L", weapon_mode),
-            DesiredAnimation::StrafeRight => strafe_candidates("R", weapon_mode),
-        }
-    }
-}
-
-/// Walk loop candidates for the drawn weapon, then the unarmed and fist
-/// fallbacks (humans use `S_WALKL`, creatures `S_FISTWALKL`).
-fn walk_candidates(weapon_mode: WeaponMode) -> &'static [&'static str] {
-    match weapon_mode {
-        WeaponMode::Melee => &["S_1HWALKL", "S_2HWALKL", "S_WALKL", "S_FISTWALKL"],
-        WeaponMode::Ranged => &["S_BOWWALKL", "S_CBOWWALKL", "S_WALKL", "S_FISTWALKL"],
-        WeaponMode::Fists => &["S_WALKL", "S_FISTWALKL"],
-    }
-}
-
-/// Sneak loop candidates for the drawn weapon, then the unarmed and fist
-/// fallbacks (humans use `S_SNEAKL`, creatures `S_FISTSNEAKL`).
-fn sneak_candidates(weapon_mode: WeaponMode) -> &'static [&'static str] {
-    match weapon_mode {
-        WeaponMode::Melee => &["S_1HSNEAKL", "S_2HSNEAKL", "S_SNEAKL", "S_FISTSNEAKL"],
-        WeaponMode::Ranged => &["S_BOWSNEAKL", "S_CBOWSNEAKL", "S_SNEAKL", "S_FISTSNEAKL"],
-        WeaponMode::Fists => &["S_SNEAKL", "S_FISTSNEAKL"],
-    }
-}
-
-/// Strafe loop candidates for the drawn weapon, then the unarmed and fist
-/// fallbacks. `side` is the animation name suffix (`L` or `R`).
-fn strafe_candidates(side: &str, weapon_mode: WeaponMode) -> &'static [&'static str] {
-    match (side, weapon_mode) {
-        ("L", WeaponMode::Melee) => &["T_1HRUNSTRAFEL", "T_RUNSTRAFEL", "T_FISTRUNSTRAFEL"],
-        ("L", WeaponMode::Ranged) => &[
-            "T_BOWRUNSTRAFEL",
-            "T_CBOWRUNSTRAFEL",
-            "T_RUNSTRAFEL",
-            "T_FISTRUNSTRAFEL",
-        ],
-        ("L", WeaponMode::Fists) => &["T_FISTRUNSTRAFEL", "T_RUNSTRAFEL"],
-        (_, WeaponMode::Melee) => &["T_1HRUNSTRAFER", "T_RUNSTRAFER", "T_FISTRUNSTRAFER"],
-        (_, WeaponMode::Ranged) => &[
-            "T_BOWRUNSTRAFER",
-            "T_CBOWRUNSTRAFER",
-            "T_RUNSTRAFER",
-            "T_FISTRUNSTRAFER",
-        ],
-        (_, WeaponMode::Fists) => &["T_FISTRUNSTRAFER", "T_RUNSTRAFER"],
-    }
-}
 
 /// Sets the desired animation of a sequencer entity; the sequencer
 /// deduplicates. `direction` may also drive the model rotation, `None` keeps
@@ -575,82 +399,6 @@ fn advance_sequencer_on_end(
     );
 }
 
-/// Emits [`MeleeHit`] when the melee swing animation crosses its optimal
-/// frame. The optimal frame is the impact moment of the swing, so the damage
-/// lands before the animation ends.
-fn emit_melee_hits_on_optimal_frame(
-    mut triggers: MessageReader<AnimationTrigger>,
-    mut hits: MessageWriter<MeleeHit>,
-    sequencers: Query<&AnimationController, With<AutoAnimSequencer>>,
-) {
-    let _perf = perf_debug!();
-    for trigger in triggers.read() {
-        if !trigger.trigger_name.starts_with(OPTIMAL_FRAME_TRIGGER) {
-            continue;
-        }
-        let Ok(controller) = sequencers.get(trigger.who) else {
-            continue;
-        };
-        if !is_melee_attack_animation(controller.current()) {
-            continue;
-        }
-        hits.write(MeleeHit {
-            shooter: trigger.who,
-        });
-    }
-}
-
-/// Rotates the entity towards its stored movement direction. The capsule is
-/// symmetric, so driving the physics body's yaw for facing is safe.
-fn update_model_facing(
-    time: Res<Time>,
-    mut sequencers: Query<(
-        &AutoAnimSequencer,
-        &mut Transform,
-        Option<&NpcWeaponMode>,
-        Option<&mut LinearVelocity>,
-    )>,
-) {
-    let perf = perf_debug!();
-    let delta = time.delta_secs();
-    for (seq, mut tr, weapon_mode, velocity) in &mut sequencers {
-        perf.increment_tag("sequencers", 1);
-        if let Some(direction) = seq.direction {
-            let target = face_direction_quat(direction);
-            let speed = model_turn_speed(seq, weapon_mode);
-            tr.rotation = tr.rotation.slerp(target, (speed * delta).min(1.0));
-        }
-        if let Some(mut velocity) = velocity {
-            velocity.x = 0.0;
-            velocity.z = 0.0;
-        }
-    }
-}
-
-/// Yaw turn speed of the model: idle turning follows the camera slowly, the
-/// movement intent turns fast.
-fn model_turn_speed(seq: &AutoAnimSequencer, weapon_mode: Option<&NpcWeaponMode>) -> f32 {
-    match seq.desired {
-        Some(DesiredAnimation::Stand | DesiredAnimation::Turn(_)) => {
-            match weapon_mode.map(|mode| mode.0) {
-                Some(WeaponMode::Melee | WeaponMode::Ranged) => TURN_IN_PLACE_SPEED_ARMED,
-                Some(WeaponMode::Fists) | None => TURN_IN_PLACE_SPEED_FISTS,
-            }
-        }
-        Some(
-            DesiredAnimation::Run
-            | DesiredAnimation::Walk
-            | DesiredAnimation::Sneak
-            | DesiredAnimation::Fire
-            | DesiredAnimation::Dead
-            | DesiredAnimation::MeleeAttack(_)
-            | DesiredAnimation::StrafeLeft
-            | DesiredAnimation::StrafeRight,
-        )
-        | None => TURN_SPEED,
-    }
-}
-
 fn preload_graph_animations(
     graph: Res<AnimationGraph>,
     mut handles: ResMut<CachedAssetHandles>,
@@ -781,6 +529,8 @@ mod tests {
     use bevy::ecs::system::RunSystemOnce;
 
     use crate::InstanceId;
+    use crate::MeleeHit;
+    use crate::animation::components::AnimationTrigger;
 
     use super::*;
 
