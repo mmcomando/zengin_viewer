@@ -1,5 +1,7 @@
 pub(crate) mod camera;
 pub(crate) mod flow;
+pub(crate) mod input;
+pub(crate) mod playback;
 pub(crate) mod sounds;
 pub(crate) mod state;
 pub(crate) mod ui;
@@ -40,8 +42,8 @@ impl Plugin for GameDialogPlugin {
             (
                 flow::show_requested_npc_dialog,
                 flow::show_closest_npc_dialog,
-                state::handle_dialog_input,
-                state::advance_dialog_playback,
+                input::handle_dialog_input,
+                playback::advance_dialog_playback,
                 flow::handle_dialog_requests,
             )
                 .chain()

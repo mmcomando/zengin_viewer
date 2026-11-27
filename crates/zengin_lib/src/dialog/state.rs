@@ -1,9 +1,5 @@
-use crate::gui::OpenTrade;
 use crate::script::symbol_id::{FunctionId, InstanceId, StringId};
 use bevy::prelude::*;
-use dev_util::perf_debug;
-use input_core::{GuiAction, GuiInputMarker};
-use leafwing_input_manager::prelude::ActionState;
 use std::collections::HashSet;
 use std::time::Duration;
 
@@ -495,45 +491,6 @@ impl DialogUiState {
     }
 }
 
-/// Options mode input: navigation and activation. In lines mode space ends
-/// the current line early
-pub fn handle_dialog_input(
-    time: Res<Time>,
-    action_state: Single<&ActionState<GuiAction>, With<GuiInputMarker>>,
-    mut dialog_ui: ResMut<DialogUiState>,
-    mut requests: MessageWriter<DialogRequest>,
-    mut voices: MessageWriter<DialogVoice>,
-    inventory_ui: Res<crate::gui::InventoryUiState>,
-) {
-    let _perf = perf_debug!();
-    if !dialog_ui.is_open() || inventory_ui.is_open() {
-        return;
-    }
-
-    // The press that opened the dialog must not select an option when the GUI
-    // input mode takes over, so it is ignored until the grace period passed or
-    // the button was released.
-    let confirm_blocked = dialog_ui
-        .confirm_selection_blocked(time.delta_secs(), action_state.pressed(&GuiAction::Confirm));
-
-    if !dialog_ui.is_showing_options() {
-        if action_state.just_pressed(&GuiAction::CancelAction) {
-            dialog_ui.stop_current_line(&mut voices, &mut requests);
-        }
-        return;
-    }
-
-    if action_state.just_pressed(&GuiAction::Up) {
-        dialog_ui.move_selection(-1);
-    }
-    if action_state.just_pressed(&GuiAction::Down) {
-        dialog_ui.move_selection(1);
-    }
-    if !confirm_blocked && action_state.just_pressed(&GuiAction::Confirm) {
-        dialog_ui.execute_selected(&mut requests);
-    }
-}
-
 /// Display time of a single dialog line: sound duration with a gap after
 /// it, but at least the minimum display time
 fn line_display_seconds(view: &DialogLineView) -> f32 {
@@ -541,28 +498,6 @@ fn line_display_seconds(view: &DialogLineView) -> f32 {
         Some(duration) => (duration + LINE_GAP_SECONDS).max(LINE_DISPLAY_SECONDS),
         None => LINE_DISPLAY_SECONDS,
     }
-}
-
-/// Advances the one line at a time playback
-pub fn advance_dialog_playback(
-    time: Res<Time>,
-    mut dialog_ui: ResMut<DialogUiState>,
-    mut voices: MessageWriter<DialogVoice>,
-    mut requests: MessageWriter<DialogRequest>,
-    mut trade_requests: MessageWriter<OpenTrade>,
-) {
-    let _perf = perf_debug!();
-    if !dialog_ui.is_open() {
-        return;
-    }
-    dialog_ui.advance_playback(time.delta(), &mut voices, &mut requests);
-    if !dialog_ui.take_pending_trade() {
-        return;
-    }
-    let (Some(player), Some(trader)) = (dialog_ui.npc_player, dialog_ui.npc_talk_to) else {
-        return;
-    };
-    trade_requests.write(OpenTrade { player, trader });
 }
 
 #[cfg(test)]
