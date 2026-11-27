@@ -1,0 +1,255 @@
+use super::*;
+
+pub(super) fn spawn_world_mesh(
+    mut spawns: MessageMutator<SpawnWorldMesh>,
+    mut commands: Commands,
+    asset_server: Res<AssetServer>,
+) {
+    let _perf = perf_debug!();
+    for spawn in spawns.read() {
+        let model = std::mem::take(&mut spawn.model);
+        commands.spawn((
+            Name::new("WorldMesh"),
+            Visibility::default(),
+            ClassifyDistance::default(),
+            ZenGinModelComponent {
+                model_handle: asset_server.add(model),
+                trimesh_collider: true,
+                ..default()
+            },
+            Transform::IDENTITY,
+            WorldMesh::default(),
+        ));
+    }
+}
+
+pub(super) fn spawn_static_models(
+    mut spawns: MessageReader<SpawnStaticModel>,
+    mut commands: Commands,
+    mut handles_map: ResMut<CachedAssetHandles>,
+    asset_server: Res<AssetServer>,
+    position_filter: Res<SpawnPositionFilter>,
+) {
+    let _perf = perf_debug!();
+    for spawn in spawns.read() {
+        if !position_filter.allows(spawn.tr.translation) {
+            continue;
+        }
+        let model_handle = handles_map.get_model_handle(&asset_server, &spawn.archetype, None);
+        let name = std::path::Path::new(&spawn.archetype)
+            .file_stem()
+            .and_then(|stem| stem.to_str())
+            .unwrap_or("StaticMesh")
+            .to_string();
+        commands.spawn((
+            Name::new(name.clone()),
+            ClassifyDistance::default(),
+            ZenGinModelComponent {
+                model_handle,
+                convex_colider: spawn.collides,
+                ..default()
+            },
+            Visibility::default(),
+            spawn.tr,
+            // Static vobs carry a `MobBase` so their identity is saved by the
+            // same payload as every other vob-backed object.
+            MobBase {
+                vob_id: spawn.vob_id,
+                vob_name: name,
+                focus_name: String::new(),
+            },
+            StaticMesh,
+        ));
+    }
+}
+
+/// Turns every queued mob vob into an entity: interactive mobs get `GameMob`,
+/// containers get `GameChest` with the loot. Both share `MobBase`, `MobPose` and
+/// a selection collider added once the model is loaded.
+pub(super) fn spawn_mobs(
+    mut spawns: MessageReader<SpawnMob>,
+    mut commands: Commands,
+    mut handles_map: ResMut<CachedAssetHandles>,
+    asset_server: Res<AssetServer>,
+    animation_files: Res<AnimationFiles>,
+    position_filter: Res<SpawnPositionFilter>,
+) {
+    let _perf = perf_debug!();
+    let mobs: Vec<SpawnMob> = spawns.read().cloned().collect();
+    for mob in mobs {
+        if !position_filter.allows(mob.tr.translation) {
+            continue;
+        }
+        let SpawnMob {
+            base,
+            tr,
+            archetype,
+            visual_hidden,
+            collides,
+            scheme,
+            visual_stem,
+            state_num,
+            kind,
+        } = mob;
+        let no_move = match &kind {
+            MobSpawnKind::Interactive(interactive) => interactive.no_move,
+            MobSpawnKind::Container(_) => false,
+        };
+        let model_handle = (!archetype.is_empty())
+            .then(|| handles_map.get_model_handle(&asset_server, &archetype, None));
+        let name = if base.vob_name.is_empty() {
+            base.focus_name.clone()
+        } else {
+            base.vob_name.clone()
+        };
+        let mut entity = commands.spawn((
+            Name::new(name),
+            ClassifyDistance::default(),
+            base,
+            MobPose {
+                scheme,
+                visual_stem: visual_stem.clone(),
+                state_num,
+                positions: None,
+                rendered_origin: Vec3::ZERO,
+                no_move,
+                state: 0,
+            },
+            Visibility::default(),
+            tr,
+        ));
+        match kind {
+            MobSpawnKind::Interactive(interactive) => {
+                let InteractiveSpawn {
+                    use_with_item,
+                    on_state_func,
+                    condition_func,
+                    rewind,
+                    trigger_target,
+                    auto_end,
+                    ..
+                } = interactive;
+                entity.insert((
+                    GameMob {
+                        use_with_item,
+                        on_state_func,
+                        condition_func,
+                        rewind,
+                        trigger_target,
+                        trigger_fired: false,
+                        auto_end,
+                    },
+                    // Placeholder until the model bounds add the real collider.
+                    Collider::sphere(0.5),
+                    CollisionLayers::from_bits(SELECTABLE, 0),
+                ));
+            }
+            MobSpawnKind::Container(container) => {
+                entity.insert(GameChest {
+                    locked: container.locked,
+                    key: container.key,
+                    pick_string: container.pick_string,
+                    cracked: container.cracked,
+                    items: container.items,
+                });
+            }
+        }
+        if let Some(model_handle) = model_handle {
+            // Hidden vobs keep their model only for the `ZS_POS*` attachment
+            // nodes: no mesh children, no state animation.
+            if visual_hidden {
+                entity.insert(MobHiddenModel(model_handle));
+                continue;
+            }
+            let animation_handle = mob_state_animation(
+                &animation_files,
+                &mut handles_map,
+                &asset_server,
+                &visual_stem,
+                0,
+            );
+            entity.insert(ZenGinModelComponent {
+                model_handle,
+                convex_colider: collides,
+                animation_handle,
+                ..default()
+            });
+            entity.insert(MobAnimation {
+                stem: visual_stem,
+                state: 0,
+            });
+        }
+    }
+}
+
+/// Publishes named container contents for `Mob_HasItems`. Unnamed chests are
+/// skipped, they have no key the scripts could use.
+pub(super) fn sync_script_containers(
+    gothic_script: Option<Res<ScriptResource>>,
+    chests: Query<(&GameChest, &MobBase)>,
+    added: Query<(), Added<GameChest>>,
+    changed: Query<(), Changed<GameChest>>,
+    mut removed: RemovedComponents<GameChest>,
+    mut initialized: Local<bool>,
+) {
+    let _perf = perf_debug!();
+    let dirty =
+        !*initialized || !added.is_empty() || !changed.is_empty() || removed.read().count() > 0;
+    if !dirty {
+        return;
+    }
+    let Some(gothic_script) = gothic_script else {
+        return;
+    };
+    let containers = chests
+        .iter()
+        .filter(|(_, base)| !base.vob_name.is_empty())
+        .map(|(chest, base)| (base.vob_name.to_lowercase(), chest.items.clone()))
+        .collect();
+    gothic_script.lock().set_containers(containers);
+    *initialized = true;
+}
+
+pub(super) fn spawn_movers(
+    mut spawns: MessageReader<SpawnMover>,
+    mut commands: Commands,
+    mut handles_map: ResMut<CachedAssetHandles>,
+    asset_server: Res<AssetServer>,
+    position_filter: Res<SpawnPositionFilter>,
+) {
+    let _perf = perf_debug!();
+    for spawn in spawns.read() {
+        if !position_filter.allows(spawn.tr.translation) {
+            continue;
+        }
+        let model_handle = (!spawn.archetype.is_empty())
+            .then(|| handles_map.get_model_handle(&asset_server, &spawn.archetype, None));
+        let mut entity = commands.spawn((
+            Name::new(spawn.name.clone()),
+            ClassifyDistance::default(),
+            MobBase {
+                vob_id: spawn.vob_id,
+                vob_name: spawn.name.clone(),
+                focus_name: String::new(),
+            },
+            StaticMesh,
+            Visibility::default(),
+            spawn.tr,
+            GameMover::new(
+                spawn.name.clone(),
+                spawn.keyframes.clone(),
+                spawn.tr,
+                spawn.speed,
+                spawn.start_enabled,
+                spawn.behavior,
+            ),
+        ));
+        if let Some(model_handle) = model_handle {
+            entity.insert(ZenGinModelComponent {
+                model_handle,
+                convex_colider: spawn.collides,
+                ..default()
+            });
+        }
+    }
+}
