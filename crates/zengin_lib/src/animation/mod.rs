@@ -1,4 +1,4 @@
-pub(crate) mod animation_graph_nodes;
+pub(crate) mod animation_graph;
 pub(crate) mod animation_sounds;
 pub(crate) mod animation_triggers;
 pub(crate) mod auto_anim_sequencer;
@@ -22,7 +22,7 @@ use crate::gameplay::character::move_and_slide;
 use components::AnimationTrigger;
 use locomotion::{compute_animations, update_animations};
 
-pub use animation_graph_nodes::{AnimationGraph, AnimationIndex};
+pub use animation_graph::{AnimationGraph, AnimationIndex};
 pub use animation_sounds::play_animation_sounds;
 pub use animation_triggers::{
     AnimationTriggers, AnimationTriggersPlugin, animation_name_from_path,
