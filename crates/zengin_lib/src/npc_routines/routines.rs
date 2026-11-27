@@ -1,33 +1,33 @@
 //! Waypoint routines: active routine entries, their waypoint targets, routine
 //! state execution and `AI_GoToWP` path following.
 
+mod animation;
+mod look_at;
+mod path;
+
+pub use animation::{
+    has_animation, queue_named_animation, queue_root_motion_animation, queue_stand_animation,
+};
+pub use look_at::{NpcLookAt, apply_look_at, apply_turn_to_npc};
+pub use path::{NpcPath, NpcWalkMode, move_along_path};
+
 use std::collections::{HashMap, HashSet};
 use std::sync::PoisonError;
 
 use bevy::prelude::*;
 
 use crate::GameNpc;
-use crate::PlayerCharacter;
-use crate::common::{
-    animation_file_name, choose_animation_scheme, face_direction_quat, get_animation_path,
-};
-use crate::gameplay::character::NpcPhysicsMarker;
 use crate::gameplay::distance::DistanceNear;
 use crate::gameplay::game_time::GameTime;
-use crate::gameplay::objects::NpcModel;
 use crate::instance_index::InstanceIndex;
 use crate::npc_actions::{ExecutingActionMarker, NpcActionQueue, NpcItemUse};
-use crate::npc_routines::overlay::{AnimationFiles, NpcOverlay};
-use crate::resources::CachedAssetHandles;
 use crate::script::component::ScriptResource;
 use crate::script::manager::ScriptManager;
-use crate::script::state::{
-    RoutineEntry, RoutineFunctions, ScriptFreePoint, StartStateChange, TurnToNpcChange,
-};
+use crate::script::state::{RoutineEntry, RoutineFunctions, ScriptFreePoint, StartStateChange};
 use crate::script::string_value::StringCanon;
 use crate::script::symbol_id::FunctionId;
-use crate::waypoint_graph::{Spots, WaypointGraph};
-use crate::{AnimationController, AutoAnimSequencer, DesiredAnimation, SetDesiredAnimation};
+use crate::waypoint_graph::Spots;
+use crate::{AnimationController, AutoAnimSequencer};
 use crate::{DialogUiState, InstanceId, NpcCorpseMarker};
 use dev_util::perf_debug;
 use dev_util::warn_once;
@@ -777,248 +777,3 @@ pub fn restore_routine_stand(
 
 /// Standing body state animation fallback, `S_RUN` is the human idle.
 pub const STANDING_ANIMATION: &str = "S_RUN";
-
-/// Entity the npc currently looks at (`AI_LookAtNPC`), maintained by the script
-/// bridge. Absent when the npc looks at nothing.
-#[derive(Component)]
-pub struct NpcLookAt(pub Entity);
-
-/// Rotates npcs to face their [`NpcLookAt`] target. The player visual (a child) is
-/// skipped on purpose: rotating it would fight the player controller. When the
-/// target entity is gone the npc stops looking. The target is maintained by the
-/// script bridge.
-pub fn apply_look_at(
-    mut commands: Commands,
-    mut npcs: Query<
-        (Entity, &NpcLookAt, &GlobalTransform, &mut Transform),
-        Without<PlayerCharacter>,
-    >,
-    transforms: Query<&GlobalTransform>,
-) {
-    let _perf = perf_debug!();
-    for (entity, look_at, npc_tr, mut tr) in &mut npcs {
-        let Ok(target_tr) = transforms.get(look_at.0) else {
-            // Target entity was destroyed, stop looking at it
-            commands.entity(entity).remove::<NpcLookAt>();
-            continue;
-        };
-        let direction = target_tr.translation() - npc_tr.translation();
-        if direction.length_squared() < 1e-4 {
-            continue;
-        }
-        tr.rotation = face_direction_quat(direction);
-    }
-}
-
-/// Rotates npcs once to face their `AI_TurnToNPC` target, including the player.
-pub fn apply_turn_to_npc(
-    mut changes: MessageReader<TurnToNpcChange>,
-    index: Res<InstanceIndex>,
-    mut npcs: Query<(&GlobalTransform, &mut Transform)>,
-    targets: Query<&GlobalTransform>,
-) {
-    let _perf = perf_debug!();
-    for change in changes.read() {
-        let Some(target_entity) = index.npcs(change.target).first().copied() else {
-            warn!(
-                "AI_TurnToNPC target({}) has no entity, npc({})",
-                change.target, change.instance_id
-            );
-            continue;
-        };
-        let Ok(target) = targets.get(target_entity) else {
-            continue;
-        };
-        for &entity in index.npcs(change.instance_id) {
-            let Ok((npc_global, mut tr)) = npcs.get_mut(entity) else {
-                continue;
-            };
-            let direction = target.translation() - npc_global.translation();
-            if direction.length_squared() < 1e-4 {
-                continue;
-            }
-            tr.rotation = face_direction_quat(direction);
-        }
-    }
-}
-
-/// Walk mode requested by the script (`AI_SetWalkMode`), mirrored from the
-/// script runtime state by the bridge. `0` run, `1` walk, `2` sneak.
-#[derive(Component, Clone, Copy, Default)]
-pub struct NpcWalkMode(pub i32);
-
-/// Distance to the next path node under which the npc advances along the path.
-const PATH_NODE_REACHED_DISTANCE: f32 = 0.5;
-
-/// Remaining waypoint node indices an npc walks through (`AI_GoToWP`).
-#[derive(Component, Default)]
-pub struct NpcPath {
-    nodes: Vec<usize>,
-    /// World position walked to after the last graph node, used for targets that
-    /// are not part of the way net (spots).
-    target: Option<Vec3>,
-}
-
-impl NpcPath {
-    pub fn new(nodes: Vec<usize>) -> Self {
-        Self {
-            nodes,
-            target: None,
-        }
-    }
-
-    pub fn with_target(nodes: Vec<usize>, target: Vec3) -> Self {
-        Self {
-            nodes,
-            target: Some(target),
-        }
-    }
-}
-
-/// Moves npcs along their [`NpcPath`]. The npc is moved by the root motion of
-/// the run animation through the [`AutoAnimSequencer`]. The npc faces the next
-/// node, keeps its height from the path nodes and restores the standing idle on
-/// arrival. The body offset matches npc placement, otherwise they would float
-/// above the ground while moving.
-#[allow(clippy::type_complexity)]
-pub fn move_along_path(
-    graph: Res<WaypointGraph>,
-    mut commands: Commands,
-    mut desired: MessageWriter<SetDesiredAnimation>,
-    mut npcs: Query<
-        (
-            Entity,
-            &mut Transform,
-            &mut NpcPath,
-            &mut AutoAnimSequencer,
-            &mut AnimationController,
-            Option<&NpcWalkMode>,
-            Option<&NpcPhysicsMarker>,
-        ),
-        Without<NpcCorpseMarker>,
-    >,
-) {
-    let perf = perf_debug!();
-    for (entity, mut transform, mut path, mut sequencer, mut controller, walk_mode, physics) in
-        &mut npcs
-    {
-        perf.increment_tag("npcs", 1);
-        let Some(direction) =
-            direction_to_next_node(&mut transform, &mut path, &graph, physics.is_none())
-        else {
-            perf.increment_tag("finished", 1);
-            // The path is done, restore the standing idle
-            commands.entity(entity).remove::<NpcPath>();
-            controller.set_root_motion(false);
-            queue_stand_animation(&mut sequencer);
-            continue;
-        };
-        transform.rotation = face_direction_quat(direction);
-        let animation = match walk_mode.map_or(0, |mode| mode.0) {
-            1 => DesiredAnimation::Walk,
-            2 => DesiredAnimation::Sneak,
-            _ => DesiredAnimation::Run,
-        };
-        queue_root_motion_animation(&mut desired, entity, &mut controller, animation, None);
-    }
-}
-
-/// Removes already reached nodes from the front of the path and returns the
-/// direction to the next one, `None` once the path is complete. Without a
-/// physics body the npc height is taken from the current path node, root motion
-/// only moves it horizontally. A physics npc follows the terrain instead, so its
-/// height is left to gravity and ground detection.
-fn direction_to_next_node(
-    transform: &mut Transform,
-    path: &mut NpcPath,
-    graph: &WaypointGraph,
-    snap_height: bool,
-) -> Option<Vec3> {
-    while let Some(node) = path.nodes.first().copied() {
-        let target = graph.nodes[node].position + Vec3::Y * NPC_BODY_Y_OFFSET;
-        if snap_height {
-            transform.translation.y = target.y;
-        }
-        let to_target = target - transform.translation;
-        let horizontal = Vec3::new(to_target.x, 0.0, to_target.z);
-        let distance = horizontal.length();
-        if distance <= PATH_NODE_REACHED_DISTANCE {
-            path.nodes.remove(0);
-            continue;
-        }
-        return Some(horizontal / distance);
-    }
-    let target = path.target?;
-    if snap_height {
-        transform.translation.y = target.y;
-    }
-    let to_target = target - transform.translation;
-    let horizontal = Vec3::new(to_target.x, 0.0, to_target.z);
-    let distance = horizontal.length();
-    if distance <= PATH_NODE_REACHED_DISTANCE {
-        path.target = None;
-        return None;
-    }
-    Some(horizontal / distance)
-}
-
-/// Queues an animation resolved through the npc scheme and its overlay.
-pub fn queue_named_animation(
-    controller: &mut AnimationController,
-    model: &NpcModel,
-    overlay: Option<&NpcOverlay>,
-    files: &AnimationFiles,
-    handles: &mut CachedAssetHandles,
-    asset_server: &AssetServer,
-    animation: &str,
-) {
-    let Some(scheme) = model.animation_scheme.as_deref() else {
-        return;
-    };
-    let overlay = overlay.and_then(|overlay| overlay.0.as_deref());
-    let scheme = choose_animation_scheme(scheme, overlay, animation, &files.0);
-    let path = get_animation_path(scheme, animation);
-    controller.queue_next(handles.get_animation_handle(asset_server, &path), true);
-}
-
-/// True when the npc scheme (or its overlay scheme) has `animation` in the
-/// compiled anim archive. Scripts request animations unconditionally, not every
-/// scheme ships every variant (e.g. `SHADOW` has no `T_PERCEPTION`).
-pub fn has_animation(
-    model: &NpcModel,
-    overlay: Option<&NpcOverlay>,
-    files: &AnimationFiles,
-    animation: &str,
-) -> bool {
-    let Some(base) = model.animation_scheme.as_deref() else {
-        return false;
-    };
-    let overlay = overlay.and_then(|overlay| overlay.0.as_deref());
-    let scheme = choose_animation_scheme(base, overlay, animation, &files.0);
-    files.0.contains(&animation_file_name(scheme, animation))
-}
-
-/// Switches the npc back to its standing idle after a path.
-pub fn queue_stand_animation(sequencer: &mut AutoAnimSequencer) {
-    sequencer.set_desired_now(DesiredAnimation::Stand);
-}
-
-/// Enables root motion and requests `animation`, which is re-issued every frame
-/// with `force_change` so animations that are still loading are not skipped.
-pub fn queue_root_motion_animation(
-    desired: &mut MessageWriter<SetDesiredAnimation>,
-    entity: Entity,
-    controller: &mut AnimationController,
-    animation: DesiredAnimation,
-    direction: Option<Vec3>,
-) {
-    // The sequencer outlives a single action, so root motion has to be
-    // re-enabled every time the npc starts moving again.
-    controller.set_root_motion(true);
-    desired.write(SetDesiredAnimation {
-        who: entity,
-        animation,
-        force_change: true,
-        direction,
-    });
-}
