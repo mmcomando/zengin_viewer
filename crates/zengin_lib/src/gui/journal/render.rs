@@ -1,4 +1,3 @@
-use bevy::color::Alpha;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
@@ -8,7 +7,9 @@ use crate::{
     MENU_ITEM_FLAG_TXT_CENTER, MENU_SCRIPT_DIV, MenuDefinition, MenuItemDefinition,
     get_full_texture_path,
 };
-use dev_util::ui_kit::{UiText, follow_selected_row, set_text, set_text_color, set_visibility};
+use dev_util::ui_kit::{
+    UiText, follow_selected_row, set_text, set_text_color, set_visibility, white_with_alpha,
+};
 
 use super::data::JournalMenuData;
 use super::spawn::{
@@ -494,10 +495,6 @@ fn full_area_node() -> Node {
         height: Val::Percent(100.0),
         ..default()
     }
-}
-
-fn white_with_alpha(alpha: u8) -> Color {
-    Color::WHITE.with_alpha(f32::from(alpha) / 255.0)
 }
 
 /// Containers must inherit the root's visibility, `Visibility::Visible` would

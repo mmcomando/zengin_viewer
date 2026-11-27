@@ -1,13 +1,12 @@
 //! Shared layout and item painting of a MENU.DAT screen definition.
 
-use bevy::color::Alpha;
 use bevy::prelude::*;
 
 use crate::{
     MENU_FLAG_ALIGN_CENTER, MENU_FLAG_DONT_SCALE_DIM, MENU_ITEM_FLAG_TXT_CENTER, MENU_SCRIPT_DIV,
     MenuDefinition, MenuItemDefinition, get_full_texture_path,
 };
-use dev_util::ui_kit::UiText;
+use dev_util::ui_kit::{UiText, white_with_alpha};
 
 /// Text entity spawned for one menu item, `slot` is the item index in the
 /// screen's `items[]` array.
@@ -189,10 +188,6 @@ fn spawn_item(
 fn item_dimension(value: i32, default: i32) -> f32 {
     let value = if value == -1 { default } else { value };
     value.max(0) as f32
-}
-
-fn white_with_alpha(alpha: u8) -> Color {
-    Color::WHITE.with_alpha(f32::from(alpha) / 255.0)
 }
 
 #[cfg(test)]

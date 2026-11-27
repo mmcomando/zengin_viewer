@@ -2,6 +2,7 @@
 //! setters, the common text node bundle and the layout operations every screen
 //! repeats.
 
+use bevy::color::Alpha;
 use bevy::prelude::*;
 
 /// Drop shadow behind screen texts so they stay readable over the world.
@@ -103,6 +104,11 @@ pub fn follow_selected_row(
     if (scroll.0.y - y).abs() > f32::EPSILON {
         scroll.0.y = y;
     }
+}
+
+/// Opaque white with the given 8-bit alpha.
+pub fn white_with_alpha(alpha: u8) -> Color {
+    Color::WHITE.with_alpha(f32::from(alpha) / 255.0)
 }
 
 /// Full-screen, initially hidden node that an overlay screen hangs its panels
