@@ -11,34 +11,30 @@ use super::position::{RoughPositionXZ, ViewpointPosition};
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ResidencySet {
     UpdatePositions,
-    SyncPositions,
     Tick,
 }
 
-/// Refreshes [`RoughPositionXZ`] from [`GlobalTransform`] when the meter cell
-/// changes.
-pub fn update_rough_positions(mut query: Query<(&GlobalTransform, &mut RoughPositionXZ)>) {
-    let _perf = perf_debug!();
-    for (transform, mut position) in &mut query {
-        let next = RoughPositionXZ::from_world(transform.translation());
-        if *position != next {
-            *position = next;
-        }
-    }
-}
-
-/// Copies changed rough positions into the manager.
+/// Refreshes [`RoughPositionXZ`] from the entity's local [`Transform`] and
+/// forwards meter-cell changes to the manager.
+///
+/// Managed entities are expected to be roots; a parented entity would need its
+/// global transform instead.
 #[allow(clippy::type_complexity)]
-pub fn sync_position_changes(
-    query: Query<
-        (&StreamingProxy, &RoughPositionXZ),
-        Or<(Changed<RoughPositionXZ>, Added<StreamingProxy>)>,
+pub fn update_and_sync_positions(
+    mut query: Query<
+        (&StreamingProxy, &Transform, &mut RoughPositionXZ),
+        Or<(Changed<Transform>, Added<StreamingProxy>)>,
     >,
     mut manager: ResMut<ResidencyManager>,
 ) {
     let _perf = perf_debug!();
-    for (proxy, position) in &query {
-        manager.set_position(proxy.handle, *position);
+    for (proxy, transform, mut position) in &mut query {
+        let next = RoughPositionXZ::from_world(transform.translation);
+        if *position == next {
+            continue;
+        }
+        *position = next;
+        manager.set_position(proxy.handle, next);
     }
 }
 

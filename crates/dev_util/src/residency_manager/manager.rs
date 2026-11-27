@@ -1,4 +1,4 @@
-use std::collections::{HashSet, VecDeque};
+use std::collections::VecDeque;
 
 use bevy::prelude::Resource;
 use slotmap::SlotMap;
@@ -29,9 +29,9 @@ pub struct ResidencyManager {
     entries: SlotMap<ResidencyHandle, Entry>,
     queues: Vec<VecDeque<Scheduled>>,
     immediate: Vec<ResidencyHandle>,
-    immediate_set: HashSet<ResidencyHandle>,
     requests: VecDeque<ResidencyRequest>,
     config: ResidencyConfig,
+    thresholds: Thresholds,
     next_serial: u64,
     viewpoint: RoughPositionXZ,
 }
@@ -40,14 +40,16 @@ struct Entry {
     state: ResidencyState,
     position: RoughPositionXZ,
     radius: f32,
-    significance: Option<f32>,
+    inv_radius_squared: f32,
+    significance_squared: Option<f32>,
     tier: usize,
     serial: u64,
+    pending_immediate: bool,
 }
 
 impl Entry {
-    fn significance_at(&self, viewpoint: RoughPositionXZ) -> f32 {
-        self.position.distance(viewpoint) / self.radius
+    fn significance_squared_at(&self, viewpoint: RoughPositionXZ) -> f32 {
+        (self.position.distance_squared(viewpoint) as f32) * self.inv_radius_squared
     }
 }
 
@@ -57,8 +59,74 @@ struct Scheduled {
     serial: u64,
 }
 
+struct Thresholds {
+    despawn_squared: f32,
+    spawn_squared: f32,
+    tier_max_squared: Vec<f32>,
+    tier_low_squared: Vec<f32>,
+    tier_high_squared: Vec<f32>,
+    hysteresis: f32,
+}
+
+impl Thresholds {
+    fn new(config: &ResidencyConfig) -> Self {
+        let hysteresis = config.tier_hysteresis.clamp(0.0, 0.5);
+        let square = |value: f32| value * value;
+        Self {
+            despawn_squared: square(config.despawn_significance),
+            spawn_squared: square(config.spawn_significance),
+            tier_max_squared: config
+                .tiers
+                .iter()
+                .map(|tier| square(tier.max_significance))
+                .collect(),
+            tier_low_squared: config
+                .tiers
+                .iter()
+                .map(|tier| square(tier.max_significance * (1.0 - hysteresis)))
+                .collect(),
+            tier_high_squared: config
+                .tiers
+                .iter()
+                .map(|tier| square(tier.max_significance * (1.0 + hysteresis)))
+                .collect(),
+            hysteresis,
+        }
+    }
+
+    fn nominal_tier(&self, significance_squared: f32) -> usize {
+        self.tier_max_squared
+            .iter()
+            .position(|max| significance_squared <= *max)
+            .unwrap_or_else(|| self.tier_max_squared.len().saturating_sub(1))
+    }
+
+    fn target_tier(&self, significance_squared: f32, current: usize) -> usize {
+        let last_tier = self.tier_max_squared.len().saturating_sub(1);
+        let nominal = self.nominal_tier(significance_squared);
+        if nominal == current || current >= self.tier_max_squared.len() {
+            return nominal.min(last_tier);
+        }
+        if self.hysteresis == 0.0 {
+            return nominal;
+        }
+        if nominal < current {
+            if significance_squared < self.tier_low_squared[nominal] {
+                nominal
+            } else {
+                current
+            }
+        } else if significance_squared > self.tier_high_squared[current] {
+            nominal
+        } else {
+            current
+        }
+    }
+}
+
 /// Bounding radius in meters used until the caller sets another one.
 const DEFAULT_RADIUS: f32 = 1.0;
+const DEFAULT_INV_RADIUS_SQUARED: f32 = 1.0;
 
 // Perf field names for the first eight tiers; extra tiers share the fallback
 // names returned by the helpers below.
@@ -106,18 +174,23 @@ impl ResidencyManager {
             "residency tier thresholds must be strictly ascending"
         );
         debug_assert!(
+            config.tiers.iter().all(|tier| tier.max_significance >= 0.0),
+            "residency tier thresholds must be non-negative"
+        );
+        debug_assert!(
             config.despawn_significance >= config.spawn_significance,
             "residency despawn threshold must not be below the spawn threshold"
         );
 
         let queues = config.tiers.iter().map(|_| VecDeque::new()).collect();
+        let thresholds = Thresholds::new(&config);
         Self {
             entries: SlotMap::with_key(),
             queues,
             immediate: Vec::new(),
-            immediate_set: HashSet::new(),
             requests: VecDeque::new(),
             config,
+            thresholds,
             next_serial: 0,
             viewpoint: RoughPositionXZ::default(),
         }
@@ -139,12 +212,12 @@ impl ResidencyManager {
 
     /// Removes the handle and all of its scheduling state.
     pub fn remove(&mut self, handle: ResidencyHandle) -> bool {
-        self.immediate_set.remove(&handle);
         self.entries.remove(handle).is_some()
     }
 
     /// Updates the rough position and evaluates the handle on the next tick.
     pub fn set_position(&mut self, handle: ResidencyHandle, position: RoughPositionXZ) -> bool {
+        let mut schedule = false;
         {
             let Some(entry) = self.entries.get_mut(handle) else {
                 return false;
@@ -153,8 +226,14 @@ impl ResidencyManager {
                 return true;
             }
             entry.position = position;
+            if !entry.pending_immediate {
+                entry.pending_immediate = true;
+                schedule = true;
+            }
         }
-        self.schedule_immediate(handle);
+        if schedule {
+            self.immediate.push(handle);
+        }
         true
     }
 
@@ -170,6 +249,7 @@ impl ResidencyManager {
             );
             return false;
         }
+        let mut schedule = false;
         {
             let Some(entry) = self.entries.get_mut(handle) else {
                 return false;
@@ -178,8 +258,15 @@ impl ResidencyManager {
                 return true;
             }
             entry.radius = radius;
+            entry.inv_radius_squared = 1.0 / (radius * radius);
+            if !entry.pending_immediate {
+                entry.pending_immediate = true;
+                schedule = true;
+            }
         }
-        self.schedule_immediate(handle);
+        if schedule {
+            self.immediate.push(handle);
+        }
         true
     }
 
@@ -191,7 +278,6 @@ impl ResidencyManager {
             queue.clear();
         }
         self.immediate.clear();
-        self.immediate_set.clear();
         self.requests.clear();
         self.next_serial = 0;
         self.viewpoint = RoughPositionXZ::default();
@@ -224,18 +310,31 @@ impl ResidencyManager {
 
     /// Significance from the last evaluation, `None` until the handle has been
     /// evaluated.
-    pub fn significance(&self, handle: ResidencyHandle) -> Option<f32> {
+    pub fn significance_squared(&self, handle: ResidencyHandle) -> Option<f32> {
         self.entries
             .get(handle)
-            .and_then(|entry| entry.significance)
+            .and_then(|entry| entry.significance_squared)
+    }
+
+    /// Significance from the last evaluation, `None` until the handle has been
+    /// evaluated.
+    pub fn significance(&self, handle: ResidencyHandle) -> Option<f32> {
+        self.significance_squared(handle).map(f32::sqrt)
+    }
+
+    /// Squared distance in meters from the current viewpoint to the stored rough
+    /// position.
+    pub fn distance_squared(&self, handle: ResidencyHandle) -> Option<i64> {
+        self.entries
+            .get(handle)
+            .map(|entry| entry.position.distance_squared(self.viewpoint))
     }
 
     /// Distance in meters from the current viewpoint to the stored rough
     /// position.
     pub fn distance(&self, handle: ResidencyHandle) -> Option<f32> {
-        self.entries
-            .get(handle)
-            .map(|entry| entry.position.distance(self.viewpoint))
+        self.distance_squared(handle)
+            .map(|distance| (distance as f64).sqrt() as f32)
     }
 
     pub fn tier(&self, handle: ResidencyHandle) -> Option<usize> {
@@ -276,9 +375,8 @@ impl ResidencyManager {
 
         let immediate = std::mem::take(&mut self.immediate);
         perf.record_count("immediate", immediate.len());
-        self.immediate_set.clear();
         for handle in immediate {
-            self.evaluate(handle);
+            self.evaluate(handle, None);
         }
 
         for tier in 0..self.queues.len() {
@@ -290,12 +388,7 @@ impl ResidencyManager {
                 let Some(scheduled) = self.queues[tier].pop_front() else {
                     break;
                 };
-                let current = self
-                    .entries
-                    .get(scheduled.handle)
-                    .is_some_and(|entry| entry.serial == scheduled.serial);
-                if current {
-                    self.evaluate(scheduled.handle);
+                if self.evaluate(scheduled.handle, Some(scheduled.serial)) {
                     evaluated += 1;
                 }
             }
@@ -308,123 +401,56 @@ impl ResidencyManager {
             state,
             position,
             radius: DEFAULT_RADIUS,
-            significance: None,
+            inv_radius_squared: DEFAULT_INV_RADIUS_SQUARED,
+            significance_squared: None,
             tier: 0,
             serial: 0,
+            pending_immediate: true,
         });
-        self.schedule_immediate(handle);
+        self.immediate.push(handle);
         handle
     }
 
-    fn schedule_immediate(&mut self, handle: ResidencyHandle) {
-        if self.immediate_set.insert(handle) {
-            self.immediate.push(handle);
-        }
-    }
-
-    fn evaluate(&mut self, handle: ResidencyHandle) {
-        let Some((state, tier)) = self
-            .entries
-            .get(handle)
-            .map(|entry| (entry.state, entry.tier))
-        else {
-            return;
-        };
-        let significance = self.refresh_significance(handle);
-        match state {
-            ResidencyState::Present if significance > self.config.despawn_significance => {
-                self.request(handle, ResidencyState::Stored);
-            }
-            ResidencyState::Stored if significance < self.config.spawn_significance => {
-                self.request(handle, ResidencyState::Present);
-            }
-            _ => {}
-        }
-
-        self.enqueue(handle, significance, tier);
-    }
-
-    fn refresh_significance(&mut self, handle: ResidencyHandle) -> f32 {
+    fn evaluate(&mut self, handle: ResidencyHandle, expected_serial: Option<u64>) -> bool {
         let viewpoint = self.viewpoint;
+        let thresholds = &self.thresholds;
         let Some(entry) = self.entries.get_mut(handle) else {
-            return f32::INFINITY;
+            return false;
         };
-        let significance = entry.significance_at(viewpoint);
-        entry.significance = Some(significance);
-        significance
-    }
-
-    fn request(&mut self, handle: ResidencyHandle, state: ResidencyState) {
-        let request = match state {
-            ResidencyState::Stored => ResidencyRequest::Despawn(handle),
-            ResidencyState::Present => ResidencyRequest::Spawn(handle),
-        };
-        let serial = self.take_serial();
-        {
-            let Some(entry) = self.entries.get_mut(handle) else {
-                return;
-            };
-            entry.state = state;
-            entry.serial = serial;
-        }
-        self.requests.push_back(request);
-    }
-
-    fn enqueue(&mut self, handle: ResidencyHandle, significance: f32, current_tier: usize) {
-        let tier = self.target_tier(significance, current_tier);
-        let serial = self.take_serial();
-        let Some(entry) = self.entries.get_mut(handle) else {
-            return;
-        };
-        entry.serial = serial;
-        entry.tier = tier;
-        self.queues[tier].push_back(Scheduled { handle, serial });
-    }
-
-    /// Keeps the current tier unless the new tier's edge was crossed by at least
-    /// the hysteresis margin.
-    fn target_tier(&self, significance: f32, current: usize) -> usize {
-        let last_tier = self.config.tiers.len().saturating_sub(1);
-
-        let nominal = self.nominal_tier(significance);
-        if nominal == current || current >= self.config.tiers.len() {
-            return nominal.min(last_tier);
+        if expected_serial.is_some_and(|serial| entry.serial != serial) {
+            return false;
         }
 
-        let hysteresis = self.config.tier_hysteresis.clamp(0.0, 0.5);
-        if hysteresis == 0.0 {
-            return nominal;
-        }
-
-        if nominal < current {
-            let boundary = self.config.tiers[nominal].max_significance;
-            if significance < boundary * (1.0 - hysteresis) {
-                nominal
-            } else {
-                current
+        entry.pending_immediate = false;
+        let significance_squared = entry.significance_squared_at(viewpoint);
+        entry.significance_squared = Some(significance_squared);
+        let state = entry.state;
+        let current_tier = entry.tier;
+        let target_tier = thresholds.target_tier(significance_squared, current_tier);
+        let requested_state = match state {
+            ResidencyState::Present if significance_squared > thresholds.despawn_squared => {
+                Some(ResidencyState::Stored)
             }
-        } else {
-            let boundary = self.config.tiers[current].max_significance;
-            if significance > boundary * (1.0 + hysteresis) {
-                nominal
-            } else {
-                current
+            ResidencyState::Stored if significance_squared < thresholds.spawn_squared => {
+                Some(ResidencyState::Present)
             }
-        }
-    }
+            _ => None,
+        };
 
-    fn nominal_tier(&self, significance: f32) -> usize {
-        self.config
-            .tiers
-            .iter()
-            .position(|tier| significance <= tier.max_significance)
-            .unwrap_or_else(|| self.config.tiers.len().saturating_sub(1))
-    }
-
-    fn take_serial(&mut self) -> u64 {
         let serial = self.next_serial;
         self.next_serial = self.next_serial.wrapping_add(1);
-        serial
+        entry.serial = serial;
+        entry.tier = target_tier;
+        self.queues[target_tier].push_back(Scheduled { handle, serial });
+
+        if let Some(state) = requested_state {
+            entry.state = state;
+            self.requests.push_back(match state {
+                ResidencyState::Stored => ResidencyRequest::Despawn(handle),
+                ResidencyState::Present => ResidencyRequest::Spawn(handle),
+            });
+        }
+        true
     }
 }
 
@@ -523,6 +549,36 @@ mod tests {
         assert_eq!(manager.radius(handle), Some(1.0));
         assert_eq!(manager.significance(handle), Some(10.0));
         assert_eq!(manager.tier(handle), Some(3));
+    }
+
+    #[test]
+    fn significance_is_cached_squared() {
+        let mut config = config();
+        config.despawn_significance = 100.0;
+        let mut manager = ResidencyManager::new(config);
+        let handle = manager.add_present(RoughPositionXZ::new(3, 4));
+
+        manager.tick(RoughPositionXZ::new(0, 0));
+
+        assert_eq!(manager.distance_squared(handle), Some(25));
+        assert_eq!(manager.significance_squared(handle), Some(25.0));
+        assert_eq!(manager.significance(handle), Some(5.0));
+        assert_eq!(manager.distance(handle), Some(5.0));
+
+        assert!(manager.set_radius(handle, 2.0));
+        manager.tick(RoughPositionXZ::new(0, 0));
+        assert_eq!(manager.significance_squared(handle), Some(6.25));
+    }
+
+    #[test]
+    fn repeated_immediate_schedules_are_deduplicated() {
+        let mut manager = ResidencyManager::new(config());
+        let handle = manager.add_present(RoughPositionXZ::new(0, 0));
+
+        assert!(manager.set_radius(handle, 2.0));
+        assert!(manager.set_radius(handle, 3.0));
+
+        assert_eq!(manager.immediate.len(), 1);
     }
 
     #[test]

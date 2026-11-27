@@ -11,8 +11,7 @@ use bevy::camera::primitives::Aabb;
 use bevy::prelude::*;
 use dev_util::{
     ResidencyConfig, ResidencyHandle, ResidencyManager, ResidencyRequest, ResidencySet,
-    ResidencyState, RoughPositionXZ, StreamingProxy, TierConfig, ViewpointPosition,
-    sync_position_changes, tick_residency, update_rough_positions,
+    ResidencyState, RoughPositionXZ, StreamingProxy, TierConfig, ViewpointPosition, tick_residency,
 };
 
 use crate::AppState;
@@ -20,7 +19,7 @@ use crate::save::format::SavedObject;
 use crate::world_spawn::SpawnFromSavedObject;
 use crate::{
     GameChest, GameItem, GameNpc, MobBase, NpcCorpseMarker, NpcOverlay, PlayerCharacter,
-    ResidencyManagedMarker, StaticMesh,
+    ResidencyManagedMarker, ResidencyMovingMarker, StaticMesh,
 };
 
 pub(crate) struct ResidencyPlugin;
@@ -33,23 +32,17 @@ impl Plugin for ResidencyPlugin {
         app.init_resource::<EntityResidencyHandles>();
         app.configure_sets(
             Update,
-            (
-                ResidencySet::UpdatePositions,
-                ResidencySet::SyncPositions,
-                ResidencySet::Tick,
-            )
-                .chain(),
+            (ResidencySet::UpdatePositions, ResidencySet::Tick).chain(),
         );
         app.add_systems(
             Update,
             (
                 register_managed_entities.before(ResidencySet::UpdatePositions),
                 sync_added_proxies,
-                sync_radius.before(ResidencySet::SyncPositions),
+                sync_radius.before(ResidencySet::Tick),
                 cleanup_despawned_entities.before(ResidencySet::Tick),
                 unmanage_corpses.before(ResidencySet::Tick),
-                update_rough_positions.in_set(ResidencySet::UpdatePositions),
-                sync_position_changes.in_set(ResidencySet::SyncPositions),
+                update_and_sync_moving_positions.in_set(ResidencySet::UpdatePositions),
             )
                 .run_if(world_active),
         );
@@ -80,7 +73,7 @@ impl ResidencyCache {
 pub(crate) struct EntityResidencyHandles(pub(crate) HashMap<Entity, ResidencyHandle>);
 
 fn residency_config() -> ResidencyConfig {
-    let despawn_significance = 100.0;
+    let despawn_significance = 200.0;
     let spawn_significance = despawn_significance - 20.0;
 
     ResidencyConfig {
@@ -121,6 +114,30 @@ fn residency_config() -> ResidencyConfig {
 
 fn world_active(state: Res<State<AppState>>) -> bool {
     matches!(state.get(), AppState::LoadScreen | AppState::InGame)
+}
+
+/// Refreshes positions only for entities whose transform can change after spawn.
+/// Static world entities keep the position registered at spawn.
+#[allow(clippy::type_complexity)]
+fn update_and_sync_moving_positions(
+    mut query: Query<
+        (&StreamingProxy, &Transform, &mut RoughPositionXZ),
+        (
+            With<ResidencyMovingMarker>,
+            Or<(Changed<Transform>, Added<StreamingProxy>)>,
+        ),
+    >,
+    mut manager: ResMut<ResidencyManager>,
+) {
+    let _perf = dev_util::perf_debug!();
+    for (proxy, transform, mut position) in &mut query {
+        let next = RoughPositionXZ::from_world(transform.translation);
+        if *position == next {
+            continue;
+        }
+        *position = next;
+        manager.set_position(proxy.handle, next);
+    }
 }
 
 #[allow(clippy::type_complexity)]

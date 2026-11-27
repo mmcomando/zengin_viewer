@@ -97,7 +97,7 @@ pub fn convert_zengin_model_to_entities(
         let main_entity_id = commands.entity(entity_id).id();
         {
             let mut main_entity = commands.entity(entity_id);
-            main_entity.insert(ZenGinModelComponentLoaded::default());
+            main_entity.try_insert(ZenGinModelComponentLoaded::default());
         }
 
         // Models like BSFIRE_OC.MDM have their visual partially as soft skin
@@ -120,7 +120,7 @@ pub fn convert_zengin_model_to_entities(
             {
                 commands
                     .entity(entity_id)
-                    .insert(AnimationController::new(animation_handle.clone()));
+                    .try_insert(AnimationController::new(animation_handle.clone()));
             }
         }
 
@@ -206,13 +206,25 @@ pub fn convert_zengin_model_to_entities(
             }
 
             let sub_entity = sub_entity.id();
-            commands.entity(main_entity_id).add_child(sub_entity);
+            attach_child_or_despawn(&mut commands, main_entity_id, sub_entity);
         }
         {
             let mut main_entity = commands.entity(entity_id);
-            main_entity.insert(model_aabb);
+            main_entity.try_insert(model_aabb);
         }
     }
+}
+
+/// Attaches a freshly spawned child, or despawns it when the parent was
+/// despawned earlier in the frame.
+fn attach_child_or_despawn(commands: &mut Commands, parent: Entity, child: Entity) {
+    commands.queue_silenced(move |world: &mut World| {
+        if let Ok(mut parent) = world.get_entity_mut(parent) {
+            parent.add_child(child);
+        } else if let Ok(child) = world.get_entity_mut(child) {
+            child.despawn();
+        }
+    });
 }
 
 /// Transforms a local mesh AABB into model space.
@@ -259,7 +271,7 @@ pub fn create_skinned_mesh_data(
     let add_animation = animation_data.is_good_animations();
 
     if add_animation {
-        commands.entity(skeleton_parent).insert(AnimationState {
+        commands.entity(skeleton_parent).try_insert(AnimationState {
             frame_state: frame_state.clone(),
             fps: animation_data.fps,
             frames_num: animation_data.frames_num as usize,
@@ -294,7 +306,7 @@ pub fn create_skinned_mesh_data(
     for (index, ent) in joint_entities.iter().enumerate() {
         let parent = model.parents[index];
         if parent < 0 {
-            commands.entity(skeleton_parent).add_child(*ent);
+            attach_child_or_despawn(commands, skeleton_parent, *ent);
             continue;
         }
         commands

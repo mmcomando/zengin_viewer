@@ -7,14 +7,13 @@
 //! meter; [`ResidencyManager::set_radius`] rejects non-positive and non-finite
 //! values.
 //!
-//! The three generic systems are registered by [`ResidencyManagerPlugin`] but
-//! not ordered; the caller must order [`ResidencySet::UpdatePositions`],
-//! [`ResidencySet::SyncPositions`] and [`ResidencySet::Tick`]:
+//! The two generic systems are registered by [`ResidencyManagerPlugin`] but
+//! not ordered; the caller must order [`ResidencySet::UpdatePositions`] and
+//! [`ResidencySet::Tick`]:
 //!
 //! ```text
 //! app.configure_sets(Update, (
 //!     ResidencySet::UpdatePositions,
-//!     ResidencySet::SyncPositions,
 //!     ResidencySet::Tick,
 //! ).chain());
 //! ```
@@ -37,4 +36,4 @@ pub use manager::ResidencyManager;
 pub use plugin::ResidencyManagerPlugin;
 pub use position::{RoughPositionXZ, ViewpointPosition};
 pub use state::{ResidencyRequest, ResidencyState};
-pub use systems::{ResidencySet, sync_position_changes, tick_residency, update_rough_positions};
+pub use systems::{ResidencySet, tick_residency, update_and_sync_positions};

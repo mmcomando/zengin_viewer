@@ -18,6 +18,11 @@ pub struct WorldEntityMarker;
 #[derive(Component, Default)]
 pub struct ResidencyManagedMarker;
 
+/// Entity whose transform can change after spawn, so residency tracks its
+/// position every frame.
+#[derive(Component, Default)]
+pub struct ResidencyMovingMarker;
+
 /// The mesh of the whole current level.
 #[derive(Component, Default)]
 // #[require(WorldEntityMarker)]

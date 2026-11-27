@@ -2,7 +2,7 @@ use super::*;
 
 use dev_util::{ResidencyHandle, RoughPositionXZ, StreamingProxy};
 
-use crate::ResidencyManagedMarker;
+use crate::{ResidencyManagedMarker, ResidencyMovingMarker};
 
 /// World load request; `world_name` is the path relative to the worlds
 /// directory without the `.ZEN` extension (e.g. `NEWWORLD/NEWWORLD`).
@@ -763,6 +763,7 @@ pub(crate) fn spawn_npc_entities(
             GameNpc::new(script.handle.clone()),
             NpcActionQueue::default(),
             ResidencyManagedMarker,
+            ResidencyMovingMarker,
             NpcModel {
                 hierarchy,
                 body_model,

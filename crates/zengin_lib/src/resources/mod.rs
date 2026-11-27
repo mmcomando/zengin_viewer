@@ -5,6 +5,7 @@ pub(crate) mod handles;
 pub(crate) mod model_spawn;
 
 use bevy::prelude::*;
+use dev_util::ResidencySet;
 
 use crate::AnimationData;
 use crate::loaders::animation::ZenGinAnimationLoader;
@@ -35,7 +36,10 @@ impl Plugin for ZenGinInsertResources {
         app.add_systems(
             Update,
             model_spawn::convert_zengin_model_to_entities
-                .run_if(model_spawn::run_convert_zengin_model_to_entities),
+                .run_if(model_spawn::run_convert_zengin_model_to_entities)
+                // Residency despawns happen after the tick; queue model inserts
+                // before those despawn commands so they apply to a live entity.
+                .before(ResidencySet::Tick),
         );
     }
 }
