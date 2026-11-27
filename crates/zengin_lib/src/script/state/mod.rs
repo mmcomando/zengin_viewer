@@ -1,12 +1,18 @@
 #![allow(clippy::multiple_inherent_impl)]
 
 pub(crate) mod armor;
+pub(crate) mod attitude;
 pub(crate) mod body_state;
+pub(crate) mod entities;
 pub(crate) mod freepoints;
 pub(crate) mod instances;
 pub(crate) mod messages;
+pub(crate) mod mobs;
 pub(crate) mod output;
 pub(crate) mod perception;
+pub(crate) mod random;
+pub(crate) mod requests;
+pub(crate) mod strings;
 pub(crate) mod weapons;
 
 use crate::world_spawn::SpawnFromSavedObject;
@@ -26,6 +32,7 @@ pub use messages::{
     SpawnItem, SpawnNpc, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange,
     UseItemStateChange, UseMobChange, WaitChange,
 };
+pub use random::{CombatRandom, ScriptRandom};
 pub use weapons::{ITEM_MAINFLAG_ARMOR, OverlayRequest, WeaponClass, WeaponKind, WeaponMode};
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -34,7 +41,6 @@ use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use bevy::log::warn;
 use bevy::math::Vec3;
 use daedalus_typed::TypedRegistry;
-use rand_mt::Mt;
 use serde::{Deserialize, Serialize};
 
 use super::bindings::exports::mmcomando::zengine_scripts::manage::SymbolKind;
@@ -474,457 +480,6 @@ impl ScriptMessages {
 }
 
 impl ImportCallState {
-    /// Mutable runtime state of an npc, records the instance as changed.
-    pub fn npc_state_mut(&mut self, instance: InstanceId) -> RwLockWriteGuard<'_, NpcRuntime> {
-        self.pending.npc_changed.insert(instance);
-        let state = self.loaded_state.npc_instances.entry(instance).or_default();
-        state.write().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Runtime state of an npc, `None` when the instance has none.
-    pub fn npc_state(&self, instance: InstanceId) -> Option<RwLockReadGuard<'_, NpcRuntime>> {
-        Some(
-            self.loaded_state
-                .npc_instances
-                .get(&instance)?
-                .read()
-                .unwrap_or_else(PoisonError::into_inner),
-        )
-    }
-
-    /// Adds one `item` to the npc inventory when it has none, like the engine's
-    /// `addItem` before an equip.
-    pub fn ensure_npc_item(&mut self, npc: InstanceId, item: InstanceId) {
-        let mut state = self.npc_state_mut(npc);
-        if state.inventory.count(item) == 0 {
-            state.inventory.create(item, 1);
-        }
-    }
-
-    /// Mutable runtime state of an item, records the instance as changed.
-    pub fn item_state_mut(&mut self, instance: InstanceId) -> RwLockWriteGuard<'_, ItemRuntime> {
-        self.pending.item_changed.insert(instance);
-        let state = self
-            .loaded_state
-            .items_instances
-            .entry(instance)
-            .or_default();
-        state.write().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    /// Runtime state of an item, `None` when the instance has none.
-    #[allow(dead_code)] // no item consumers yet
-    pub fn item_state(&self, instance: InstanceId) -> Option<RwLockReadGuard<'_, ItemRuntime>> {
-        Some(
-            self.loaded_state
-                .items_instances
-                .get(&instance)?
-                .read()
-                .unwrap_or_else(PoisonError::into_inner),
-        )
-    }
-
-    /// Nearest free mob with `scheme` within [`MOB_SEARCH_RADIUS`] of the npc,
-    /// the way `Wld_IsMobAvailable`/`Wld_GetMobState` see the world.
-    pub fn available_mob(&self, npc: InstanceId, scheme: &str) -> Option<&ScriptMob> {
-        let position = {
-            let npc = self.npc_state(npc)?;
-            npc.live.position?
-        };
-        nearest_free_mob(self.mobs.get(scheme)?, position)
-    }
-
-    /// Count of `item` in the named container, `0` when the container or the
-    /// item is unknown. `name` has to be canonical (lowercased).
-    pub fn container_item_count(&self, name: &str, item: InstanceId) -> i32 {
-        self.containers.get(name).map_or(0, |items| {
-            items
-                .iter()
-                .find(|(entry, _)| *entry == item)
-                .map_or(0, |(_, count)| *count)
-        })
-    }
-
-    /// Nearest live npc other than `npc` within `radius` (world units) matching
-    /// the filters, `None` when the filters match nothing. A `None` filter
-    /// matches every value; ties are resolved by the lower instance id.
-    #[allow(clippy::float_cmp)]
-    pub fn nearest_npc(
-        &self,
-        npc: InstanceId,
-        radius: f32,
-        instance: Option<InstanceId>,
-        state: Option<FunctionId>,
-        guild: Option<i32>,
-        exclude_player: bool,
-    ) -> Option<InstanceId> {
-        let position = self.npc_state(npc)?.live.position?;
-        if radius <= 0.0 {
-            return None;
-        }
-        let radius_squared = radius * radius;
-        let player = self.player_instance;
-        let mut best: Option<(InstanceId, f32)> = None;
-        for (&candidate, runtime) in &self.loaded_state.npc_instances {
-            if candidate == npc {
-                continue;
-            }
-            if instance.is_some_and(|filter| filter != candidate) {
-                continue;
-            }
-            if exclude_player && Some(candidate) == player {
-                continue;
-            }
-            let runtime = runtime.read().unwrap_or_else(PoisonError::into_inner);
-            if runtime.live.dead {
-                continue;
-            }
-            let Some(candidate_position) = runtime.live.position else {
-                continue;
-            };
-            if state.is_some_and(|filter| runtime.routine.current_state != Some(filter)) {
-                continue;
-            }
-            drop(runtime);
-            if let Some(guild) = guild {
-                let candidate_guild = self
-                    .typed
-                    .npc(candidate.value() as u32)
-                    .map_or(0, |npc| npc.guild);
-                if candidate_guild != guild {
-                    continue;
-                }
-            }
-            let distance = (candidate_position - position).length_squared();
-            if distance > radius_squared {
-                continue;
-            }
-            let better = match best {
-                None => true,
-                Some((best_id, best_distance)) => {
-                    distance < best_distance || (distance == best_distance && candidate < best_id)
-                }
-            };
-            if better {
-                best = Some((candidate, distance));
-            }
-        }
-        best.map(|(instance, _)| instance)
-    }
-
-    /// Canonical (lowercased) scheme of a mob name string id.
-    pub fn mob_scheme(&self, raw: i32) -> Option<StringCanon> {
-        let id = self.symbol_table.string(raw)?;
-        self.get_canon_string(id)
-    }
-
-    /// Canonical (lowercased) content of a string symbol id argument.
-    pub fn canon_string_arg(&self, raw: i32) -> Option<StringCanon> {
-        let id = self.symbol_table.string(raw)?;
-        self.get_canon_string(id)
-    }
-
-    /// Sets the weapon mode of an npc, ignored when the id is not an npc.
-    pub fn set_weapon_mode(&mut self, npc: i32, mode: WeaponMode) {
-        let Some(npc) = self.symbol_table.instance(npc) else {
-            return;
-        };
-        self.npc_state_mut(npc).equipment.set_weapon_mode(mode);
-    }
-
-    /// Queues an overlay apply or remove for an npc.
-    pub fn set_overlay_request(&mut self, npc: i32, request: OverlayRequest) {
-        let Some(npc) = self.symbol_table.instance(npc) else {
-            return;
-        };
-        self.messages.overlay.send(OverlayChange {
-            instance_id: npc,
-            request,
-        });
-    }
-
-    /// Queues a `AI_GoToWP` request (waypoint name string symbol id) for an npc.
-    pub fn set_goto_request(&mut self, npc: i32, waypoint: i32) {
-        let Some(npc) = self.symbol_table.instance(npc) else {
-            return;
-        };
-        self.messages.goto.send(GotoChange {
-            instance_id: npc,
-            waypoint,
-        });
-    }
-
-    /// Whether the npc's recorded (current/previous) routine state function
-    /// equals `state`; `false` when either id is not valid.
-    pub fn is_in_state(&self, npc: i32, state: i32, previous: bool) -> i32 {
-        let Some(npc) = self.symbol_table.instance(npc) else {
-            return 0;
-        };
-        let Some(state) = self.symbol_table.function(state) else {
-            return 0;
-        };
-        let recorded = self.npc_state(npc).and_then(|instance| {
-            if previous {
-                instance.routine.previous_state
-            } else {
-                instance.routine.current_state
-            }
-        });
-        i32::from(recorded == Some(state))
-    }
-
-    /// Instance bound to the `other` script global, `None` when it is unset or
-    /// not a valid instance id.
-    pub fn other_instance(&self) -> Option<InstanceId> {
-        let symbol = self.well_known_symbols.other_symbol?;
-        InstanceId::new(self.typed.read_symbol(symbol as u32, 0))
-    }
-
-    /// Binds an instance to the `other` script global.
-    pub fn set_other(&mut self, instance: InstanceId) {
-        let Some(symbol) = self.well_known_symbols.other_symbol else {
-            return;
-        };
-        self.typed.write_symbol(symbol as u32, 0, instance.value());
-    }
-
-    /// Clears the `other` script global.
-    pub fn clear_other(&mut self) {
-        let Some(symbol) = self.well_known_symbols.other_symbol else {
-            return;
-        };
-        self.typed.write_symbol(symbol as u32, 0, 0);
-    }
-
-    /// Rebuilds the guild attitude matrix from a square table symbol
-    /// (`GIL_ATTITUDES`): entry `i * side + j` is the attitude of guild `i`
-    /// toward guild `j`.
-    pub fn exchange_guild_attitudes(&mut self, symbol: u32) {
-        let Some(values) = self
-            .typed
-            .variable(symbol)
-            .map(|values| values.words().to_vec())
-        else {
-            warn!("guild attitude table symbol({symbol}) has no value slot");
-            return;
-        };
-        let side = (values.len() as f64).sqrt() as usize;
-        if side == 0 || side * side != values.len() {
-            warn!(
-                "guild attitude table symbol({symbol}) is not a square table({})",
-                values.len()
-            );
-            return;
-        }
-        self.guild_attitudes.clear();
-        for guild in 0..side {
-            for other in 0..side {
-                self.guild_attitudes
-                    .insert((guild as i32, other as i32), values[guild * side + other]);
-            }
-        }
-        bevy::log::info!("Guild attitude matrix {side}x{side} from symbol({symbol})");
-    }
-
-    /// Allocates the script object id for one `Wld_InsertNpc` call. The first
-    /// spawn of an instance keeps the symbol id, later spawns get an independent
-    /// runtime copy with its own typed `C_Npc` record and runtime state.
-    pub fn allocate_npc_object(&mut self, source: InstanceId) -> InstanceId {
-        let already_spawned = self
-            .spawned_npcs
-            .get(&source)
-            .is_some_and(|spawned| !spawned.is_empty());
-        if !already_spawned {
-            self.spawned_npcs.entry(source).or_default().push(source);
-            return source;
-        }
-        let next = self
-            .next_copy_instance_id
-            .unwrap_or_else(|| self.symbol_table.copy_instance_base());
-        let Some(copy) = InstanceId::new(next) else {
-            warn!(
-                "Cannot allocate a copy of npc({}) at id({next}), spawning the shared instance",
-                source.value()
-            );
-            return source;
-        };
-        self.next_copy_instance_id = Some(copy.value() + 1);
-        let mut runtime = self.npc_state(source).map_or_default(|npc| npc.clone());
-        // The copy has no entity yet, its sight must not inherit the source's.
-        runtime.perception.seen = None;
-        if !self
-            .typed
-            .copy_instance(source.value() as u32, copy.value() as u32)
-        {
-            warn!(
-                "No typed C_Npc data for npc({}), spawning the shared instance",
-                source.value()
-            );
-            return source;
-        }
-        self.symbol_table
-            .register_instance_copy(copy.value(), source.value());
-        *self.npc_state_mut(copy) = runtime;
-        self.spawned_npcs.entry(source).or_default().push(copy);
-        // bevy::log::info!(
-        //     "Wld_InsertNpc npc({}) spawned again as copy({})",
-        //     source.value(),
-        //     copy.value()
-        // );
-        copy
-    }
-
-    /// Drops every duplicated-spawn registration, runtime instance copy and the
-    /// copy runtime state.
-    pub fn reset_npc_copies(&mut self) {
-        let copies: Vec<InstanceId> = self
-            .typed
-            .copy_ids()
-            .filter_map(|id| i32::try_from(id).ok())
-            .filter_map(InstanceId::new)
-            .collect();
-        for copy in copies {
-            self.loaded_state.npc_instances.remove(&copy);
-        }
-        self.spawned_npcs.clear();
-        self.next_copy_instance_id = None;
-        self.symbol_table.clear_copies();
-        self.typed.clear_copies();
-    }
-
-    /// Attitude `npc` holds toward `other`: the non-player side's temporary or
-    /// permanent attitude, else the guild attitude matrix.
-    pub fn npc_attitude(&self, npc: InstanceId, other: InstanceId, temporary: bool) -> i32 {
-        let player = self.player_instance;
-        let speaker = match (Some(npc) == player, Some(other) == player) {
-            (false, true) => Some(npc),
-            (true, false) => Some(other),
-            _ => None,
-        };
-        if let Some(speaker) = speaker {
-            let attitudes = self
-                .npc_state(speaker)
-                .map(|speaker| (speaker.social.temp_attitude, speaker.social.attitude));
-            if let Some((temp_attitude, attitude)) = attitudes {
-                if temporary && let Some(attitude) = temp_attitude {
-                    return attitude;
-                }
-                if let Some(attitude) = attitude {
-                    return attitude;
-                }
-            }
-        }
-
-        let guild =
-            |instance: InstanceId| self.typed.npc(instance.value() as u32).map(|npc| npc.guild);
-        match (guild(npc), guild(other)) {
-            (Some(guild_npc), Some(guild_other)) => {
-                // Guilds outside the human guild table (monsters) have no row:
-                // same guild is friendly, anything else hostile.
-                let same_guild = guild_npc == guild_other;
-                self.guild_attitudes
-                    .get(&(guild_npc, guild_other))
-                    .copied()
-                    .unwrap_or(if same_guild {
-                        super::host::ATT_FRIENDLY
-                    } else {
-                        super::host::ATT_HOSTILE
-                    })
-            }
-            _ => super::host::ATT_NEUTRAL,
-        }
-    }
-
-    /// Whether `npc` considers `other` hostile (`Npc::isEnemy`).
-    pub fn is_enemy(&self, npc: InstanceId, other: InstanceId) -> bool {
-        self.npc_attitude(npc, other, true) == super::host::ATT_HOSTILE
-    }
-
-    /// Nearest live npc `npc` is hostile to and can sense within its
-    /// `PERC_ASSESSENEMY` range, the way `Npc::updateNearestEnemy` picks one.
-    /// The cached sight set filters candidates when the world side built it;
-    /// npcs without a set fall back to distance only.
-    pub fn nearest_enemy(&self, npc: InstanceId) -> Option<InstanceId> {
-        let (position, seen) = {
-            let state = self.npc_state(npc)?;
-            (state.live.position?, state.perception.seen.clone())
-        };
-        let senses_range = self
-            .typed
-            .npc(npc.value() as u32)
-            .map_or(0, |npc| npc.senses_range);
-        let range = self.perc_range(PERC_ASSESSENEMY, senses_range);
-        if range <= 0 {
-            return None;
-        }
-        let range_squared = to_world_units(range as f32).powi(2);
-        let mut best: Option<(InstanceId, f32)> = None;
-        for (&candidate, runtime) in &self.loaded_state.npc_instances {
-            if candidate == npc {
-                continue;
-            }
-            if seen.as_ref().is_some_and(|seen| !seen.contains(&candidate)) {
-                continue;
-            }
-            let candidate_position = {
-                let runtime = runtime.read().unwrap_or_else(PoisonError::into_inner);
-                if runtime.live.dead {
-                    continue;
-                }
-                let Some(candidate_position) = runtime.live.position else {
-                    continue;
-                };
-                candidate_position
-            };
-            let distance = (candidate_position - position).length_squared();
-            if distance > range_squared || !self.is_enemy(npc, candidate) {
-                continue;
-            }
-            let better = match best {
-                None => true,
-                Some((best_id, best_distance)) => match distance.total_cmp(&best_distance) {
-                    std::cmp::Ordering::Less => true,
-                    std::cmp::Ordering::Equal => candidate < best_id,
-                    std::cmp::Ordering::Greater => false,
-                },
-            };
-            if better {
-                best = Some((candidate, distance));
-            }
-        }
-        best.map(|(instance, _)| instance)
-    }
-
-    /// Resolves both ids as npc/item instance symbols, `None` when either is
-    /// not valid.
-    pub fn npc_item_pair(&self, npc: i32, item: i32) -> Option<(InstanceId, InstanceId)> {
-        let npc = self.symbol_table.instance(npc)?;
-        let item = self.symbol_table.instance(item)?;
-        Some((npc, item))
-    }
-
-    /// Fetches the string content of a raw string table entry, `None` only
-    /// when the id is out of range (empty strings are valid values, see
-    /// `SymbolTable::string_content`). Static entries are resolved by a table
-    /// loaded at startup, dynamic ids resolve from the `DYN_STRINGS` mirror:
-    /// import handlers must not call back into the guest while a script
-    /// function is running.
-    pub fn get_string_non_0(&self, raw: i32) -> Option<String> {
-        self.symbol_table.string_content(raw)
-    }
-
-    /// Raw bytes of a string id of either kind (static table entry or dynamic
-    /// ring slot), empty when the id is invalid
-    pub fn get_string_bytes(&self, raw: i32) -> Vec<u8> {
-        self.symbol_table.string_bytes(raw).unwrap_or_default()
-    }
-
-    /// Records the content a string-returning external returned into the
-    /// `DYN_STRINGS` mirror ring, see `SymbolTable::record_dynamic_string`
-    pub fn record_dynamic_string(&mut self, content: Vec<u8>) {
-        self.symbol_table.record_dynamic_string(content);
-    }
-
     /// Lowercased name of the way point nearest to the npc position, `None`
     /// when the npc has no known position or the way net has no waypoints
     pub fn nearest_way_point(&self, npc: i32) -> Option<String> {
@@ -939,74 +494,6 @@ impl ImportCallState {
         })?;
         Some(name.clone())
     }
-
-    /// Fetches a static string literal with its original case
-    pub fn get_show_string(&self, id: StringId) -> Option<ShowString> {
-        let string = self.get_string_non_0(id.value())?;
-        Some(ShowString::new(string))
-    }
-
-    /// Fetches a static string literal as a canonical (lowercased) lookup key,
-    /// for names matched case-insensitively (waypoints, spots)
-    pub fn get_canon_string(&self, id: StringId) -> Option<StringCanon> {
-        let string = self.get_string_non_0(id.value())?;
-        Some(StringCanon::new(string))
-    }
-}
-
-/// Mersenne Twister generator backing `Hlp_Random`, fixed seed for
-/// deterministic replays.
-#[derive(Debug)]
-pub struct ScriptRandom {
-    rng: Mt,
-}
-
-impl Default for ScriptRandom {
-    fn default() -> Self {
-        Self {
-            rng: Mt::new(0x9E37_79B9),
-        }
-    }
-}
-
-impl ScriptRandom {
-    pub fn next(&mut self) -> u32 {
-        self.rng.next_u32()
-    }
-}
-
-/// Mersenne Twister generator for combat rolls, with its own seed so damage
-/// does not perturb [`ScriptRandom`].
-#[derive(Debug)]
-pub struct CombatRandom {
-    rng: Mt,
-}
-
-impl Default for CombatRandom {
-    fn default() -> Self {
-        Self {
-            rng: Mt::new(0xC0DE_5EED),
-        }
-    }
-}
-
-impl CombatRandom {
-    /// Uniform integer in `0..bound`, `1` when `bound` is not positive.
-    pub fn roll(&mut self, bound: i32) -> i32 {
-        let bound = bound.max(1) as u32;
-        (self.rng.next_u32() % bound) as i32
-    }
-}
-
-/// Nearest unoccupied mob to `position` within [`MOB_SEARCH_RADIUS`].
-fn nearest_free_mob(mobs: &[ScriptMob], position: Vec3) -> Option<&ScriptMob> {
-    let radius_squared = MOB_SEARCH_RADIUS * MOB_SEARCH_RADIUS;
-    mobs.iter()
-        .filter(|mob| !mob.occupied)
-        .map(|mob| (mob, mob.position.distance_squared(position)))
-        .filter(|(_, distance)| *distance <= radius_squared)
-        .min_by(|(_, left), (_, right)| left.total_cmp(right))
-        .map(|(mob, _)| mob)
 }
 
 #[cfg(test)]
@@ -1055,7 +542,7 @@ mod tests {
             },
         ];
 
-        let mob = nearest_free_mob(&mobs, Vec3::ZERO).expect("a free mob is in range");
+        let mob = mobs::nearest_free_mob(&mobs, Vec3::ZERO).expect("a free mob is in range");
 
         assert_eq!(mob.state, 1);
     }
@@ -1086,7 +573,7 @@ mod tests {
             state: 0,
         }];
 
-        assert!(nearest_free_mob(&mobs, Vec3::ZERO).is_none());
+        assert!(mobs::nearest_free_mob(&mobs, Vec3::ZERO).is_none());
     }
 
     fn insert_npc(
