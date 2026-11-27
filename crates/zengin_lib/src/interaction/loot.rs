@@ -341,6 +341,7 @@ pub fn open_lockpicked_chest(
 mod tests {
     use super::{ChestAccess, ChestLock, chest_access};
 
+    #[allow(clippy::fn_params_excessive_bools)]
     fn access(
         locked: bool,
         cracked: bool,
