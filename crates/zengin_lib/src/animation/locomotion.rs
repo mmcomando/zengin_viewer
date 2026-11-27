@@ -14,7 +14,6 @@ use crate::PlayerCharacter;
 use crate::gameplay::character::{
     ACCELERATION_MULTIPLIER, AcceleratingRootMotion, NpcPhysicsActiveMarker,
 };
-use crate::gameplay::distance::DistanceNear;
 use dev_util::perf_debug;
 
 use super::auto_anim_sequencer::AutoAnimSequencer;
@@ -144,18 +143,15 @@ pub fn update_animations(
     mut ends: MessageWriter<AnimationEnds>,
     mut animation_triggers: MessageWriter<AnimationTrigger>,
     mut animation_sounds: MessageWriter<AnimationSound>,
-    mut query: Query<
-        (
-            Entity,
-            &GlobalTransform,
-            Option<&Aabb>,
-            Option<&PlayerCharacter>,
-            Option<&AutoAnimSequencer>,
-            &mut AnimationState,
-            Option<&mut AnimationController>,
-        ),
-        With<DistanceNear>,
-    >,
+    mut query: Query<(
+        Entity,
+        &GlobalTransform,
+        Option<&Aabb>,
+        Option<&PlayerCharacter>,
+        Option<&AutoAnimSequencer>,
+        &mut AnimationState,
+        Option<&mut AnimationController>,
+    )>,
     accelerating: Query<(), With<AcceleratingRootMotion>>,
     mut velocities: Query<&mut LinearVelocity, With<NpcPhysicsActiveMarker>>,
     mut transforms: Query<&mut Transform>,

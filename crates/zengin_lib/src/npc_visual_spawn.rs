@@ -10,13 +10,11 @@ use crate::gameplay::character::{
     CharacterMovementSettings, GroundDetection, NPC_PHYSICS_CENTER_ABOVE_ROOT, NPC_PHYSICS_LENGTH,
     NPC_PHYSICS_RADIUS, NpcPhysicsMarker,
 };
-use crate::gameplay::distance::{ClassifyDistance, DistanceFar, DistanceNear};
 use crate::gameplay::objects::{NpcBodyRootOffset, NpcModel};
 use crate::interaction::selection::spawn_npc_selection_collider;
 use crate::npc_routines::NpcWeaponSlots;
 use crate::resources::{
     CachedAssetHandles, NPC_BODY, ZenGinModelComponent, create_skinned_mesh_data,
-    despawn_visual_when_far_resource,
 };
 use crate::visual::model::ZenGinModel;
 use crate::{AnimationController, AnimationData, AutoAnimSequencer, NpcAnimations};
@@ -34,12 +32,6 @@ impl Plugin for NpcVisualSpawnPlugin {
         // spawn query requires it.
         app.add_systems(Update, add_npc_animation_components.before(spawn_npcs));
         app.add_systems(Update, spawn_npcs);
-
-        app.add_systems(Update, add_classify_distance);
-        app.add_systems(
-            Last,
-            despawn_visual_when_far.after(despawn_visual_when_far_resource),
-        );
     }
 }
 
@@ -67,10 +59,7 @@ fn add_npc_animation_components(
     asset_server: Res<AssetServer>,
     npcs: Query<
         (Entity, &GameNpc, &NpcModel, &NpcAnimations),
-        (
-            With<DistanceNear>,
-            Or<(Without<AnimationController>, Without<AutoAnimSequencer>)>,
-        ),
+        Or<(Without<AnimationController>, Without<AutoAnimSequencer>)>,
     >,
 ) {
     let _perf = perf_debug!();
@@ -119,7 +108,7 @@ fn spawn_npcs(
             &AnimationController,
             Has<PlayerCharacter>,
         ),
-        (With<DistanceNear>, Without<NpcVisualSpawnedMarker>),
+        Without<NpcVisualSpawnedMarker>,
     >,
     mut skinned_mesh_inverse_bindposes_assets: ResMut<Assets<SkinnedMeshInverseBindposes>>,
 ) {
@@ -284,15 +273,6 @@ fn spawn_npcs(
     }
 }
 
-fn add_classify_distance(mut commands: Commands, query: Query<Entity, Added<GameNpc>>) {
-    let _perf = perf_debug!();
-    for entity_id in query {
-        commands
-            .entity(entity_id)
-            .insert(ClassifyDistance::default());
-    }
-}
-
 /// Fattens the torso by scaling the spine joint. Skinned meshes are deformed by
 /// their joints, so a joint has to be scaled (scaling the mesh entity cancels
 /// out against the joint matrices). Bone-local axes are not world axes, so the
@@ -320,16 +300,4 @@ fn apply_torso_fatness(
     let mut tr = model.nodes[index];
     tr.scale = Vec3::splat(scale);
     commands.entity(*joint).insert(tr);
-}
-
-fn despawn_visual_when_far(
-    mut commands: Commands,
-    q_parent: Query<Entity, (With<DistanceFar>, With<NpcVisualSpawnedMarker>)>,
-) {
-    let _perf = perf_debug!();
-    for entity_id in q_parent.iter() {
-        let mut main_entity = commands.entity(entity_id);
-        main_entity.remove::<NpcVisualSpawnedMarker>();
-        main_entity.despawn_children();
-    }
 }

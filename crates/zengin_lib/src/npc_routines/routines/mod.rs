@@ -17,7 +17,6 @@ use std::sync::PoisonError;
 use bevy::prelude::*;
 
 use crate::GameNpc;
-use crate::gameplay::distance::DistanceNear;
 use crate::gameplay::game_time::GameTime;
 use crate::instance_index::InstanceIndex;
 use crate::npc_actions::{ExecutingActionMarker, NpcActionQueue, NpcItemUse};
@@ -623,11 +622,7 @@ pub fn run_routine_loops(
             Option<&NpcActionQueue>,
             Has<ExecutingActionMarker>,
         ),
-        (
-            With<AnimationController>,
-            With<DistanceNear>,
-            Without<NpcCorpseMarker>,
-        ),
+        (With<AnimationController>, Without<NpcCorpseMarker>),
     >,
 ) {
     let perf = perf_debug!();

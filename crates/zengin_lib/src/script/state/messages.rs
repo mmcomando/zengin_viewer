@@ -1,4 +1,5 @@
 use bevy::prelude::{Entity, Message, Transform, Vec3};
+use dev_util::ResidencyHandle;
 
 use crate::{ItemHandle, NpcHandle};
 
@@ -187,6 +188,8 @@ pub struct ClearAiQueueChange {
 pub struct SpawnItem {
     pub instance_id: InstanceId,
     pub transform: Option<Transform>,
+    /// Set when the item is restored by the residency manager.
+    pub residency: Option<ResidencyHandle>,
 }
 
 /// Requests an npc entity to be spawned.
@@ -201,6 +204,8 @@ pub struct SpawnNpc {
     pub exact_transform: bool,
     /// Overlay animation scheme to apply at spawn.
     pub overlay: Option<String>,
+    /// Set when the npc is restored by the residency manager.
+    pub residency: Option<ResidencyHandle>,
 }
 
 /// Items an npc's inventory gained through the script, recorded only when the

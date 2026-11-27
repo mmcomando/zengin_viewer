@@ -572,6 +572,7 @@ pub(super) fn apply_replay_command(
                 };
                 spawns.objects.send(SpawnFromSavedObject {
                     object: SavedObjectBuilder::new(transform).mob_base(id).build(),
+                    residency: None,
                 });
             });
         }
@@ -664,6 +665,7 @@ pub(super) fn apply_replay_command(
                 };
                 spawns.objects.send(SpawnFromSavedObject {
                     object: SavedObjectBuilder::new(transform).npc(instance_id).build(),
+                    residency: None,
                 });
             });
         }

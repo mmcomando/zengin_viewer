@@ -14,6 +14,10 @@ use crate::script::symbol_id::InstanceId;
 #[derive(Component, Default)]
 pub struct WorldEntityMarker;
 
+/// Entity is despawned by the residency manager when it becomes insignificant.
+#[derive(Component, Default)]
+pub struct ResidencyManagedMarker;
+
 /// The mesh of the whole current level.
 #[derive(Component, Default)]
 // #[require(WorldEntityMarker)]

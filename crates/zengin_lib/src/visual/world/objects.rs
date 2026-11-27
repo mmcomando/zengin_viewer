@@ -57,11 +57,17 @@ pub(super) fn handle_mob(vfs: &Vfs, obj: &VirtualObject, data: &mut ZenGinWorldD
                 auto_end,
                 no_move,
             }),
+            residency: None,
         }),
     );
 }
 
-pub(super) fn handle_mover(vfs: &Vfs, obj: &VirtualObject, has_visual: bool, data: &mut ZenGinWorldData) {
+pub(super) fn handle_mover(
+    vfs: &Vfs,
+    obj: &VirtualObject,
+    has_visual: bool,
+    data: &mut ZenGinWorldData,
+) {
     let visual = obj.visual();
     let archetype = has_visual
         .then(|| visual_asset_path(vfs, &visual))
@@ -133,6 +139,7 @@ pub(super) fn handle_container(
                 pick_string: obj.container_pick_string(),
                 cracked: false,
             }),
+            residency: None,
         }),
     );
 }
@@ -255,6 +262,7 @@ pub(super) fn handle_other_vob(
                 VobPrototype::Item(SpawnItem {
                     instance_id,
                     transform: Some(tr),
+                    residency: None,
                 }),
             );
 

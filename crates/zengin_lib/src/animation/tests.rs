@@ -15,7 +15,6 @@ use super::data::{AnimationData, AnimationSample};
 use super::locomotion::{ATOMIC_SCALE, TIME_SCALE, advance_animation, update_animations};
 use crate::PlayerCharacter;
 use crate::gameplay::character::{NpcPhysicsActiveMarker, NpcPhysicsMarker};
-use crate::gameplay::distance::DistanceNear;
 
 #[test]
 fn plays_half_frame_at_natural_pace() {
@@ -84,7 +83,6 @@ fn lateral_root_movement_moves_entity_sideways() {
     controller.set_root_motion(true);
     let model = world
         .spawn((
-            DistanceNear::default(),
             runl_state(Some(lateral)),
             controller,
             Transform::default(),
@@ -121,7 +119,6 @@ fn root_motion_becomes_velocity_for_physics_npcs() {
     controller.set_root_motion(true);
     let model = world
         .spawn((
-            DistanceNear::default(),
             runl_state(Some(lateral)),
             controller,
             Transform::default(),
@@ -454,12 +451,7 @@ fn run_update_animations(
     world.init_resource::<Messages<super::components::AnimationSound>>();
     world.init_resource::<AnimationTriggers>();
     let model = world
-        .spawn((
-            DistanceNear::default(),
-            state,
-            controller,
-            GlobalTransform::default(),
-        ))
+        .spawn((state, controller, GlobalTransform::default()))
         .id();
     (world, model)
 }

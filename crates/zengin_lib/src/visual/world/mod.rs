@@ -127,6 +127,7 @@ fn load_objects(
                     tr: get_obj_tr(obj),
                     archetype: asset_path,
                     collides: obj.cd_dynamic(),
+                    residency: None,
                 }),
             );
         }

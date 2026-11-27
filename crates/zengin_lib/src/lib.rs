@@ -182,8 +182,8 @@ pub use crate::statistics::StatisticsZengin;
 pub use crate::waypoint_graph::WaypointGraph;
 pub use crate::waypoint_graph::add_waypoint;
 pub use crate::world_entity::{
-    GameChest, GameItem, GameMob, GameNpc, PlayerCharacter, StaticMesh, WorldEntityMarker,
-    WorldMesh,
+    GameChest, GameItem, GameMob, GameNpc, PlayerCharacter, ResidencyManagedMarker, StaticMesh,
+    WorldEntityMarker, WorldMesh,
 };
 pub use crate::world_plugin::{
     RestartWorld, START_WORLD, request_initial_world, request_player_spawn, request_world_spawn,
@@ -198,7 +198,6 @@ pub use crate::gameplay::camera::{
     CameraPlugin, CameraResource, EditorMode, TELEPORT_LOCATIONS, TeleportToLocation,
 };
 pub use crate::gameplay::character::CharacterControllerPlugin;
-pub use crate::gameplay::distance::DistancePlugin;
 pub use crate::gameplay::game_time::{GameTime, GameTimePlugin};
 pub use crate::gameplay::objects::{NpcBodyRootOffset, NpcModel};
 pub use crate::gui::{
@@ -261,8 +260,8 @@ pub(crate) use crate::script::{
     ensure_menu_script,
 };
 pub(crate) use crate::world_entity::NpcCorpseMarker;
-pub(crate) use crate::world_spawn::CurrentWorld;
 pub(crate) use crate::world_plugin::{LoadingWorld, NewGame, begin_world_load};
+pub(crate) use crate::world_spawn::CurrentWorld;
 
 /// Plugin which provides Zengin related functionality
 pub struct ZenginPlugin;

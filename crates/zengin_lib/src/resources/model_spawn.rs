@@ -11,8 +11,6 @@ use bevy::camera::visibility::NoAutoAabb;
 use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
 use bevy::prelude::*;
 
-use crate::WorldMesh;
-use crate::gameplay::distance::{ClassifyDistance, DistanceFar, DistanceNear};
 use crate::resources::handles::CachedAssetHandles;
 use crate::visual::model::ZenGinModel;
 use crate::{
@@ -74,13 +72,7 @@ pub fn convert_zengin_model_to_entities(
     mut material_handles: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
     mut skinned_mesh_inverse_bindposes_assets: ResMut<Assets<SkinnedMeshInverseBindposes>>,
-    query: Query<
-        (Entity, &ZenGinModelComponent),
-        (
-            Or<(With<DistanceNear>, With<WorldMesh>)>,
-            Without<ZenGinModelComponentLoaded>,
-        ),
-    >,
+    query: Query<(Entity, &ZenGinModelComponent), Without<ZenGinModelComponentLoaded>>,
 ) {
     let _perf = perf_debug!();
     for (entity_id, model_component) in query.iter() {
@@ -179,7 +171,6 @@ pub fn convert_zengin_model_to_entities(
                 sub_mesh.transform,
                 Mesh3d(mesh_handle),
                 MeshMaterial3d(material_handle),
-                ClassifyDistance::default(),
             ));
 
             if sub_mesh.collides
@@ -216,30 +207,6 @@ pub fn convert_zengin_model_to_entities(
             let mut main_entity = commands.entity(entity_id);
             main_entity.insert(model_aabb);
         }
-    }
-}
-
-pub fn add_classify_distance(
-    mut commands: Commands,
-    query: Query<Entity, Added<ZenGinModelComponent>>,
-) {
-    let _perf = perf_debug!();
-    for entity_id in query {
-        commands
-            .entity(entity_id)
-            .insert(ClassifyDistance::default());
-    }
-}
-
-pub fn despawn_visual_when_far_resource(
-    mut commands: Commands,
-    q_parent: Query<Entity, (With<DistanceFar>, With<ZenGinModelComponentLoaded>)>,
-) {
-    let _perf = perf_debug!();
-    for entity_id in q_parent.iter() {
-        let mut main_entity = commands.entity(entity_id);
-        main_entity.remove::<ZenGinModelComponentLoaded>();
-        main_entity.despawn_children();
     }
 }
 

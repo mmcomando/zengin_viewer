@@ -50,8 +50,8 @@ pub(super) fn sync_npc_body_state(
 pub(super) fn apply_mob_routines(
     gothic_script: Option<Res<ScriptResource>>,
     game_time: Res<GameTime>,
-    mut mobs: Query<(&mut MobPose, &MobBase), (With<GameMob>, With<DistanceNear>)>,
-    newly_near: Query<(), (With<GameMob>, Added<DistanceNear>)>,
+    mut mobs: Query<(&mut MobPose, &MobBase), With<GameMob>>,
+    newly_spawned: Query<(), Added<GameMob>>,
     mut last_minutes: Local<Option<u32>>,
 ) {
     let perf = perf_debug!();
@@ -59,9 +59,9 @@ pub(super) fn apply_mob_routines(
         return;
     };
     let minutes = game_time.minutes_of_day();
-    // The schedule only changes per in-game minute. Mobs that just came near
+    // The schedule only changes per in-game minute. Mobs that just spawned
     // still need the current state applied even when the minute is unchanged.
-    if *last_minutes == Some(minutes) && newly_near.is_empty() {
+    if *last_minutes == Some(minutes) && newly_spawned.is_empty() {
         return;
     }
     *last_minutes = Some(minutes);
@@ -111,7 +111,11 @@ pub(super) fn apply_mob_routines(
 
 /// State of the last schedule entry at or before `minutes`, the last entry when
 /// every entry is still ahead, matching the engine `MobStates` semantics.
-pub(super) fn routine_state_at(routines: &[MobRoutineEntry], scheme: &str, minutes: u32) -> Option<i32> {
+pub(super) fn routine_state_at(
+    routines: &[MobRoutineEntry],
+    scheme: &str,
+    minutes: u32,
+) -> Option<i32> {
     let mut active: Option<(u32, i32)> = None;
     let mut latest: Option<(u32, i32)> = None;
     for routine in routines {

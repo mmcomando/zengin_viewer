@@ -15,7 +15,7 @@ use crate::visual::model::ZenGinModel;
 pub use handles::{CachedAssetHandles, NamedModels};
 pub use model_spawn::{
     ARROW, DYNAMIC_OBJECT, NPC_BODY, SELECTABLE, STATIC_OBJECT, WAYPOINT, ZenGinModelComponent,
-    ZenGinModelComponentLoaded, create_skinned_mesh_data, despawn_visual_when_far_resource,
+    ZenGinModelComponentLoaded, create_skinned_mesh_data,
 };
 
 #[derive(Default)]
@@ -37,8 +37,5 @@ impl Plugin for ZenGinInsertResources {
             model_spawn::convert_zengin_model_to_entities
                 .run_if(model_spawn::run_convert_zengin_model_to_entities),
         );
-
-        app.add_systems(Update, model_spawn::add_classify_distance);
-        app.add_systems(Last, despawn_visual_when_far_resource);
     }
 }

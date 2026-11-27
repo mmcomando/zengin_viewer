@@ -344,6 +344,7 @@ fn drop_drawn_weapon(
         object: SavedObjectBuilder::new(Transform::from_translation(position))
             .item(item)
             .build(),
+        residency: None,
     });
 }
 

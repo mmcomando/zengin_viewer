@@ -31,6 +31,7 @@ impl mmcomando::zengine_scripts::wld_scripts::Host for ImportCallState {
                 .spawn_at_place(place.as_str().to_string())
                 .npc(object)
                 .build(),
+            residency: None,
         });
     }
     fn wld_insertitem(&mut self, item_index: i32, waypoint_string_id: i32) {
@@ -48,6 +49,7 @@ impl mmcomando::zengine_scripts::wld_scripts::Host for ImportCallState {
                 .spawn_at_place(place.as_str().to_string())
                 .item(item_index)
                 .build(),
+            residency: None,
         });
     }
     fake_impl!(wld_detectitem(_0, _1) -> i32);

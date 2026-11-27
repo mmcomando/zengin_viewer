@@ -10,6 +10,7 @@ use leafwing_input_manager::prelude::ActionState;
 use crate::PlayerCharacter;
 use crate::StaticMesh;
 use crate::gameplay::game_time::{GameTime, PlayTime};
+use crate::gameplay::residency::ResidencyCache;
 use crate::gui::GameLogEntry;
 use crate::save::file::directory_size;
 use crate::save::format::{
@@ -98,6 +99,7 @@ fn quick_save(
     game_time: Res<GameTime>,
     play_time: Res<PlayTime>,
     options: Res<Options>,
+    residency_cache: Option<Res<ResidencyCache>>,
     entities: Query<(
         &Transform,
         Option<&PlayerCharacter>,
@@ -121,7 +123,7 @@ fn quick_save(
 
     // Every entity is saved by the components it carries, never by its kind.
     // Transform-only entities (world meshes, GUI, camera) produce no object.
-    let objects: Vec<SavedObject> = entities
+    let mut objects: Vec<SavedObject> = entities
         .iter()
         .filter_map(
             |(transform, player, npc, overlay, item, chest, base, static_mesh)| {
@@ -138,6 +140,9 @@ fn quick_save(
             },
         )
         .collect();
+    if let Some(cache) = &residency_cache {
+        objects.extend(cache.objects().cloned());
+    }
     if !objects.iter().any(|object| object.player.is_some()) {
         error!("Save requested without a player entity");
         return;

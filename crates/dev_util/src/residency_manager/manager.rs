@@ -155,6 +155,20 @@ impl ResidencyManager {
         true
     }
 
+    /// Drops every handle, queued request and cached significance while keeping
+    /// the configuration.
+    pub fn clear(&mut self) {
+        self.entries.clear();
+        for queue in &mut self.queues {
+            queue.clear();
+        }
+        self.immediate.clear();
+        self.immediate_set.clear();
+        self.requests.clear();
+        self.next_serial = 0;
+        self.viewpoint = RoughPositionXZ::default();
+    }
+
     /// Takes the queued spawn/despawn requests in the order they were decided.
     /// Handles removed in the meantime are dropped.
     pub fn take_requests(&mut self) -> Vec<ResidencyRequest> {
@@ -602,6 +616,19 @@ mod tests {
 
         manager.tick(RoughPositionXZ::new(100, 0));
         assert_eq!(manager.take_requests().len(), 1);
+    }
+
+    #[test]
+    fn clear_drops_handles_and_requests() {
+        let mut manager = ResidencyManager::new(config());
+        let handle = manager.add_present(RoughPositionXZ::new(0, 0));
+        manager.tick(RoughPositionXZ::new(10, 0));
+
+        manager.clear();
+
+        assert!(manager.is_empty());
+        assert_eq!(manager.state(handle), None);
+        assert!(manager.take_requests().is_empty());
     }
 
     fn config() -> ResidencyConfig {

@@ -1,5 +1,9 @@
 use super::*;
 
+use dev_util::{ResidencyHandle, RoughPositionXZ, StreamingProxy};
+
+use crate::ResidencyManagedMarker;
+
 /// World load request; `world_name` is the path relative to the worlds
 /// directory without the `.ZEN` extension (e.g. `NEWWORLD/NEWWORLD`).
 pub struct SpawnWorld {
@@ -257,11 +261,15 @@ fn spawn_world_data(
             }
             spawns.objects.send(SpawnFromSavedObject {
                 object: object.clone(),
+                residency: None,
             });
         }
     } else {
         for object in prototypes.values().filter_map(saved_object_from_prototype) {
-            spawns.objects.send(SpawnFromSavedObject { object });
+            spawns.objects.send(SpawnFromSavedObject {
+                object,
+                residency: None,
+            });
         }
         if spawn_player_entity {
             spawns.objects.send(SpawnFromSavedObject {
@@ -270,6 +278,7 @@ fn spawn_world_data(
                 )
                 .player()
                 .build(),
+                residency: None,
             });
         }
     }
@@ -363,7 +372,7 @@ pub(crate) fn spawn_from_saved_objects(
             continue;
         }
         if let Some(npc) = &object.npc {
-            spawn_npc.write(npc_spawn_request(npc, object));
+            spawn_npc.write(npc_spawn_request(npc, object, request.residency));
         }
         if object.item.is_none() && object.mob_base.is_none() {
             continue;
@@ -375,6 +384,7 @@ pub(crate) fn spawn_from_saved_objects(
             spawns.items.send(SpawnItem {
                 instance_id: item.instance_id,
                 transform: Some(transform),
+                residency: request.residency,
             });
         }
         let Some(mob_base) = &object.mob_base else {
@@ -384,13 +394,23 @@ pub(crate) fn spawn_from_saved_objects(
             warn!("No vob prototype for saved object vob({})", mob_base.vob_id);
             continue;
         };
-        send_saved_prototype(&spawns, prototype, object.chest.as_ref(), transform);
+        send_saved_prototype(
+            &spawns,
+            prototype,
+            object.chest.as_ref(),
+            transform,
+            request.residency,
+        );
     }
 }
 
 /// An npc spawn keeps the place name so `spawn_npc_entities` can apply the
 /// routine waypoint, ground offset and model scale.
-fn npc_spawn_request(npc: &SavedNpc, object: &SavedObject) -> SpawnNpc {
+fn npc_spawn_request(
+    npc: &SavedNpc,
+    object: &SavedObject,
+    residency: Option<ResidencyHandle>,
+) -> SpawnNpc {
     let place = object
         .spawn_at_place
         .as_ref()
@@ -405,6 +425,7 @@ fn npc_spawn_request(npc: &SavedNpc, object: &SavedObject) -> SpawnNpc {
             .overlay
             .as_ref()
             .and_then(|overlay| overlay.0.clone()),
+        residency,
     }
 }
 
@@ -436,11 +457,13 @@ pub(super) fn send_saved_prototype(
     prototype: &VobPrototype,
     chest: Option<&SavedChest>,
     transform: Transform,
+    residency: Option<ResidencyHandle>,
 ) {
     match prototype {
         VobPrototype::Static(spawn) => {
             let mut spawn = spawn.clone();
             spawn.tr = transform;
+            spawn.residency = residency;
             spawns.static_models.send(spawn);
         }
         VobPrototype::Mover(spawn) => {
@@ -451,11 +474,13 @@ pub(super) fn send_saved_prototype(
         VobPrototype::Item(spawn) => {
             let mut spawn = spawn.clone();
             spawn.transform = Some(transform);
+            spawn.residency = residency;
             spawns.items.send(spawn);
         }
         VobPrototype::Mob(spawn) => {
             let mut mob = spawn.clone();
             mob.tr = transform;
+            mob.residency = residency;
             if let (Some(chest), MobSpawnKind::Container(container)) = (chest, &mut mob.kind) {
                 container.items.clone_from(&chest.items);
                 container.locked = chest.locked;
@@ -737,6 +762,7 @@ pub(crate) fn spawn_npc_entities(
             Visibility::default(),
             GameNpc::new(script.handle.clone()),
             NpcActionQueue::default(),
+            ResidencyManagedMarker,
             NpcModel {
                 hierarchy,
                 body_model,
@@ -750,6 +776,12 @@ pub(crate) fn spawn_npc_entities(
             NpcAnimations::default(),
             transform,
         ));
+        if let Some(handle) = spawn.residency {
+            entity.insert((
+                StreamingProxy::new(handle),
+                RoughPositionXZ::from_world(transform.translation),
+            ));
+        }
         if let Some(entry) = script.routine_entry {
             entity.insert(entry);
         }
@@ -808,9 +840,9 @@ pub(crate) fn spawn_item_entities(
 
         let model_handle = handles_map.get_model_handle(&asset_server, &model, None);
 
-        commands.spawn((
+        let mut entity = commands.spawn((
             Name::new(name),
-            ClassifyDistance::default(),
+            ResidencyManagedMarker,
             ZenGinModelComponent {
                 model_handle,
                 ..default()
@@ -819,5 +851,11 @@ pub(crate) fn spawn_item_entities(
             waypoint_tr,
             GameItem::new(handle),
         ));
+        if let Some(handle) = spawn.residency {
+            entity.insert((
+                StreamingProxy::new(handle),
+                RoughPositionXZ::from_world(waypoint_tr.translation),
+            ));
+        }
     }
 }

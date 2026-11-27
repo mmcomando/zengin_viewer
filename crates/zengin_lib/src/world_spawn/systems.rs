@@ -1,5 +1,9 @@
 use super::*;
 
+use dev_util::{RoughPositionXZ, StreamingProxy};
+
+use crate::ResidencyManagedMarker;
+
 pub(super) fn spawn_world_mesh(
     mut spawns: MessageMutator<SpawnWorldMesh>,
     mut commands: Commands,
@@ -11,7 +15,6 @@ pub(super) fn spawn_world_mesh(
         commands.spawn((
             Name::new("WorldMesh"),
             Visibility::default(),
-            ClassifyDistance::default(),
             ZenGinModelComponent {
                 model_handle: asset_server.add(model),
                 trimesh_collider: true,
@@ -41,9 +44,9 @@ pub(super) fn spawn_static_models(
             .and_then(|stem| stem.to_str())
             .unwrap_or("StaticMesh")
             .to_string();
-        commands.spawn((
+        let mut entity = commands.spawn((
             Name::new(name.clone()),
-            ClassifyDistance::default(),
+            ResidencyManagedMarker,
             ZenGinModelComponent {
                 model_handle,
                 convex_colider: spawn.collides,
@@ -60,6 +63,12 @@ pub(super) fn spawn_static_models(
             },
             StaticMesh,
         ));
+        if let Some(handle) = spawn.residency {
+            entity.insert((
+                StreamingProxy::new(handle),
+                RoughPositionXZ::from_world(spawn.tr.translation),
+            ));
+        }
     }
 }
 
@@ -90,7 +99,9 @@ pub(super) fn spawn_mobs(
             visual_stem,
             state_num,
             kind,
+            residency,
         } = mob;
+        let position = RoughPositionXZ::from_world(tr.translation);
         let no_move = match &kind {
             MobSpawnKind::Interactive(interactive) => interactive.no_move,
             MobSpawnKind::Container(_) => false,
@@ -104,7 +115,7 @@ pub(super) fn spawn_mobs(
         };
         let mut entity = commands.spawn((
             Name::new(name),
-            ClassifyDistance::default(),
+            ResidencyManagedMarker,
             base,
             MobPose {
                 scheme,
@@ -118,6 +129,9 @@ pub(super) fn spawn_mobs(
             Visibility::default(),
             tr,
         ));
+        if let Some(handle) = residency {
+            entity.insert((StreamingProxy::new(handle), position));
+        }
         match kind {
             MobSpawnKind::Interactive(interactive) => {
                 let InteractiveSpawn {
@@ -226,7 +240,6 @@ pub(super) fn spawn_movers(
             .then(|| handles_map.get_model_handle(&asset_server, &spawn.archetype, None));
         let mut entity = commands.spawn((
             Name::new(spawn.name.clone()),
-            ClassifyDistance::default(),
             MobBase {
                 vob_id: spawn.vob_id,
                 vob_name: spawn.name.clone(),

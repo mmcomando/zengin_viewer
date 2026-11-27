@@ -10,7 +10,6 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
-use crate::gameplay::distance::ClassifyDistance;
 use crate::mobs::{MobAnimation, MobHiddenModel, mob_state_animation};
 use crate::movers::GameMover;
 use crate::npc_routines::AnimationFiles;
@@ -23,6 +22,7 @@ use crate::script::symbol_id::InstanceId;
 use crate::visual::model::ZenGinModel;
 use crate::{GameChest, GameMob, MobBase, MobPose};
 use crate::{StaticMesh, WorldMesh};
+use dev_util::ResidencyHandle;
 use dev_util::external_messages::{ExternalMessageAppExt, ExternalMessageSender};
 use dev_util::perf_debug;
 use zen_kit_rs::misc::MoverBehavior;
@@ -63,10 +63,10 @@ use input_core::Options;
 mod spawn;
 mod systems;
 
+pub(crate) use spawn::SpawnPlayer;
 pub use spawn::{
     CurrentWorld, NpcSpawnNameFilter, PendingWorldSpawns, SpawnWorld, load_world_prototypes,
 };
-pub(crate) use spawn::SpawnPlayer;
 #[cfg(test)]
 use spawn::{saved_object_from_prototype, saved_object_transform, send_saved_prototype};
 pub(crate) use spawn::{
@@ -123,6 +123,8 @@ pub struct SpawnStaticModel {
     pub tr: Transform,
     pub archetype: String,
     pub collides: bool,
+    /// Set when the object is restored by the residency manager.
+    pub residency: Option<ResidencyHandle>,
 }
 
 /// Mob vob placed at its world transform, interactive or a container.
@@ -144,6 +146,8 @@ pub struct SpawnMob {
     /// Number of interaction states (`stateNum`).
     pub state_num: i32,
     pub kind: MobSpawnKind,
+    /// Set when the object is restored by the residency manager.
+    pub residency: Option<ResidencyHandle>,
 }
 
 /// Kind-specific data of a spawned mob vob.
@@ -236,6 +240,8 @@ impl WorldSpawnMessages {
 #[derive(Message, Debug, Clone)]
 pub struct SpawnFromSavedObject {
     pub object: SavedObject,
+    /// Set when the object is restored by the residency manager.
+    pub residency: Option<ResidencyHandle>,
 }
 
 /// Pre-resolved spawn data of one world vob. Re-spawning it needs only its
@@ -331,6 +337,7 @@ mod tests {
             tr: Transform::from_xyz(1.0, 2.0, 3.0),
             archetype: archetype.to_string(),
             collides: true,
+            residency: None,
         }
     }
 
@@ -344,6 +351,7 @@ mod tests {
                     VobPrototype::Item(SpawnItem {
                         instance_id: InstanceId::new(1).expect("instance id"),
                         transform: None,
+                        residency: None,
                     }),
                 ),
             ]),
@@ -479,6 +487,7 @@ mod tests {
             tr: Transform::from_xyz(1.0, 2.0, 3.0),
             archetype: "mesh".to_string(),
             collides: true,
+            residency: None,
         });
         let object = saved_object_from_prototype(&static_proto).expect("static plan");
         assert_eq!(object.transform, Transform::from_xyz(1.0, 2.0, 3.0));
@@ -507,6 +516,7 @@ mod tests {
                 pick_string: "LR".to_string(),
                 cracked: false,
             }),
+            residency: None,
         });
         let object = saved_object_from_prototype(&container).expect("chest plan");
         assert!(object.static_object.is_none());
@@ -523,6 +533,7 @@ mod tests {
         let prototype = VobPrototype::Item(SpawnItem {
             instance_id: item,
             transform: None,
+            residency: None,
         });
         assert!(saved_object_from_prototype(&prototype).is_none());
     }
@@ -550,6 +561,7 @@ mod tests {
                 pick_string: "LR".to_string(),
                 cracked: false,
             }),
+            residency: None,
         });
         let item = InstanceId::new(3).expect("item id");
         let chest = SavedChest {
@@ -559,7 +571,7 @@ mod tests {
         };
 
         let transform = Transform::from_xyz(1.0, 2.0, 3.0);
-        send_saved_prototype(&spawns, &prototype, Some(&chest), transform);
+        send_saved_prototype(&spawns, &prototype, Some(&chest), transform, None);
 
         let mobs = spawns.mobs.take();
         assert_eq!(mobs.len(), 1);

@@ -106,7 +106,10 @@ fn restore_objects(world: &mut World) {
         return;
     };
     for object in objects {
-        spawns.objects.send(SpawnFromSavedObject { object });
+        spawns.objects.send(SpawnFromSavedObject {
+            object,
+            residency: None,
+        });
     }
     info!("Debug reload: restored {count} objects");
 }

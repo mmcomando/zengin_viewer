@@ -4,6 +4,7 @@ use crate::WorldEntityMarker;
 use crate::WorldMesh;
 use crate::gameplay::camera::CameraResource;
 use crate::gameplay::game_time::{GameTime, PlayTime};
+use crate::gameplay::residency::{EntityResidencyHandles, ResidencyCache, ResidencyPlugin};
 use crate::gui::{InventoryUiState, JournalUiState, StatsUiState};
 use crate::instance_index::InstanceIndex;
 use crate::interaction::selection::Selection;
@@ -23,6 +24,7 @@ use crate::world_spawn::{
 use crate::{DialogUiState, MusicZones};
 use avian3d::prelude::*;
 use bevy::prelude::*;
+use dev_util::ResidencyManager;
 use dev_util::perf_debug;
 
 /// Loads the zengin world data and spawns the world and player entities.
@@ -33,6 +35,7 @@ impl Plugin for ZenGinWorldPlugin {
         app.add_plugins(ZenGinInsertResources);
         app.add_plugins(WorldSpawnPlugin);
         app.add_plugins(NpcVisualSpawnPlugin);
+        app.add_plugins(ResidencyPlugin);
 
         app.init_resource::<WayPoints>();
         app.init_resource::<Spots>();
@@ -149,6 +152,7 @@ pub fn request_player_spawn(world: &mut World, transform: Transform) {
     };
     spawns.objects.send(SpawnFromSavedObject {
         object: SavedObjectBuilder::new(transform).player().build(),
+        residency: None,
     });
 }
 
@@ -264,6 +268,15 @@ fn begin_world_load_with(
         .query_filtered::<Entity, With<WorldEntityMarker>>()
         .iter(world)
         .collect();
+    if let Some(mut manager) = world.get_resource_mut::<ResidencyManager>() {
+        manager.clear();
+    }
+    if let Some(mut cache) = world.get_resource_mut::<ResidencyCache>() {
+        cache.0.clear();
+    }
+    if let Some(mut handles) = world.get_resource_mut::<EntityResidencyHandles>() {
+        handles.0.clear();
+    }
     for entity in entities {
         world.despawn(entity);
     }

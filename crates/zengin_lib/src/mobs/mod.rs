@@ -12,7 +12,6 @@ use crate::GameNpc;
 use crate::MobBase;
 use crate::MobPose;
 use crate::common::{animation_file_name, get_animation_path};
-use crate::gameplay::distance::DistanceNear;
 use crate::gameplay::game_time::GameTime;
 use crate::interaction::selection::HitColliderOwner;
 use crate::npc_actions::NpcItemUse;
@@ -32,9 +31,9 @@ mod positions;
 mod routines;
 
 use colliders::add_mob_selection_colliders;
+use positions::extract_mob_positions;
 #[cfg(test)]
 use positions::mob_positions;
-use positions::extract_mob_positions;
 pub use routines::mob_state_animation;
 #[cfg(test)]
 use routines::routine_state_at;
@@ -46,7 +45,6 @@ use routines::{
 /// Lower bound of a mob selection collider half extent, in meters, so tiny
 /// vobs stay selectable.
 const MIN_MOB_COLLIDER_HALF_EXTENT: f32 = 0.2;
-
 
 pub struct MobsPlugin;
 

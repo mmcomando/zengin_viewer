@@ -125,7 +125,6 @@ use crate::xr::{XrPlugin, is_xr_enabled};
 use avian3d::prelude::*;
 use zengin_lib::CameraPlugin;
 use zengin_lib::CharacterControllerPlugin;
-use zengin_lib::DistancePlugin;
 use zengin_lib::GameLogPlugin;
 use zengin_lib::GameTimePlugin;
 use zengin_lib::SkeletalAnimations;
@@ -192,7 +191,6 @@ fn main() {
         .add_plugins(CameraPlugin {
             spawn_camera: !is_xr_enabled(),
         })
-        .add_plugins(DistancePlugin)
         .add_plugins(GameTimePlugin)
         .add_plugins(SkeletalAnimations)
         .add_plugins(crate::test_world::TestWorldPlugin)
