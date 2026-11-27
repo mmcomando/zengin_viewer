@@ -1,0 +1,173 @@
+use std::collections::{BTreeMap, HashMap};
+
+use bevy::prelude::*;
+use bevy::shape::Aabb3d;
+
+use crate::waypoint_graph::WaypointGraph;
+use crate::world_spawn::VobPrototype;
+
+/// Half-open point-in-box test. [`Aabb3d`] only has volume-vs-volume
+/// containment, so zone and trigger areas need this helper.
+trait Aabb3dExt {
+    fn contains_point(&self, point: Vec3) -> bool;
+}
+
+impl Aabb3dExt for Aabb3d {
+    fn contains_point(&self, point: Vec3) -> bool {
+        point.x >= self.min.x
+            && point.x < self.max.x
+            && point.y >= self.min.y
+            && point.y < self.max.y
+            && point.z >= self.min.z
+            && point.z < self.max.z
+    }
+}
+
+#[allow(dead_code)] // consumed by the music director step
+#[derive(Debug, Clone)]
+pub struct MusicZone {
+    /// Raw vob name, e.g. `KHORINIS_KHO`.
+    pub name: String,
+    /// Zone bounds in Bevy world units.
+    pub bounds: Aabb3d,
+}
+
+#[allow(dead_code)] // consumed by the music director step
+impl MusicZone {
+    /// Theme tag: the part of the vob name after the first `_`.
+    ///
+    /// `KHORINIS_KHO` -> `KHO`, which prefixes the `KHO_DAY_STD` music themes.
+    pub fn tag(&self) -> &str {
+        self.name
+            .split_once('_')
+            .map_or(self.name.as_str(), |(_, tag)| tag)
+    }
+
+    /// Same half-open point test as the original engine.
+    pub fn contains(&self, position: Vec3) -> bool {
+        self.bounds.contains_point(position)
+    }
+}
+
+/// Music zones of the current world, replaced on every world spawn.
+#[allow(dead_code)] // consumed by the music director step
+#[derive(Resource, Debug, Default)]
+pub struct MusicZones {
+    pub zones: Vec<MusicZone>,
+    pub default: Option<MusicZone>,
+}
+
+#[derive(Debug, Default)]
+pub struct ZenGinWorldData {
+    pub spots: HashMap<String, Transform>,
+    pub way_points: HashMap<String, Transform>,
+    /// Waypoint navigation graph built from the world way net
+    pub waypoint_graph: WaypointGraph,
+    pub music_zones: Vec<MusicZone>,
+    pub default_music_zone: Option<MusicZone>,
+    /// `zCTriggerWorldStart` vobs of the world, fired once it is in game.
+    pub world_start_triggers: Vec<WorldStartTrigger>,
+    /// `oCTriggerChangeLevel` areas of the world.
+    pub change_level_triggers: Vec<ChangeLevelTrigger>,
+    /// Pre-resolved spawn data of every spawnable vob, keyed by archive id.
+    pub prototypes: BTreeMap<u32, VobPrototype>,
+    /// Lowercased vob name to archive id, for name-addressed spawns.
+    pub names: HashMap<String, u32>,
+}
+
+/// Area that loads another world when the player enters it
+/// (`oCTriggerChangeLevel`).
+#[derive(Debug, Clone)]
+pub struct ChangeLevelTrigger {
+    /// Raw vob name, empty for unnamed triggers.
+    pub name: String,
+    /// Target world path without the `.ZEN` extension (`OLDWORLD/OLDWORLD`).
+    pub level: String,
+    /// Vob in the target world the player is placed at.
+    pub start_vob: String,
+    /// Trigger area in Bevy world units.
+    pub bounds: Aabb3d,
+    pub start_enabled: bool,
+    pub respond_to_pc: bool,
+}
+
+impl ChangeLevelTrigger {
+    /// Same half-open point test as the other zones. Degenerate boxes never
+    /// contain a point.
+    pub fn contains(&self, position: Vec3) -> bool {
+        self.start_enabled && self.respond_to_pc && self.bounds.contains_point(position)
+    }
+}
+
+/// Vob notified when the world starts (`zCTriggerWorldStart`).
+#[derive(Debug, Clone)]
+pub struct WorldStartTrigger {
+    /// Name of the vob the trigger event is addressed to.
+    pub target: String,
+    /// `fireOnlyFirstTime`: ignored when a saved world is restored.
+    pub fire_only_first_time: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use bevy::shape::Aabb3d;
+
+    fn zone(name: &str, min: Vec3, max: Vec3) -> MusicZone {
+        MusicZone {
+            name: name.to_string(),
+            bounds: Aabb3d::from_min_max(min, max),
+        }
+    }
+
+    #[test]
+    fn change_level_area_is_half_open_and_respects_flags() {
+        let mut trigger = ChangeLevelTrigger {
+            name: "NW_2_OW".to_string(),
+            level: "OLDWORLD/OLDWORLD".to_string(),
+            start_vob: "START_OW".to_string(),
+            bounds: Aabb3d::from_min_max(Vec3::ZERO, Vec3::ONE),
+            start_enabled: true,
+            respond_to_pc: true,
+        };
+        assert!(trigger.contains(Vec3::new(0.5, 0.5, 0.5)));
+        assert!(
+            !trigger.contains(Vec3::new(1.0, 0.5, 0.5)),
+            "max is exclusive"
+        );
+        assert!(!trigger.contains(Vec3::new(0.5, -0.1, 0.5)));
+
+        trigger.respond_to_pc = false;
+        assert!(!trigger.contains(Vec3::new(0.5, 0.5, 0.5)));
+        trigger.respond_to_pc = true;
+        trigger.start_enabled = false;
+        assert!(!trigger.contains(Vec3::new(0.5, 0.5, 0.5)));
+    }
+
+    #[test]
+    fn tag_is_the_part_after_the_first_underscore() {
+        let z = zone("KHORINIS_KHO", Vec3::ZERO, Vec3::ONE);
+        assert_eq!(z.tag(), "KHO");
+
+        let z = zone("DEFAULT_DEF", Vec3::ZERO, Vec3::ONE);
+        assert_eq!(z.tag(), "DEF");
+
+        let z = zone("PLAIN", Vec3::ZERO, Vec3::ONE);
+        assert_eq!(z.tag(), "PLAIN");
+    }
+
+    #[test]
+    fn contains_uses_half_open_bounds() {
+        let z = zone("Z_Z", Vec3::ZERO, Vec3::splat(10.0));
+        assert!(z.contains(Vec3::ZERO));
+        assert!(z.contains(Vec3::splat(9.9)));
+        assert!(!z.contains(Vec3::splat(10.0)));
+        assert!(!z.contains(Vec3::splat(-0.1)));
+    }
+
+    #[test]
+    fn degenerate_zone_contains_nothing() {
+        let z = zone("Z_Z", Vec3::splat(5.0), Vec3::splat(5.0));
+        assert!(!z.contains(Vec3::splat(5.0)));
+    }
+}
