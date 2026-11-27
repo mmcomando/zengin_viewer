@@ -33,9 +33,7 @@ impl<M: Message> ExternalMessageSender<M> {
         self.lock().clear();
     }
 
-    /// Removes and returns the messages queued so far, for tests that drive the
-    /// producer without an app.
-    #[cfg(test)]
+    /// Removes and returns every queued message.
     pub fn take(&self) -> Vec<M> {
         std::mem::take(&mut self.lock())
     }
