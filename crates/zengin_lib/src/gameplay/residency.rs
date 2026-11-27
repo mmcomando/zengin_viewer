@@ -19,7 +19,7 @@ use crate::save::format::SavedObject;
 use crate::world_spawn::SpawnFromSavedObject;
 use crate::{
     GameChest, GameItem, GameNpc, MobBase, NpcCorpseMarker, NpcOverlay, PlayerCharacter,
-    ResidencyManagedMarker, ResidencyMovingMarker, StaticMesh,
+    ResidencyBoost, ResidencyManagedMarker, ResidencyMovingMarker, StaticMesh,
 };
 
 pub(crate) struct ResidencyPlugin;
@@ -40,6 +40,7 @@ impl Plugin for ResidencyPlugin {
                 register_managed_entities.before(ResidencySet::UpdatePositions),
                 sync_added_proxies,
                 sync_radius.before(ResidencySet::Tick),
+                sync_residency_boost.before(ResidencySet::Tick),
                 cleanup_despawned_entities.before(ResidencySet::Tick),
                 unmanage_corpses.before(ResidencySet::Tick),
                 update_and_sync_moving_positions.in_set(ResidencySet::UpdatePositions),
@@ -145,16 +146,19 @@ fn register_managed_entities(
     mut commands: Commands,
     mut manager: ResMut<ResidencyManager>,
     new: Query<
-        (Entity, &Transform, Option<&Aabb>),
+        (Entity, &Transform, Option<&Aabb>, Option<&ResidencyBoost>),
         (Added<ResidencyManagedMarker>, Without<StreamingProxy>),
     >,
 ) {
     let _perf = dev_util::perf_debug!();
-    for (entity, transform, aabb) in &new {
+    for (entity, transform, aabb, boost) in &new {
         let position = RoughPositionXZ::from_world(transform.translation);
         let handle = manager.add_present(position);
         if let Some(aabb) = aabb {
             manager.set_radius(handle, aabb_radius(aabb, transform));
+        }
+        if let Some(boost) = boost {
+            manager.set_boost(handle, boost.0);
         }
         commands
             .entity(entity)
@@ -183,6 +187,20 @@ fn sync_radius(
     let _perf = dev_util::perf_debug!();
     for (proxy, aabb, transform) in &changed {
         manager.set_radius(proxy.handle, aabb_radius(aabb, transform));
+    }
+}
+
+#[allow(clippy::type_complexity)]
+fn sync_residency_boost(
+    mut manager: ResMut<ResidencyManager>,
+    changed: Query<
+        (&StreamingProxy, &ResidencyBoost),
+        Or<(Added<StreamingProxy>, Changed<ResidencyBoost>)>,
+    >,
+) {
+    let _perf = dev_util::perf_debug!();
+    for (proxy, boost) in &changed {
+        manager.set_boost(proxy.handle, boost.0);
     }
 }
 

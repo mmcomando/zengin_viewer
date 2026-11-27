@@ -40,7 +40,8 @@ struct Entry {
     state: ResidencyState,
     position: RoughPositionXZ,
     radius: f32,
-    inv_radius_squared: f32,
+    boost: f32,
+    inv_effective_radius_squared: f32,
     significance_squared: Option<f32>,
     tier: usize,
     serial: u64,
@@ -49,7 +50,12 @@ struct Entry {
 
 impl Entry {
     fn significance_squared_at(&self, viewpoint: RoughPositionXZ) -> f32 {
-        (self.position.distance_squared(viewpoint) as f32) * self.inv_radius_squared
+        (self.position.distance_squared(viewpoint) as f32) * self.inv_effective_radius_squared
+    }
+
+    fn refresh_effective_radius(&mut self) {
+        let effective_radius = self.radius * self.boost;
+        self.inv_effective_radius_squared = 1.0 / (effective_radius * effective_radius);
     }
 }
 
@@ -126,7 +132,9 @@ impl Thresholds {
 
 /// Bounding radius in meters used until the caller sets another one.
 const DEFAULT_RADIUS: f32 = 1.0;
-const DEFAULT_INV_RADIUS_SQUARED: f32 = 1.0;
+/// Boost that leaves the bounding radius unchanged.
+const DEFAULT_BOOST: f32 = 1.0;
+const DEFAULT_INV_EFFECTIVE_RADIUS_SQUARED: f32 = 1.0;
 
 // Perf field names for the first eight tiers; extra tiers share the fallback
 // names returned by the helpers below.
@@ -258,7 +266,41 @@ impl ResidencyManager {
                 return true;
             }
             entry.radius = radius;
-            entry.inv_radius_squared = 1.0 / (radius * radius);
+            entry.refresh_effective_radius();
+            if !entry.pending_immediate {
+                entry.pending_immediate = true;
+                schedule = true;
+            }
+        }
+        if schedule {
+            self.immediate.push(handle);
+        }
+        true
+    }
+
+    /// Scales the radius used by significance. Values below one make the handle
+    /// more significant and therefore despawn earlier.
+    ///
+    /// Returns `false` when the handle is missing or `boost` is not positive and
+    /// finite.
+    pub fn set_boost(&mut self, handle: ResidencyHandle, boost: f32) -> bool {
+        if !(boost.is_finite() && boost > 0.0) {
+            debug_assert!(
+                false,
+                "residency boost must be positive and finite, got {boost}"
+            );
+            return false;
+        }
+        let mut schedule = false;
+        {
+            let Some(entry) = self.entries.get_mut(handle) else {
+                return false;
+            };
+            if entry.boost == boost {
+                return true;
+            }
+            entry.boost = boost;
+            entry.refresh_effective_radius();
             if !entry.pending_immediate {
                 entry.pending_immediate = true;
                 schedule = true;
@@ -306,6 +348,11 @@ impl ResidencyManager {
     /// `None` when the handle is missing. The value is positive and finite.
     pub fn radius(&self, handle: ResidencyHandle) -> Option<f32> {
         self.entries.get(handle).map(|entry| entry.radius)
+    }
+
+    /// `None` when the handle is missing. The value is positive and finite.
+    pub fn boost(&self, handle: ResidencyHandle) -> Option<f32> {
+        self.entries.get(handle).map(|entry| entry.boost)
     }
 
     /// Significance from the last evaluation, `None` until the handle has been
@@ -401,7 +448,8 @@ impl ResidencyManager {
             state,
             position,
             radius: DEFAULT_RADIUS,
-            inv_radius_squared: DEFAULT_INV_RADIUS_SQUARED,
+            boost: DEFAULT_BOOST,
+            inv_effective_radius_squared: DEFAULT_INV_EFFECTIVE_RADIUS_SQUARED,
             significance_squared: None,
             tier: 0,
             serial: 0,
@@ -547,6 +595,7 @@ mod tests {
         manager.tick(RoughPositionXZ::new(10, 0));
 
         assert_eq!(manager.radius(handle), Some(1.0));
+        assert_eq!(manager.boost(handle), Some(1.0));
         assert_eq!(manager.significance(handle), Some(10.0));
         assert_eq!(manager.tier(handle), Some(3));
     }
@@ -568,6 +617,25 @@ mod tests {
         assert!(manager.set_radius(handle, 2.0));
         manager.tick(RoughPositionXZ::new(0, 0));
         assert_eq!(manager.significance_squared(handle), Some(6.25));
+    }
+
+    #[test]
+    fn boost_below_one_despawns_earlier() {
+        let mut manager = ResidencyManager::new(config());
+        let handle = manager.add_present(RoughPositionXZ::new(1, 0));
+        manager.tick(RoughPositionXZ::new(0, 0));
+        assert_eq!(manager.state(handle), Some(ResidencyState::Present));
+
+        assert!(manager.set_boost(handle, 0.5));
+        manager.tick(RoughPositionXZ::new(0, 0));
+
+        assert_eq!(manager.significance_squared(handle), Some(4.0));
+        assert_eq!(manager.significance(handle), Some(2.0));
+        assert_eq!(manager.state(handle), Some(ResidencyState::Stored));
+        assert_eq!(
+            manager.take_requests(),
+            vec![ResidencyRequest::Despawn(handle)]
+        );
     }
 
     #[test]

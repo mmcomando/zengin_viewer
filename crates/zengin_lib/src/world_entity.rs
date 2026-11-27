@@ -23,6 +23,17 @@ pub struct ResidencyManagedMarker;
 #[derive(Component, Default)]
 pub struct ResidencyMovingMarker;
 
+/// Multiplier applied to the residency bounding radius. Values below one make
+/// the entity more significant and therefore despawn earlier.
+#[derive(Component, Debug, Clone, Copy, PartialEq)]
+pub struct ResidencyBoost(pub f32);
+
+impl Default for ResidencyBoost {
+    fn default() -> Self {
+        Self(1.0)
+    }
+}
+
 /// The mesh of the whole current level.
 #[derive(Component, Default)]
 // #[require(WorldEntityMarker)]

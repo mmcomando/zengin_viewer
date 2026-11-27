@@ -2,7 +2,7 @@ use super::*;
 
 use dev_util::{ResidencyHandle, RoughPositionXZ, StreamingProxy};
 
-use crate::{ResidencyManagedMarker, ResidencyMovingMarker};
+use crate::{ResidencyBoost, ResidencyManagedMarker, ResidencyMovingMarker};
 
 /// World load request; `world_name` is the path relative to the worlds
 /// directory without the `.ZEN` extension (e.g. `NEWWORLD/NEWWORLD`).
@@ -647,6 +647,9 @@ fn npc_spawn_script_data(
     })
 }
 
+/// NPCs stream out at half their normal significance distance.
+const NPC_RESIDENCY_BOOST: f32 = 0.5;
+
 /// Spawns a full npc entity for every requested npc, resolving its placement
 /// from the routine/spawn location and its visuals from the script state and
 /// the shared vfs.
@@ -764,6 +767,7 @@ pub(crate) fn spawn_npc_entities(
             NpcActionQueue::default(),
             ResidencyManagedMarker,
             ResidencyMovingMarker,
+            ResidencyBoost(NPC_RESIDENCY_BOOST),
             NpcModel {
                 hierarchy,
                 body_model,

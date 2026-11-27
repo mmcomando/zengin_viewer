@@ -182,7 +182,7 @@ pub use crate::statistics::StatisticsZengin;
 pub use crate::waypoint_graph::WaypointGraph;
 pub use crate::waypoint_graph::add_waypoint;
 pub use crate::world_entity::{
-    GameChest, GameItem, GameMob, GameNpc, PlayerCharacter, ResidencyManagedMarker,
+    GameChest, GameItem, GameMob, GameNpc, PlayerCharacter, ResidencyBoost, ResidencyManagedMarker,
     ResidencyMovingMarker, StaticMesh, WorldEntityMarker, WorldMesh,
 };
 pub use crate::world_plugin::{
