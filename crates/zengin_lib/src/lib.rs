@@ -186,11 +186,11 @@ pub use crate::world_entity::{
     WorldMesh,
 };
 pub use crate::world_plugin::{
-    NpcSpawnNameFilter, RestartWorld, START_WORLD, load_world_prototypes, request_initial_world,
-    request_player_spawn, request_world_spawn,
+    RestartWorld, START_WORLD, request_initial_world, request_player_spawn, request_world_spawn,
 };
 pub use crate::world_spawn::{
-    SpawnFromSavedObject, SpawnPoint, SpawnPositionFilter, VobPrototypes, WorldSpawnMessages,
+    NpcSpawnNameFilter, SpawnFromSavedObject, SpawnPoint, SpawnPositionFilter, VobPrototypes,
+    WorldSpawnMessages, load_world_prototypes,
 };
 
 pub use crate::gameplay::camera::camera_toggle_input;
@@ -261,7 +261,8 @@ pub(crate) use crate::script::{
     ensure_menu_script,
 };
 pub(crate) use crate::world_entity::NpcCorpseMarker;
-pub(crate) use crate::world_plugin::{CurrentWorld, LoadingWorld, NewGame, begin_world_load};
+pub(crate) use crate::world_spawn::CurrentWorld;
+pub(crate) use crate::world_plugin::{LoadingWorld, NewGame, begin_world_load};
 
 /// Plugin which provides Zengin related functionality
 pub struct ZenginPlugin;
