@@ -13,6 +13,7 @@ pub(crate) mod render;
 pub(crate) mod spawn;
 pub(crate) mod state;
 pub(crate) mod style;
+pub(crate) mod trade;
 
 pub use state::{
     InventoryUiState, LockpickOpened, LootClosed, LootSource, OpenLockpick, OpenLoot, OpenTrade,
