@@ -2,6 +2,9 @@
 //! collision layers and the systems turning a model handle into mesh child
 //! entities.
 
+use std::sync::atomic::{AtomicBool, AtomicU32};
+use std::sync::{Arc, Mutex};
+
 use avian3d::prelude::*;
 use bevy::camera::primitives::{Aabb, MeshAabb};
 use bevy::camera::visibility::NoAutoAabb;
@@ -10,10 +13,12 @@ use bevy::prelude::*;
 
 use crate::WorldMesh;
 use crate::gameplay::distance::{ClassifyDistance, DistanceFar, DistanceNear};
-use crate::objects_to_entities::create_skinned_mesh_data;
 use crate::resources::handles::CachedAssetHandles;
 use crate::visual::model::ZenGinModel;
-use crate::{AnimationController, AnimationData};
+use crate::{
+    AnimatedJoint, AnimationController, AnimationData, AnimationState, BoneAnimationData,
+    FrameState,
+};
 use dev_util::perf_debug;
 use dev_util::warn_once;
 
@@ -236,4 +241,97 @@ pub fn despawn_visual_when_far_resource(
         main_entity.remove::<ZenGinModelComponentLoaded>();
         main_entity.despawn_children();
     }
+}
+
+pub fn create_skinned_mesh_data(
+    commands: &mut Commands,
+    material_handles: &mut CachedAssetHandles,
+    skinned_mesh_inverse_bindposes_assets: &mut Assets<SkinnedMeshInverseBindposes>,
+    model_handle: &Handle<ZenGinModel>,
+    skeleton_parent: Entity,
+    model: &ZenGinModel,
+    animation_data: Option<&AnimationData>,
+) -> Option<SkinnedMesh> {
+    let is_skinned = model.sub_meshes.iter().any(|el| el.is_skinned);
+    if !is_skinned {
+        return None;
+    }
+
+    // Find node with name BIP01
+    let base_pos_index = model
+        .node_names
+        .iter()
+        .position(|el| el == "BIP01")
+        .unwrap_or(0);
+
+    let animation_data = Arc::new(animation_data.cloned().unwrap_or(AnimationData::default()));
+
+    let frame_state = Arc::new(FrameState {
+        start_frame: AtomicU32::new(0),
+        end_frame: AtomicU32::new(1),
+        mul_1000: AtomicU32::new(0),
+        needs_update: AtomicBool::new(true),
+        root_motion: AtomicBool::new(false),
+        cancel_root_translation: AtomicBool::new(false),
+        pose_offset: Mutex::new(Vec3::ZERO),
+    });
+
+    let add_animation = animation_data.is_good_animations();
+
+    if add_animation {
+        commands.entity(skeleton_parent).insert(AnimationState {
+            frame_state: frame_state.clone(),
+            fps: animation_data.fps,
+            frames_num: animation_data.frames_num as usize,
+            time_us: AtomicU32::new(0),
+            movement: animation_data.root_movement(base_pos_index),
+            base_pos_node_index: base_pos_index,
+        });
+    }
+
+    let joint_entities: Vec<_> = model
+        .nodes
+        .iter()
+        .enumerate()
+        .map(|(index, el)| {
+            let mut ent_cmd = commands.spawn((AnimatedJoint, *el, Visibility::Inherited));
+
+            if add_animation {
+                ent_cmd.insert(BoneAnimationData {
+                    skeleton: skeleton_parent,
+                    node_index: index,
+                    is_base_pos_bone: index == base_pos_index,
+                    bone_index: animation_data.get_index_for_bone(index),
+                    animation_data: animation_data.clone(),
+                    frame_state: frame_state.clone(),
+                });
+            }
+
+            ent_cmd.id()
+        })
+        .collect();
+
+    for (index, ent) in joint_entities.iter().enumerate() {
+        let parent = model.parents[index];
+        if parent < 0 {
+            commands.entity(skeleton_parent).add_child(*ent);
+            continue;
+        }
+        commands
+            .entity(joint_entities[parent as usize])
+            .add_child(*ent);
+    }
+
+    let inverse_bindposes = material_handles.get_inverse_bindposes_handle(
+        skinned_mesh_inverse_bindposes_assets,
+        model,
+        model_handle,
+    );
+    assert!(!model.inverse_bindposes.is_empty());
+    assert!(!joint_entities.is_empty());
+    assert_eq!(joint_entities.len(), model.inverse_bindposes.len());
+    return Some(SkinnedMesh {
+        inverse_bindposes,
+        joints: joint_entities,
+    });
 }

@@ -1,7 +1,4 @@
 use std::f32::consts::PI;
-use std::sync::Arc;
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicU32};
 
 use avian3d::prelude::{Collider, CollisionLayers, LinearVelocity};
 use bevy::ecs::query::Has;
@@ -18,22 +15,20 @@ use crate::gameplay::objects::{NpcBodyRootOffset, NpcModel};
 use crate::interaction::selection::spawn_npc_selection_collider;
 use crate::npc_routines::NpcWeaponSlots;
 use crate::resources::{
-    CachedAssetHandles, NPC_BODY, ZenGinModelComponent, despawn_visual_when_far_resource,
+    CachedAssetHandles, NPC_BODY, ZenGinModelComponent, create_skinned_mesh_data,
+    despawn_visual_when_far_resource,
 };
 use crate::visual::model::ZenGinModel;
-use crate::{
-    AnimatedJoint, AnimationController, AnimationData, AnimationState, AutoAnimSequencer,
-    BoneAnimationData, FrameState, NpcAnimations,
-};
+use crate::{AnimationController, AnimationData, AutoAnimSequencer, NpcAnimations};
 use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
 use bevy::prelude::*;
 use dev_util::perf_debug;
 use dev_util::warn_once;
 
 #[derive(Default)]
-pub struct GameObjectSpawnEntities;
+pub struct NpcVisualSpawnPlugin;
 
-impl Plugin for GameObjectSpawnEntities {
+impl Plugin for NpcVisualSpawnPlugin {
     fn build(&self, app: &mut App) {
         // The controller has to be on the entity before the visual spawn, the
         // spawn query requires it.
@@ -58,102 +53,8 @@ const EXAMPLE_ANIMATION: &str = "zengin://_WORK/DATA/ANIMS/_COMPILED/HUMANS-S_FI
 // const EXAMPLE_ANIMATION: &str = "zengin://_WORK/DATA/ANIMS/_COMPILED/HUMANS-S_RUN.MAN";
 // const EXAMPLE_ANIMATION: &str = "zengin://_WORK/DATA/ANIMS/_COMPILED/HUMANS-S_RUNL.MAN";
 
-/// Check only entities which were not handled previously
 #[derive(Component, Default)]
-struct ObjectEntitiesSpawned {}
-
-pub fn create_skinned_mesh_data(
-    commands: &mut Commands,
-    material_handles: &mut CachedAssetHandles,
-    skinned_mesh_inverse_bindposes_assets: &mut Assets<SkinnedMeshInverseBindposes>,
-    model_handle: &Handle<ZenGinModel>,
-    skeleton_parent: Entity,
-    model: &ZenGinModel,
-    animation_data: Option<&AnimationData>,
-) -> Option<SkinnedMesh> {
-    let is_skinned = model.sub_meshes.iter().any(|el| el.is_skinned);
-    if !is_skinned {
-        return None;
-    }
-
-    // Find node with name BIP01
-    let base_pos_index = model
-        .node_names
-        .iter()
-        .position(|el| el == "BIP01")
-        .unwrap_or(0);
-
-    let animation_data = Arc::new(animation_data.cloned().unwrap_or(AnimationData::default()));
-
-    let frame_state = Arc::new(FrameState {
-        start_frame: AtomicU32::new(0),
-        end_frame: AtomicU32::new(1),
-        mul_1000: AtomicU32::new(0),
-        needs_update: AtomicBool::new(true),
-        root_motion: AtomicBool::new(false),
-        cancel_root_translation: AtomicBool::new(false),
-        pose_offset: Mutex::new(Vec3::ZERO),
-    });
-
-    let add_animation = animation_data.is_good_animations();
-
-    if add_animation {
-        commands.entity(skeleton_parent).insert(AnimationState {
-            frame_state: frame_state.clone(),
-            fps: animation_data.fps,
-            frames_num: animation_data.frames_num as usize,
-            time_us: AtomicU32::new(0),
-            movement: animation_data.root_movement(base_pos_index),
-            base_pos_node_index: base_pos_index,
-        });
-    }
-
-    let joint_entities: Vec<_> = model
-        .nodes
-        .iter()
-        .enumerate()
-        .map(|(index, el)| {
-            let mut ent_cmd = commands.spawn((AnimatedJoint, *el, Visibility::Inherited));
-
-            if add_animation {
-                ent_cmd.insert(BoneAnimationData {
-                    skeleton: skeleton_parent,
-                    node_index: index,
-                    is_base_pos_bone: index == base_pos_index,
-                    bone_index: animation_data.get_index_for_bone(index),
-                    animation_data: animation_data.clone(),
-                    frame_state: frame_state.clone(),
-                });
-            }
-
-            ent_cmd.id()
-        })
-        .collect();
-
-    for (index, ent) in joint_entities.iter().enumerate() {
-        let parent = model.parents[index];
-        if parent < 0 {
-            commands.entity(skeleton_parent).add_child(*ent);
-            continue;
-        }
-        commands
-            .entity(joint_entities[parent as usize])
-            .add_child(*ent);
-    }
-
-    let inverse_bindposes = material_handles.get_inverse_bindposes_handle(
-        skinned_mesh_inverse_bindposes_assets,
-        model,
-        model_handle,
-    );
-    assert!(!model.inverse_bindposes.is_empty());
-    assert!(!joint_entities.is_empty());
-    assert_eq!(joint_entities.len(), model.inverse_bindposes.len());
-    return Some(SkinnedMesh {
-        inverse_bindposes,
-        joints: joint_entities,
-    });
-}
+struct NpcVisualSpawnedMarker {}
 
 /// Gives every npc that entered the near distance its animation controller and
 /// locomotion sequencer, so gameplay systems can drive npc animation without
@@ -218,7 +119,7 @@ fn spawn_npcs(
             &AnimationController,
             Has<PlayerCharacter>,
         ),
-        (With<DistanceNear>, Without<ObjectEntitiesSpawned>),
+        (With<DistanceNear>, Without<NpcVisualSpawnedMarker>),
     >,
     mut skinned_mesh_inverse_bindposes_assets: ResMut<Assets<SkinnedMeshInverseBindposes>>,
 ) {
@@ -232,7 +133,7 @@ fn spawn_npcs(
 
         if asset_server.load_state(body_handle.id()).is_failed() {
             let mut entity = commands.entity(entity_id);
-            entity.insert(ObjectEntitiesSpawned::default());
+            entity.insert(NpcVisualSpawnedMarker::default());
             spawn_npc_selection_collider(&mut commands, entity_id);
             continue;
         }
@@ -249,7 +150,7 @@ fn spawn_npcs(
 
         {
             let mut entity = commands.entity(entity_id);
-            entity.insert(ObjectEntitiesSpawned::default());
+            entity.insert(NpcVisualSpawnedMarker::default());
             spawn_npc_selection_collider(&mut commands, entity_id);
         }
 
@@ -423,12 +324,12 @@ fn apply_torso_fatness(
 
 fn despawn_visual_when_far(
     mut commands: Commands,
-    q_parent: Query<Entity, (With<DistanceFar>, With<ObjectEntitiesSpawned>)>,
+    q_parent: Query<Entity, (With<DistanceFar>, With<NpcVisualSpawnedMarker>)>,
 ) {
     let _perf = perf_debug!();
     for entity_id in q_parent.iter() {
         let mut main_entity = commands.entity(entity_id);
-        main_entity.remove::<ObjectEntitiesSpawned>();
+        main_entity.remove::<NpcVisualSpawnedMarker>();
         main_entity.despawn_children();
     }
 }

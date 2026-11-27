@@ -23,7 +23,7 @@ use crate::loaders::vfs::{
 };
 use crate::movers::PendingWorldStartTriggers;
 use crate::npc_routines::WayPoints;
-use crate::objects_to_entities::GameObjectSpawnEntities;
+use crate::npc_visual_spawn::NpcVisualSpawnPlugin;
 use crate::resources::{
     CachedAssetHandles, NamedModels, ZenGinInsertResources, ZenGinModelComponent,
     ZenGinModelComponentLoaded,
@@ -58,7 +58,7 @@ impl Plugin for ZenGinWorldPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(ZenGinInsertResources);
         app.add_plugins(WorldSpawnPlugin);
-        app.add_plugins(GameObjectSpawnEntities);
+        app.add_plugins(NpcVisualSpawnPlugin);
 
         app.init_resource::<WayPoints>();
         app.init_resource::<Spots>();

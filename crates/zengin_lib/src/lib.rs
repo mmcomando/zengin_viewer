@@ -130,7 +130,7 @@ mod npc_corpse;
 mod npc_data;
 mod npc_perception;
 mod npc_routines;
-mod objects_to_entities;
+mod npc_visual_spawn;
 mod resources;
 mod save;
 mod script;
