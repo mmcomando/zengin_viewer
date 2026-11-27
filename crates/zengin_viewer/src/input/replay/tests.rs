@@ -4,7 +4,7 @@ use regex::Regex;
 use ron::Options as RonOptions;
 use ron::extensions::Extensions;
 
-use super::{RecordedAction, ReplayCommand};
+use super::{CameraCurveKeyframe, RecordedAction, ReplayCommand};
 use input_core::GameplayAction;
 
 use super::log_check::matching_log_line;
@@ -246,6 +246,72 @@ fn spawn_vob_command_parses_by_visual_and_id() {
             visual: None,
             ..
         }
+    ));
+}
+
+#[test]
+fn camera_curve_command_parses() {
+    let commands = parse(
+        "[MoveCameraOnCurve([\
+         (frame: 0, pos: (1.0, 2.0, 3.0), rot: (0.0, 90.0, 0.0)), \
+         (frame: 60, pos: (4.0, 5.0, 6.0), rot: (0.0, 0.0, 0.0))\
+         ])]",
+    );
+    assert_eq!(frames(&commands), [5]);
+    let ReplayCommand::MoveCameraOnCurve(keyframes) = &commands[0].command else {
+        panic!("expected MoveCameraOnCurve");
+    };
+    assert_eq!(keyframes.len(), 2);
+    assert_eq!(
+        keyframes[0],
+        CameraCurveKeyframe {
+            frame: Some(0),
+            frame_dt: None,
+            pos: Vec3::new(1.0, 2.0, 3.0),
+            rot: Vec3::new(0.0, 90.0, 0.0),
+        }
+    );
+    assert_eq!(
+        keyframes[1],
+        CameraCurveKeyframe {
+            frame: Some(60),
+            frame_dt: None,
+            pos: Vec3::new(4.0, 5.0, 6.0),
+            rot: Vec3::ZERO,
+        }
+    );
+}
+
+#[test]
+fn camera_curve_frame_dt_is_relative_to_the_previous_keyframe() {
+    let commands = parse(
+        "[MoveCameraOnCurve([\
+         (frame_dt: 10, pos: (0.0, 0.0, 0.0), rot: (0.0, 0.0, 0.0)), \
+         (frame_dt: 25, pos: (0.0, 0.0, 0.0), rot: (0.0, 0.0, 0.0)), \
+         (frame: 60, pos: (0.0, 0.0, 0.0), rot: (0.0, 0.0, 0.0))\
+         ])]",
+    );
+    let ReplayCommand::MoveCameraOnCurve(keyframes) = &commands[0].command else {
+        panic!("expected MoveCameraOnCurve");
+    };
+    let mut previous = 0;
+    let resolved: Vec<u64> = keyframes
+        .iter()
+        .map(|keyframe| {
+            previous = keyframe.absolute_frame(previous);
+            previous
+        })
+        .collect();
+    assert_eq!(resolved, [10, 35, 60]);
+}
+
+#[test]
+fn gather_frame_times_command_parses() {
+    let commands = parse("[GatherFrameTimes(name: \"flight\")]");
+    assert_eq!(frames(&commands), [5]);
+    assert!(matches!(
+        &commands[0].command,
+        ReplayCommand::GatherFrameTimes { name } if name == "flight"
     ));
 }
 

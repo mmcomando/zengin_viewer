@@ -49,6 +49,10 @@ all-test-scenarios:
     just test-scenario tests/npc_attacked_during_goto
     just test-scenario tests/npc_sleep_routine
 
+# Benchmark: fly over NEWWORLD and write frame times to the scenario workdir.
+benchmark-flight:
+    cargo run --release -- --fixed-time --no-debug-gui --scenario benchmark/new_world_flythrough
+
 # Headless CPU profile: writes a ~1GB chrome trace, then prints heaviest spans.
 trace-chrome:
     cargo run --release --features trace_chrome -- --renderless --scenario walk_through_city --frames 600

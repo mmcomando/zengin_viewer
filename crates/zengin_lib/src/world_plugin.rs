@@ -338,4 +338,3 @@ fn finish_world_load(
     }
     load_state.set(AppState::InGame);
 }
-

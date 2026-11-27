@@ -7,8 +7,10 @@
 //! `misc/scenario_test_references/<id>/`.
 
 mod actions;
+mod camera_curve;
 mod command;
 mod failures;
+mod frame_times;
 mod log_check;
 mod scenario;
 mod screenshot;
@@ -18,7 +20,7 @@ mod world;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use command::{DEFAULT_FRAME_DT, RecordedAction, ReplayCommand};
+pub(crate) use command::{CameraCurveKeyframe, DEFAULT_FRAME_DT, RecordedAction, ReplayCommand};
 pub(crate) use scenario::apply_scenario_window_settings;
 
 use bevy::prelude::*;
@@ -28,8 +30,10 @@ use crate::input::actions::update_input_mode;
 use zengin_lib::camera_toggle_input;
 
 use actions::replay_actions;
+use camera_curve::advance_camera_curve;
 use command::apply_replay_locations;
 use failures::{TestFailures, report_failures_on_exit};
+use frame_times::{FrameTimeGather, record_frame_times};
 use scenario::{finish_scenario, load_scenario};
 use state::PendingLocations;
 
@@ -52,11 +56,15 @@ impl Plugin for ActionReplayPlugin {
         // switch sync point overrides the toggle's placement at the drifted
         // free camera.
         app.add_systems(PreUpdate, apply_replay_locations.after(camera_toggle_input));
-        app.add_systems(Update, finish_scenario);
+        app.add_systems(Update, (advance_camera_curve, finish_scenario));
+        // Wall-clock durations are gathered via `Instant`: the fixed-time
+        // delta of the simulation would otherwise hide the real frame cost.
+        app.add_systems(First, record_frame_times);
         // Without `ExitGame` (frame limit) `finish_scenario` never runs its exit
         // path, so report collected test failures when an exit is requested.
         app.add_systems(Last, report_failures_on_exit);
         app.init_resource::<PendingLocations>();
         app.init_resource::<TestFailures>();
+        app.init_resource::<FrameTimeGather>();
     }
 }

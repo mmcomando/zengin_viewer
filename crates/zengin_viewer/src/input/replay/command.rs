@@ -17,7 +17,9 @@ use zengin_lib::{
 
 use daedalus_typed::{TALENT_1H, TALENT_2H};
 
+use super::camera_curve::{self, CameraKeyframe};
 use super::failures::TestFailures;
+use super::frame_times::FrameTimeGather;
 use super::log_check::{check_log_exists, check_log_not_exists};
 use super::screenshot::apply_replay_screenshot;
 use super::state::{ActionReplay, PendingLocations};
@@ -45,6 +47,38 @@ pub(crate) struct ReplayColor {
     pub(crate) red: f32,
     pub(crate) green: f32,
     pub(crate) blue: f32,
+}
+
+/// One `MoveCameraOnCurve` keyframe. `frame` is an absolute offset from the
+/// frame the command runs on, `frame_dt` is a delay from the previous keyframe;
+/// exactly one of them is expected. `rot` is in axis labeled degrees
+/// `(x = pitch, y = yaw, z = roll)`.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CameraCurveKeyframe {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) frame: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) frame_dt: Option<u64>,
+    pub(crate) pos: Vec3,
+    pub(crate) rot: Vec3,
+}
+
+impl CameraCurveKeyframe {
+    /// Absolute offset of this keyframe. `frame` wins when both fields are set.
+    pub(super) fn absolute_frame(&self, previous: u64) -> u64 {
+        match (self.frame, self.frame_dt) {
+            (Some(frame), _) => frame,
+            (None, Some(delta)) => previous.saturating_add(delta),
+            (None, None) => {
+                warn!(
+                    "MoveCameraOnCurve keyframe has neither frame nor frame_dt, \
+                     reusing the previous frame {previous}"
+                );
+                previous
+            }
+        }
+    }
 }
 
 /// One recorded replay command. Together these fully describe the triggered
@@ -75,6 +109,18 @@ pub(crate) enum ReplayCommand {
     /// degrees `(x = pitch, y = yaw, z = roll)`, matching the camera info
     /// overlay.
     SetCameraLocation { translation: Vec3, rotation: Vec3 },
+    /// Moves the camera along a curve through keyframes. Each keyframe is
+    /// placed `frame` frames after the command, or `frame_dt` frames after the
+    /// previous keyframe; `rot` is in axis labeled degrees
+    /// `(x = pitch, y = yaw, z = roll)`. The camera holds its pose before the
+    /// first keyframe; once the last one is reached the curve ends and the free
+    /// camera takes over again.
+    MoveCameraOnCurve(Vec<CameraCurveKeyframe>),
+    /// Writes the wall-clock duration of every frame from here until the run
+    /// ends to `<name>.ron` in the scenario workdir, together with the total,
+    /// minimum, maximum and average FPS. `name` is relative to the workdir; a
+    /// missing extension becomes `.ron`.
+    GatherFrameTimes { name: String },
     /// Equips the item with the given (case-insensitive) instance symbol name
     /// on the player as a drawn weapon.
     ZenginEquipWeapon { item: String },
@@ -299,6 +345,36 @@ pub(super) fn apply_replay_command(
             rotation,
         } => {
             pending.camera.push((*translation, *rotation));
+        }
+        ReplayCommand::MoveCameraOnCurve(keyframes) => {
+            let mut previous = 0;
+            let keyframes: Vec<CameraKeyframe> = keyframes
+                .iter()
+                .map(|keyframe| {
+                    let frame = keyframe.absolute_frame(previous);
+                    previous = frame;
+                    CameraKeyframe {
+                        frame,
+                        translation: keyframe.pos,
+                        rotation: rotation_from_degrees(keyframe.rot),
+                    }
+                })
+                .collect();
+            info!(
+                "Replay moving the camera along a curve of {} keyframe(s) from frame {}",
+                keyframes.len(),
+                replay.frame
+            );
+            camera_curve::apply_camera_curve(replay.frame, keyframes, commands);
+        }
+        ReplayCommand::GatherFrameTimes { name } => {
+            let workdir = replay.workdir.clone();
+            let name = name.clone();
+            commands.queue(move |world: &mut World| {
+                world
+                    .resource_mut::<FrameTimeGather>()
+                    .start(&workdir, &name);
+            });
         }
         ReplayCommand::ZenginSetGameTimeSpeed { speed } => {
             game_time.speed = *speed;
