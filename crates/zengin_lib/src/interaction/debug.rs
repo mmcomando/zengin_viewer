@@ -117,7 +117,7 @@ pub fn grant_test_items(script: &mut ScriptManager, player_id: InstanceId) -> Ve
             warn!("Test item {item_name} not found among the loaded instances");
             continue;
         };
-        lines.push(format!("{} x{count}", item_display_name(script, item)));
+        lines.push(format!("{} x{count}", script.item_log_name(item)));
     }
     if lines.is_empty() {
         warn!("No test item granted to player({})", player_id);
@@ -149,11 +149,7 @@ fn grant_test_item(
     Some(item)
 }
 
-/// Display name of an item for the game log.
-fn item_display_name(script: &mut ScriptManager, item: InstanceId) -> String {
-    script.item_log_name(item)
-}
-
+/// Resolves a hardcoded item symbol name against the loaded instances and
 /// Grants the debug equipment to the player once its entity appears and equips
 /// the first melee and ranged weapon from [`TEST_ITEMS`] (sheathed, the player
 /// draws them with the weapon toggle inputs).
@@ -191,7 +187,7 @@ pub fn debug_equipment_on_start(
         } else if item_name.starts_with("ITAR_") {
             armor = armor.or(Some(item));
         }
-        lines.push(format!("{} x{count}", item_display_name(&mut script, item)));
+        lines.push(format!("{} x{count}", script.item_log_name(item)));
     }
     for (_, weapon) in [(false, melee), (true, ranged)] {
         let Some(weapon) = weapon else {
