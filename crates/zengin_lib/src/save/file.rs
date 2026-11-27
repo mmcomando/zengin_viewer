@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 use super::format::{
     GLOBALS_FILE, GUILDS_FILE, GlobalsSave, GuildsSave, INSTANCES_FILE, ITEMS_FILE, InstancesSave,
     ItemsSave, JOURNAL_FILE, JournalSave, METADATA_FILE, NPCS_FILE, NpcsSave, SaveGame,
-    SaveMetadata, ScriptSnapshot, WORLD_FILE, WorldSave, format_unix_utc, saves_dir,
+    SaveMetadata, ScriptSnapshot, WORLD_FILE, WorldSave, format_unix_utc,
 };
 use dev_util::hash::fnv1a_64;
 
@@ -23,6 +23,9 @@ const SAVE_PREFIX: &str = "save_";
 
 /// Prefix of the temporary directory a save is built in before it is renamed.
 const TMP_PREFIX: &str = ".tmp-";
+
+/// Directory containing all saves, relative to the workspace root.
+const SAVE_DIR: &str = "../../misc/saves";
 
 /// One listed save: its directory and the metadata needed by the load screen.
 #[derive(Debug, Clone)]
@@ -177,6 +180,14 @@ pub fn current_script_fingerprint() -> Result<u64, String> {
 /// Returns the directory and the unix timestamp used in its name. Fails when a
 /// directory with the same timestamp already exists; saves are never
 /// overwritten.
+/// Absolute path of the save directory.
+///
+/// Resolved from the crate manifest, like the assets directory, so it does not
+/// depend on the process working directory.
+pub fn saves_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(SAVE_DIR)
+}
+
 pub fn new_save_dir() -> Result<(PathBuf, u64), String> {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)

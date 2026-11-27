@@ -4,8 +4,6 @@
 //! runtime values are serialized directly; only the ECS-side payloads, the raw
 //! script word containers and the per-file wrappers are dedicated types here.
 
-use std::path::PathBuf;
-
 use bevy::prelude::Transform;
 use serde::{Deserialize, Serialize};
 
@@ -23,9 +21,6 @@ pub use dev_util::time_format::{
 
 /// Version of the on-disk save format. Increment on any incompatible change.
 pub const SAVE_FORMAT_VERSION: u32 = 8;
-
-/// Directory containing all saves, relative to the workspace root.
-const SAVE_DIR: &str = "../../misc/saves";
 
 /// Name of the metadata document inside a save directory.
 pub const METADATA_FILE: &str = "metadata.ron";
@@ -45,14 +40,6 @@ pub const GLOBALS_FILE: &str = "script_globals.ron";
 pub const INSTANCES_FILE: &str = "script_instances.ron";
 /// Name of the guild-attitudes document inside a save directory.
 pub const GUILDS_FILE: &str = "guilds.ron";
-
-/// Absolute path of the save directory.
-///
-/// Resolved from the crate manifest, like the assets directory, so it does not
-/// depend on the process working directory.
-pub fn saves_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(SAVE_DIR)
-}
 
 /// Metadata shared by every file of one save. Stored in `metadata.ron` so the
 /// load screen can list saves without parsing the larger state documents.
