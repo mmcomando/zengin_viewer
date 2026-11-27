@@ -13,7 +13,7 @@ pub(crate) mod menu;
 pub(crate) mod mobs;
 pub(crate) mod npc;
 pub(crate) mod perception;
-pub(crate) mod save;
+pub(crate) mod snapshot;
 pub(crate) mod strings;
 pub(crate) mod world;
 

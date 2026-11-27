@@ -7,7 +7,7 @@ use bevy::prelude::*;
 
 use crate::ZenginVfs;
 use crate::gameplay::objects::NpcModel;
-use crate::loaders::vfs::item_model_path;
+use crate::loaders::asset_paths::item_model_path;
 use crate::resources::{CachedAssetHandles, ZenGinModelComponent};
 use crate::script::component::ScriptResource;
 use crate::script::symbol_id::InstanceId;

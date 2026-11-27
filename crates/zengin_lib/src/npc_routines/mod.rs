@@ -14,7 +14,7 @@ use crate::AppState;
 use crate::AutoAnimSequencerSet;
 use crate::gameplay::game_time::advance_game_time;
 use crate::script::bridge::{ScriptChangesApplied, ScriptOutputFlush};
-use crate::{ZenginVfs, loaders::vfs::animation_file_names};
+use crate::{ZenginVfs, loaders::asset_paths::animation_file_names};
 
 use crate::npc_actions::WaitAction;
 use crate::npc_actions::{

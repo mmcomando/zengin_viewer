@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use zen_kit_rs::vfs::Vfs;
 
 use crate::common::{get_full_texture_path, to_asset_path};
-use crate::loaders::vdf_reader::{ZenginVfs, get_zengin_asset_bytes};
+use crate::loaders::vdf::{ZenginVfs, get_zengin_asset_bytes};
 use crate::script::component::ScriptResource;
 use crate::script::symbol_id::InstanceId;
 
@@ -216,7 +216,7 @@ pub fn resolve_mesh_path_quiet(vfs: &Vfs, name: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::loaders::vdf_reader::create_zengin_vfs;
+    use crate::loaders::vdf::create_zengin_vfs;
 
     #[test]
     #[ignore = "requires a Gothic 2 install"]

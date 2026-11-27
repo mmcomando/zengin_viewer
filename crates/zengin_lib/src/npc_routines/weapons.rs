@@ -7,7 +7,7 @@ use crate::PlayerCharacter;
 use crate::ZenginVfs;
 use crate::common::{choose_animation_scheme, get_animation_path};
 use crate::gameplay::objects::NpcModel;
-use crate::loaders::vfs::item_model_path;
+use crate::loaders::asset_paths::item_model_path;
 use crate::npc_actions::NpcItemUse;
 use crate::npc_routines::overlay::{AnimationFiles, NpcOverlay};
 use crate::npc_routines::routines::has_animation;

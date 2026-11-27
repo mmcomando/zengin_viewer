@@ -4,7 +4,7 @@
 use bevy::prelude::*;
 
 use crate::ZenginVfs;
-use crate::loaders::vfs::mesh_model_path;
+use crate::loaders::asset_paths::mesh_model_path;
 use crate::resources::{CachedAssetHandles, ZenGinModelComponent, ZenGinModelComponentLoaded};
 use crate::script::bridge::ScriptChangesApplied;
 use crate::script::state::ItemEntitiesChanged;

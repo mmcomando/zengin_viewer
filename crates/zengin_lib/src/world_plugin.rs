@@ -18,7 +18,7 @@ use crate::gameplay::objects::NpcModel;
 use crate::gui::{InventoryUiState, JournalUiState, StatsUiState};
 use crate::instance_index::InstanceIndex;
 use crate::interaction::selection::Selection;
-use crate::loaders::vfs::{
+use crate::loaders::asset_paths::{
     item_model_path, mesh_body_path, mesh_model_path, normalize_mesh_name, resolve_stand_animation,
 };
 use crate::movers::PendingWorldStartTriggers;

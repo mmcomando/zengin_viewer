@@ -15,7 +15,7 @@ use zen_kit_rs::{
 use crate::{
     MobBase,
     common::*,
-    loaders::{ZenginMat3ToGlam, ZenginQuatToGlam, ZenginVec3ToGlam, vfs::find_mesh_path},
+    loaders::{ZenginMat3ToGlam, ZenginQuatToGlam, ZenginVec3ToGlam, asset_paths::find_mesh_path},
     script::state::SpawnItem,
     script::symbol_id::InstanceId,
     visual::mesh::meshes_from_zengin_mesh,

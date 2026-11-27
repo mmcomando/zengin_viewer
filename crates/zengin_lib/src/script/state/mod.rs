@@ -2,8 +2,8 @@
 
 pub(crate) mod armor;
 pub(crate) mod body_state;
-pub(crate) mod changes;
 pub(crate) mod instances;
+pub(crate) mod messages;
 pub(crate) mod weapons;
 
 use crate::world_spawn::SpawnFromSavedObject;
@@ -12,16 +12,16 @@ pub use body_state::{
     BS_ITEMINTERACT, BS_LIE, BS_SIT, BS_STAND, MobSchemeLists, body_state_for_scheme,
     current_body_state, has_body_flag,
 };
-pub use changes::{
+pub use instances::{
+    DialogChoice, DialogRoot, ItemRuntime, NpcCheckInfo, NpcRuntime, RoutineEntry, RoutineFunctions,
+};
+pub use messages::{
     AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
     DialogLine, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged,
     ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged, OverlayChange, PassivePerception,
     PrintLine, ProcessInfosChange, RoutineExchange, ScreenMessage, ScriptSound, SetGameTime,
     SpawnItem, SpawnNpc, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange,
     UseItemStateChange, UseMobChange, WaitChange,
-};
-pub use instances::{
-    DialogChoice, DialogRoot, ItemRuntime, NpcCheckInfo, NpcRuntime, RoutineEntry, RoutineFunctions,
 };
 pub use weapons::{ITEM_MAINFLAG_ARMOR, OverlayRequest, WeaponClass, WeaponKind, WeaponMode};
 

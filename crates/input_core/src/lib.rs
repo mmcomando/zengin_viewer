@@ -1,10 +1,10 @@
 //! Input actions, their entity markers, the active input mode and the input
 //! profile loader.
 
-mod options;
+mod cli;
 mod profile;
 
-pub use options::Options;
+pub use cli::Options;
 pub use profile::load_input_profile;
 
 use bevy::prelude::*;
