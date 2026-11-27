@@ -20,6 +20,7 @@ avian3d = { workspace = true }
 bevy_rich_text3d = { workspace = true }
 input_core = { path = "../input_core" }
 dev_util = { path = "../dev_util" }
+dev_tools = { path = "../dev_tools" }
 
 # ZenGin related
 ZenKit-rs = { path = "../ZenKit-rs" }

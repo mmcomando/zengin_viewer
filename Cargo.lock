@@ -9406,6 +9406,7 @@ dependencies = [
  "bevy_rich_text3d",
  "daedalus_typed",
  "daedalus_wasm",
+ "dev_tools",
  "dev_util",
  "dmusic-sys",
  "image",

@@ -14,78 +14,14 @@ use std::{
     sync::{Arc, Mutex},
     task::{Context, Poll},
 };
-use zen_kit_rs::{misc::VfsOverwriteBehavior, vfs::Vfs};
+use zen_kit_rs::vfs::Vfs;
 
-use crate::common::gothic2_dir;
-
-pub fn get_zengin_asset_bytes(vfs: &Vfs, path: &str) -> Option<Vec<u8>> {
-    let relative = path.trim_start_matches('/');
-    let resolved = vfs.resolve_path(&format!("/{relative}"));
-    // Model script sound definitions reference wav files by bare name, the
-    // archive directory layout is not part of that data.
-    let node = match resolved {
-        Some(node) => node,
-        None if !relative.contains('/') => vfs.find_node(relative)?,
-        None => return None,
-    };
-    let read_obj = node.open()?;
-
-    Some(read_obj.bytes())
-}
+pub use dev_tools::gothic_vfs::{create_zengin_vfs, get_zengin_asset_bytes};
 
 /// Shared zengin virtual file system, used to resolve mesh asset paths at
 /// runtime (the world load vfs is not kept around).
 #[derive(Resource, Clone)]
 pub struct ZenginVfs(pub Arc<Mutex<Vfs>>);
-
-pub fn create_zengin_vfs() -> Arc<Mutex<Vfs>> {
-    let vfs_override = VfsOverwriteBehavior::ALL;
-    let dir = gothic2_dir();
-
-    let vfs = Vfs::new();
-    vfs.mount_disk_host(&format!("{}/Data/Anims.vdf", dir), vfs_override);
-    vfs.mount_disk_host(&format!("{}/Data/Anims_Addon.vdf", dir), vfs_override);
-    vfs.mount_disk_host(&format!("{}/Data/Meshes.vdf", dir), vfs_override);
-    vfs.mount_disk_host(&format!("{}/Data/Meshes_Addon.vdf", dir), vfs_override);
-    vfs.mount_disk_host(&format!("{}/Data/Sounds.vdf", dir), vfs_override);
-    vfs.mount_disk_host(&format!("{}/Data/Sounds_Addon.vdf", dir), vfs_override);
-    vfs.mount_disk_host(&format!("{}/Data/Sounds_bird_01.vdf", dir), vfs_override);
-    vfs.mount_disk_host(&format!("{}/Data/Speech1.vdf", dir), vfs_override);
-    vfs.mount_disk_host(&format!("{}/Data/Speech2.vdf", dir), vfs_override);
-    vfs.mount_disk_host(&format!("{}/Data/Speech_Addon.vdf", dir), vfs_override);
-    vfs.mount_disk_host(
-        &format!("{}/Data/Speech_English_Patch_Atari.vdf", dir),
-        vfs_override,
-    );
-    vfs.mount_disk_host(
-        &format!("{}/Data/Speech_heyou_citygde_engl.vdf", dir),
-        vfs_override,
-    );
-    vfs.mount_disk_host(
-        &format!("{}/Data/Speech_Parlan_engl.vdf", dir),
-        vfs_override,
-    );
-    vfs.mount_disk_host(&format!("{}/Data/Scripts.vdf", dir), vfs_override);
-    vfs.mount_disk_host(&format!("{}/Data/SystemPack.vdf", dir), vfs_override);
-    vfs.mount_disk_host(&format!("{}/Data/Textures.vdf", dir), vfs_override);
-    vfs.mount_disk_host(&format!("{}/Data/Textures_Addon.vdf", dir), vfs_override);
-    vfs.mount_disk_host(
-        &format!("{}/Data/Textures_Addon_Menu_English.vdf", dir),
-        vfs_override,
-    );
-    vfs.mount_disk_host(
-        &format!("{}/Data/Textures_Fonts_Apostroph.vdf", dir),
-        vfs_override,
-    );
-    vfs.mount_disk_host(
-        &format!("{}/Data/Textures_multilingual_Jowood.vdf", dir),
-        vfs_override,
-    );
-    vfs.mount_disk_host(&format!("{}/Data/Worlds.vdf", dir), vfs_override);
-    vfs.mount_disk_host(&format!("{}/Data/Worlds_Addon.vdf", dir), vfs_override);
-
-    Arc::new(Mutex::new(vfs))
-}
 
 pub fn create_zengin_asset_loader(vfs: Arc<Mutex<Vfs>>) -> AssetSourceBuilder {
     AssetSourceBuilder::new(move || Box::new(MyAssetReader { vfs: vfs.clone() }))
