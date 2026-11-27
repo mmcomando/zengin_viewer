@@ -41,6 +41,9 @@ wasmparser = "0.248.0"
 wit-component = "0.251.0"
 wit-parser = "0.251.0"
 
+# Generational handles for the residency manager.
+slotmap = "1.1.1"
+
 # Serialization and parsing.
 serde = "1.0"
 ron = "0.12.0"

@@ -7,6 +7,7 @@ edition = "2024"
 # Only the always-available core plus logging is needed here; the app crate
 # enables the rest of bevy and feature unification covers the workspace build.
 bevy = { workspace = true, default-features = false, features = ["bevy_camera", "bevy_log", "bevy_mesh", "bevy_state", "bevy_ui"] }
+slotmap = { workspace = true }
 
 [features]
 # Enables the per-function timing guard behind `perf_debug!`. No-op when off.

@@ -13,6 +13,8 @@
 //! - [`ui_kit`] small Bevy UI pieces shared by the overlay screens.
 //! - [`updater`] periodic entity update streams driven by the amortized
 //!   executor.
+//! - [`residency_manager`] generational handles and tiered round-robin
+//!   significance evaluation for entity streaming.
 //! - [`wav_duration`] reads the play time out of a wav byte buffer.
 //! - [`time_format`] formats save timestamps, the in-game clock and play time.
 //! - [`statistics`] the debug statistics resource, refresh message and plugin.
@@ -22,10 +24,16 @@ pub mod external_messages;
 pub mod hash;
 mod logging;
 pub mod perf_debug;
+mod residency_manager;
 pub mod statistics;
 pub mod time_format;
 pub mod ui_kit;
 pub mod updater;
 mod wav;
 
+pub use crate::residency_manager::{
+    ResidencyConfig, ResidencyHandle, ResidencyManager, ResidencyManagerPlugin, ResidencyRequest,
+    ResidencySet, ResidencyState, RoughPositionXZ, StreamingProxy, TierConfig, ViewpointPosition,
+    sync_position_changes, tick_residency, update_rough_positions,
+};
 pub use crate::wav::wav_duration;
