@@ -13,7 +13,6 @@ use crate::audio::music_definitions::MusicDefinitions;
 use crate::gothic2_dir;
 
 pub const SAMPLE_RATE: u32 = 44_100;
-const MUSIC_DIRS: [&str; 5] = ["newworld", "AddonWorld", "dungeon", "menu_men", "orchestra"];
 
 pub type SharedMusicCore = Arc<Mutex<Option<MusicCore>>>;
 
@@ -74,23 +73,6 @@ impl MusicEngine {
         core.master_volume = volume.clamp(0.0, 1.0);
         core.apply_volume();
     }
-}
-
-/// Renders interleaved stereo PCM from the shared performance. Called by the
-/// audio decoder only.
-pub fn render(shared: &SharedMusicCore, out: &mut [i16]) {
-    let mut core = lock_core(shared);
-    let Some(core) = core.as_mut() else {
-        out.fill(0);
-        return;
-    };
-    if core.performance.render_stereo(out).is_err() {
-        out.fill(0);
-    }
-}
-
-fn lock_core(shared: &SharedMusicCore) -> MutexGuard<'_, Option<MusicCore>> {
-    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 pub struct MusicCore {
@@ -212,6 +194,25 @@ impl MusicCore {
         self.performance
             .set_volume((self.current_volume * self.master_volume).clamp(0.0, 1.0));
     }
+}
+
+const MUSIC_DIRS: [&str; 5] = ["newworld", "AddonWorld", "dungeon", "menu_men", "orchestra"];
+
+/// Renders interleaved stereo PCM from the shared performance. Called by the
+/// audio decoder only.
+pub fn render(shared: &SharedMusicCore, out: &mut [i16]) {
+    let mut core = lock_core(shared);
+    let Some(core) = core.as_mut() else {
+        out.fill(0);
+        return;
+    };
+    if core.performance.render_stereo(out).is_err() {
+        out.fill(0);
+    }
+}
+
+fn lock_core(shared: &SharedMusicCore) -> MutexGuard<'_, Option<MusicCore>> {
+    shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 fn embellishment(effect: MusicTransitionEffect) -> DmEmbellishmentType::Type {

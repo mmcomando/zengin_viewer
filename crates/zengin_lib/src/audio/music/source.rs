@@ -8,9 +8,6 @@ use bevy::reflect::TypePath;
 
 use super::engine::{SAMPLE_RATE, SharedMusicCore, render};
 
-/// Number of interleaved stereo `i16` samples rendered per fill.
-const BUFFER_SAMPLES: usize = 2048;
-
 /// Long-lived music asset. The actual performance is shared with
 /// [`MusicEngine`](super::engine::MusicEngine).
 #[derive(Asset, TypePath)]
@@ -21,6 +18,14 @@ pub struct MusicSource {
 impl MusicSource {
     pub fn new(core: SharedMusicCore) -> Self {
         Self { core }
+    }
+}
+
+impl Decodable for MusicSource {
+    type Decoder = MusicDecoder;
+
+    fn decoder(&self) -> Self::Decoder {
+        MusicDecoder::new(Arc::clone(&self.core))
     }
 }
 
@@ -77,13 +82,8 @@ impl Source for MusicDecoder {
     }
 }
 
-impl Decodable for MusicSource {
-    type Decoder = MusicDecoder;
-
-    fn decoder(&self) -> Self::Decoder {
-        MusicDecoder::new(Arc::clone(&self.core))
-    }
-}
+/// Number of interleaved stereo `i16` samples rendered per fill.
+const BUFFER_SAMPLES: usize = 2048;
 
 #[cfg(test)]
 mod tests {

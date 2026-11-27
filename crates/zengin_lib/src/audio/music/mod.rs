@@ -5,18 +5,19 @@
 //! long-lived Bevy audio entity renders that performance through
 //! [`MusicSource`].
 
-pub(crate) mod engine;
-pub(crate) mod source;
+mod engine;
+mod source;
 
 use bevy::audio::AddAudioSource;
 use bevy::prelude::*;
 
 use crate::AppState;
-use crate::audio::music::engine::MusicEngine;
-use crate::audio::music::source::MusicSource;
 use crate::audio::music_definitions::MusicDefinitions;
 use crate::audio::{MusicRequest, PendingMusic};
 use dev_util::perf_debug;
+
+pub use crate::audio::music::engine::MusicEngine;
+pub use crate::audio::music::source::MusicSource;
 
 /// Registers the music audio source and spawns the single playback entity.
 pub struct MusicPlaybackPlugin;
