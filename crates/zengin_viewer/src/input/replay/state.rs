@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use bevy::prelude::*;
 
-use crate::input::record::RecordedAction;
+use super::RecordedAction;
 
 use super::scenario::ScheduledCommand;
 

@@ -3,8 +3,8 @@ use leafwing_input_manager::action_state::ActionKindData;
 use leafwing_input_manager::buttonlike::ButtonState;
 use leafwing_input_manager::prelude::{ActionState, Actionlike};
 
+use super::RecordedAction;
 use crate::input::log_capture::LogBuffer;
-use crate::input::record::RecordedAction;
 use input_core::{
     EditorAction, EditorInputMarker, GameplayAction, GameplayInputMarker, GuiAction,
     GuiInputMarker, SharedAction, SharedInputMarker,

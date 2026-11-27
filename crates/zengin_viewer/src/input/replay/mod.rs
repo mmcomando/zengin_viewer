@@ -18,6 +18,7 @@ mod world;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use command::{DEFAULT_FRAME_DT, RecordedAction, ReplayCommand};
 pub(crate) use scenario::apply_scenario_window_settings;
 
 use bevy::prelude::*;

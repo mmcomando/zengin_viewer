@@ -4,7 +4,7 @@ use regex::Regex;
 use ron::Options as RonOptions;
 use ron::extensions::Extensions;
 
-use crate::input::record::{RecordedAction, ReplayCommand};
+use super::{RecordedAction, ReplayCommand};
 use input_core::GameplayAction;
 
 use super::log_check::matching_log_line;
