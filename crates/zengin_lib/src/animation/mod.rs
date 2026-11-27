@@ -1,5 +1,4 @@
 pub(crate) mod animation_graph;
-pub(crate) mod animation_sounds;
 pub(crate) mod animation_triggers;
 pub(crate) mod auto_anim_sequencer;
 pub(crate) mod components;
@@ -23,9 +22,8 @@ use components::AnimationTrigger;
 use locomotion::{compute_animations, update_animations};
 
 pub use animation_graph::{AnimationGraph, AnimationIndex};
-pub use animation_sounds::play_animation_sounds;
 pub use animation_triggers::{
-    AnimationTriggers, AnimationTriggersPlugin, animation_name_from_path,
+    AnimationTriggers, AnimationTriggersPlugin, animation_name_from_path, play_animation_sounds,
 };
 pub use auto_anim_sequencer::{
     AutoAnimSequencer, AutoAnimSequencerSet, DesiredAnimation, MeleeAttackKind,

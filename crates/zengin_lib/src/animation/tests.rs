@@ -7,9 +7,8 @@ use avian3d::prelude::LinearVelocity;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 
-use super::animation_triggers::{
-    AnimationSoundDef, AnimationTriggerDef, AnimationTriggers, crossed_sounds, crossed_triggers,
-};
+use super::animation_triggers::defs::{AnimationSoundDef, AnimationTriggerDef};
+use super::animation_triggers::{AnimationTriggers, crossed_sounds, crossed_triggers};
 use super::components::{AnimationEnds, AnimationState, AnimationTrigger, FrameState};
 use super::controller::AnimationController;
 use super::data::{AnimationData, AnimationSample};

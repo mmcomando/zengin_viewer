@@ -21,7 +21,8 @@ use crate::{
 use dev_util::perf_debug;
 use input_core::{GameplayAction, GameplayInputMarker};
 
-use super::animation_triggers::{AnimationTriggers, AttackTimeline, animation_ident_from_path};
+use super::animation_triggers::defs::AttackTimeline;
+use super::animation_triggers::{AnimationTriggers, animation_ident_from_path};
 use super::auto_anim_sequencer::{
     AutoAnimSequencer, DesiredAnimation, MeleeAttackKind, is_melee_attack_animation,
     queue_desired_now,
