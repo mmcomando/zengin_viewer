@@ -64,7 +64,7 @@ flamegraph frames="4000":
     flamegraph --perfdata target/perf.data -o target/flamegraph.svg
 
 # Run with per-frame `debug_perf` logging, then print the heaviest systems.
-perf-debug scenario="walk_through_city" frames="800":
+perf-debug scenario="benchmark/new_world_flythrough" frames="3000":
     mkdir -p misc/workdir_tmp
     cargo run --release --features debug_perf -- --renderless --fixed-time --no-debug-gui --scenario {{scenario}} --frames {{frames}} > misc/workdir_tmp/perf_debug.log 2>&1
     python3 misc/scripts/analyze_perf_debug.py misc/workdir_tmp/perf_debug.log --init-frames 200

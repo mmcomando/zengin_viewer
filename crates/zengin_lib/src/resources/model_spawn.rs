@@ -127,7 +127,12 @@ pub fn convert_zengin_model_to_entities(
         let model_aabb = model
             .sub_meshes
             .iter()
-            .filter_map(|sub_mesh| sub_mesh.mesh.get_aabb())
+            .filter_map(|sub_mesh| {
+                sub_mesh
+                    .mesh
+                    .get_aabb()
+                    .map(|aabb| transform_aabb(&aabb, &sub_mesh.transform))
+            })
             .fold(
                 Aabb::from_min_max(Vec3::ONE * -1.0, Vec3::ONE),
                 |aabb, sub_aabb| {
@@ -208,6 +213,14 @@ pub fn convert_zengin_model_to_entities(
             main_entity.insert(model_aabb);
         }
     }
+}
+
+/// Transforms a local mesh AABB into model space.
+fn transform_aabb(aabb: &Aabb, transform: &Transform) -> Aabb {
+    let center = transform.transform_point(Vec3::from(aabb.center));
+    let half = Vec3::from(aabb.half_extents) * transform.scale.abs();
+    let half = (Mat3::from_quat(transform.rotation).abs() * half).abs();
+    Aabb::from_min_max(center - half, center + half)
 }
 
 pub fn create_skinned_mesh_data(
@@ -301,4 +314,35 @@ pub fn create_skinned_mesh_data(
         inverse_bindposes,
         joints: joint_entities,
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::f32::consts::FRAC_PI_2;
+
+    use super::*;
+
+    #[test]
+    fn transform_aabb_applies_translation_and_scale() {
+        let aabb = Aabb::from_min_max(Vec3::ONE * -1.0, Vec3::ONE);
+        let transformed = transform_aabb(
+            &aabb,
+            &Transform::from_xyz(10.0, 0.0, 0.0).with_scale(Vec3::splat(2.0)),
+        );
+
+        assert!((Vec3::from(transformed.min()) - Vec3::new(8.0, -2.0, -2.0)).length() < 1e-5);
+        assert!((Vec3::from(transformed.max()) - Vec3::new(12.0, 2.0, 2.0)).length() < 1e-5);
+    }
+
+    #[test]
+    fn transform_aabb_rotates_extents() {
+        let aabb = Aabb::from_min_max(Vec3::new(-1.0, -2.0, -3.0), Vec3::new(1.0, 2.0, 3.0));
+        let transformed = transform_aabb(
+            &aabb,
+            &Transform::from_rotation(Quat::from_rotation_y(FRAC_PI_2)),
+        );
+
+        assert!((Vec3::from(transformed.min()) - Vec3::new(-3.0, -2.0, -1.0)).length() < 1e-5);
+        assert!((Vec3::from(transformed.max()) - Vec3::new(3.0, 2.0, 1.0)).length() < 1e-5);
+    }
 }

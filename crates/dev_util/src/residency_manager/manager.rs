@@ -3,6 +3,8 @@ use std::collections::{HashSet, VecDeque};
 use bevy::prelude::Resource;
 use slotmap::SlotMap;
 
+use crate::perf_debug;
+
 use super::config::ResidencyConfig;
 use super::handle::ResidencyHandle;
 use super::position::RoughPositionXZ;
@@ -12,8 +14,10 @@ use super::state::{ResidencyRequest, ResidencyState};
 /// requests.
 ///
 /// Each handle lives in exactly one significance tier. Every tick a tier pops
-/// `ceil(len / period)` entries from its front and pushes each handle to the
-/// back of its new tier, so every handle is revisited within its tier period.
+/// up to `len / period + 1` entries, capped by the tier length, from its front
+/// and pushes each current handle to the back of its new tier. The extra entry
+/// covers the remainder, so every handle is revisited in about `period` frames
+/// without remainder bookkeeping.
 /// Queue entries carry a serial; changing a handle's tier or inputs out of turn
 /// makes the old entry stale instead of removing it from the deque.
 ///
@@ -53,8 +57,32 @@ struct Scheduled {
     serial: u64,
 }
 
-/// Bounding radius used until the caller sets another one.
+/// Bounding radius in meters used until the caller sets another one.
 const DEFAULT_RADIUS: f32 = 1.0;
+
+// Perf field names for the first eight tiers; extra tiers share the fallback
+// names returned by the helpers below.
+const TIER_LEN_FIELDS: [&str; 8] = [
+    "tier0_len",
+    "tier1_len",
+    "tier2_len",
+    "tier3_len",
+    "tier4_len",
+    "tier5_len",
+    "tier6_len",
+    "tier7_len",
+];
+
+const TIER_EVAL_FIELDS: [&str; 8] = [
+    "tier0_eval",
+    "tier1_eval",
+    "tier2_eval",
+    "tier3_eval",
+    "tier4_eval",
+    "tier5_eval",
+    "tier6_eval",
+    "tier7_eval",
+];
 
 impl ResidencyManager {
     /// Creates a manager with `config` and one empty queue per tier.
@@ -194,15 +222,16 @@ impl ResidencyManager {
         self.entries.get(handle).map(|entry| entry.radius)
     }
 
-    /// Significance from the last evaluation, `None` when the radius is
-    /// unknown or the handle has not been evaluated yet.
+    /// Significance from the last evaluation, `None` until the handle has been
+    /// evaluated.
     pub fn significance(&self, handle: ResidencyHandle) -> Option<f32> {
         self.entries
             .get(handle)
             .and_then(|entry| entry.significance)
     }
 
-    /// Distance from the current viewpoint to the stored rough position.
+    /// Distance in meters from the current viewpoint to the stored rough
+    /// position.
     pub fn distance(&self, handle: ResidencyHandle) -> Option<f32> {
         self.entries
             .get(handle)
@@ -242,19 +271,22 @@ impl ResidencyManager {
     /// Advances one frame at `viewpoint`, evaluating newly changed and scheduled
     /// handles.
     pub fn tick(&mut self, viewpoint: RoughPositionXZ) {
+        let perf = perf_debug!();
         self.viewpoint = viewpoint;
 
         let immediate = std::mem::take(&mut self.immediate);
+        perf.record_count("immediate", immediate.len());
         self.immediate_set.clear();
         for handle in immediate {
             self.evaluate(handle);
         }
 
-        let mut amounts = self.frame_amounts();
-        apply_budget(&mut amounts, self.config.frame_budget);
-
-        for (tier, amount) in amounts.into_iter().enumerate() {
-            for _ in 0..amount {
+        for tier in 0..self.queues.len() {
+            let len = self.queues[tier].len();
+            perf.record_count(tier_len_field(tier), len);
+            let chunk = tier_chunk(len, self.config.tiers[tier].period_frames);
+            let mut evaluated = 0;
+            for _ in 0..chunk {
                 let Some(scheduled) = self.queues[tier].pop_front() else {
                     break;
                 };
@@ -264,8 +296,10 @@ impl ResidencyManager {
                     .is_some_and(|entry| entry.serial == scheduled.serial);
                 if current {
                     self.evaluate(scheduled.handle);
+                    evaluated += 1;
                 }
             }
+            perf.record_count(tier_eval_field(tier), evaluated);
         }
     }
 
@@ -347,6 +381,8 @@ impl ResidencyManager {
         self.queues[tier].push_back(Scheduled { handle, serial });
     }
 
+    /// Keeps the current tier unless the new tier's edge was crossed by at least
+    /// the hysteresis margin.
     fn target_tier(&self, significance: f32, current: usize) -> usize {
         let last_tier = self.config.tiers.len().saturating_sub(1);
 
@@ -385,19 +421,6 @@ impl ResidencyManager {
             .unwrap_or_else(|| self.config.tiers.len().saturating_sub(1))
     }
 
-    fn frame_amounts(&self) -> Vec<usize> {
-        self.queues
-            .iter()
-            .enumerate()
-            .map(|(tier, queue)| {
-                let period = usize::try_from(self.config.tiers[tier].period_frames)
-                    .unwrap_or(usize::MAX)
-                    .max(1);
-                queue.len().div_ceil(period)
-            })
-            .collect()
-    }
-
     fn take_serial(&mut self) -> u64 {
         let serial = self.next_serial;
         self.next_serial = self.next_serial.wrapping_add(1);
@@ -405,34 +428,25 @@ impl ResidencyManager {
     }
 }
 
-/// Scales per-tier pop counts to `budget`, trimming slow tiers first. A
-/// non-empty tier keeps at least one pop, so a budget below the tier count is a
-/// soft cap.
-fn apply_budget(amounts: &mut [usize], budget: usize) {
-    if budget == 0 {
-        return;
-    }
-    let total: usize = amounts.iter().sum();
-    if total <= budget {
-        return;
-    }
+/// Entries to evaluate this tick for a tier. The extra entry removes remainder
+/// bookkeeping and is capped by the current tier length.
+fn tier_chunk(len: usize, period_frames: u32) -> usize {
+    let period = usize::try_from(period_frames).unwrap_or(usize::MAX).max(1);
+    (len / period + 1).min(len)
+}
 
-    for amount in amounts.iter_mut() {
-        if *amount == 0 {
-            continue;
-        }
-        *amount = amount.saturating_mul(budget).div_ceil(total).max(1);
-    }
+fn tier_len_field(tier: usize) -> &'static str {
+    TIER_LEN_FIELDS
+        .get(tier)
+        .copied()
+        .unwrap_or("tier_extra_len")
+}
 
-    let mut excess = amounts.iter().sum::<usize>().saturating_sub(budget);
-    for amount in amounts.iter_mut().rev() {
-        if excess == 0 {
-            break;
-        }
-        let trim = amount.saturating_sub(1).min(excess);
-        *amount -= trim;
-        excess -= trim;
-    }
+fn tier_eval_field(tier: usize) -> &'static str {
+    TIER_EVAL_FIELDS
+        .get(tier)
+        .copied()
+        .unwrap_or("tier_extra_eval")
 }
 
 #[cfg(test)]
@@ -601,10 +615,18 @@ mod tests {
     }
 
     #[test]
-    fn frame_budget_limits_evaluations_per_tick() {
-        let mut config = config();
-        config.frame_budget = 1;
-        let mut manager = ResidencyManager::new(config);
+    fn tier_chunk_covers_the_remainder_and_caps_at_len() {
+        assert_eq!(tier_chunk(0, 16), 0);
+        assert_eq!(tier_chunk(1, 64), 1);
+        assert_eq!(tier_chunk(16, 16), 2);
+        assert_eq!(tier_chunk(32, 16), 3);
+        assert_eq!(tier_chunk(1000, 16), 63);
+        assert_eq!(tier_chunk(5, 1), 5);
+    }
+
+    #[test]
+    fn period_one_evaluates_the_whole_tier() {
+        let mut manager = ResidencyManager::new(config());
         for _ in 0..5 {
             manager.add_present(RoughPositionXZ::new(0, 0));
         }
@@ -612,10 +634,8 @@ mod tests {
         assert!(manager.take_requests().is_empty());
 
         manager.tick(RoughPositionXZ::new(100, 0));
-        assert_eq!(manager.take_requests().len(), 1);
 
-        manager.tick(RoughPositionXZ::new(100, 0));
-        assert_eq!(manager.take_requests().len(), 1);
+        assert_eq!(manager.take_requests().len(), 5);
     }
 
     #[test]
@@ -654,7 +674,6 @@ mod tests {
                     period_frames: 64,
                 },
             ],
-            frame_budget: 0,
         }
     }
 }

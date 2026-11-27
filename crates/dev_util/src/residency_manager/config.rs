@@ -18,6 +18,4 @@ pub struct ResidencyConfig {
     pub tier_hysteresis: f32,
     /// Tiers in ascending significance order; the first is evaluated most often.
     pub tiers: Vec<TierConfig>,
-    /// Maximum handle evaluations per tick, zero for unlimited.
-    pub frame_budget: usize,
 }
