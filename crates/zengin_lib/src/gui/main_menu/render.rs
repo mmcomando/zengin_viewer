@@ -1,11 +1,8 @@
-use std::path::{Path, PathBuf};
-
-use bevy::asset::RenderAssetUsages;
 use bevy::color::Alpha;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
-use crate::gui::menu_screen::{MenuScreenTextMarker, item_rect, menu_area, spawn_menu_screen};
+use crate::gui::menu_screen::{MenuScreenTextMarker, spawn_menu_screen};
 use crate::save::SaveEntry;
 use crate::{
     CurrentWorld, MENU_FLAG_SHOW_INFO, MenuDefinition, MenuItemDefinition, get_full_texture_path,
@@ -19,29 +16,19 @@ use super::state::{
     load_slot_index, selectable_slots,
 };
 use super::style::MainMenuStyle;
+use super::thumbnail::{
+    SaveThumbnailCache, SaveThumbnailMarker, spawn_thumbnail_overlay, update_thumbnail,
+};
 use dev_util::perf_debug;
 
 #[derive(Component)]
 pub struct MainMenuInfoTextMarker;
-
-/// Overlay image showing the highlighted save's screenshot.
-#[derive(Component)]
-pub struct SaveThumbnailMarker;
-
-/// Last loaded save thumbnail, so the image is decoded only when the selection
-/// changes.
-#[derive(Resource, Default)]
-pub struct SaveThumbnailCache {
-    path: Option<PathBuf>,
-    handle: Option<Handle<Image>>,
-}
 
 /// Engine start screen drawn behind the main menu, outside MENU.DAT.
 const MAIN_MENU_BACKGROUND: &str = "startscreen.tga";
 /// Label of a load-screen row without a save file.
 const EMPTY_SLOT_TEXT: &str = "---";
 
-const THUMBNAIL_ITEM: &str = "MENUITEM_LOADSAVE_THUMBPIC";
 const LEVELNAME_VALUE_ITEM: &str = "MENUITEM_LOADSAVE_LEVELNAME_VALUE";
 const DATETIME_VALUE_ITEM: &str = "MENUITEM_LOADSAVE_DATETIME_VALUE";
 const GAMETIME_VALUE_ITEM: &str = "MENUITEM_LOADSAVE_GAMETIME_VALUE";
@@ -90,7 +77,11 @@ pub fn sync_main_menu(
                 )
             });
 
-    update_thumbnail(&mut images, &mut thumbnail, &state, definition);
+    update_thumbnail(
+        &mut images,
+        &mut thumbnail,
+        selected_load_entry(&state, definition),
+    );
 
     if state.rebuild
         || state.last_size != window_size
@@ -102,7 +93,11 @@ pub fn sync_main_menu(
         {
             state.selected_slot = *first;
         }
-        update_thumbnail(&mut images, &mut thumbnail, &state, definition);
+        update_thumbnail(
+            &mut images,
+            &mut thumbnail,
+            selected_load_entry(&state, definition),
+        );
         rebuild_menu(
             &mut commands,
             &asset_server,
@@ -308,76 +303,6 @@ fn selected_load_entry<'a>(
     }
     let index = load_slot_index(definition, state.selected_slot)?;
     state.saved_games.get(index)
-}
-
-fn update_thumbnail(
-    images: &mut Assets<Image>,
-    cache: &mut SaveThumbnailCache,
-    state: &MainMenuState,
-    definition: &MenuDefinition,
-) {
-    let entry = selected_load_entry(state, definition);
-    let path = entry.and_then(|entry| {
-        entry
-            .metadata
-            .screenshot
-            .as_ref()
-            .map(|name| entry.path.join(name))
-    });
-    if cache.path == path {
-        return;
-    }
-    cache.path.clone_from(&path);
-    cache.handle = path
-        .as_deref()
-        .and_then(|path| load_thumbnail_image(images, path));
-}
-
-fn load_thumbnail_image(images: &mut Assets<Image>, path: &Path) -> Option<Handle<Image>> {
-    let image = image::open(path).ok()?;
-    Some(images.add(Image::from_dynamic(
-        image,
-        true,
-        RenderAssetUsages::default(),
-    )))
-}
-
-fn spawn_thumbnail_overlay(
-    commands: &mut Commands,
-    definition: &MenuDefinition,
-    area: Entity,
-    window_size: Vec2,
-    scale: f32,
-    handle: Option<Handle<Image>>,
-) {
-    let Some(item) = definition
-        .items
-        .iter()
-        .find(|item| item.name == THUMBNAIL_ITEM)
-    else {
-        return;
-    };
-    let area_rect = menu_area(definition, window_size, scale);
-    let (x, y, width, height) = item_rect(item, Vec2::new(area_rect.width, area_rect.height));
-    let has_image = handle.is_some();
-    let mut image = handle.map_or_else(ImageNode::default, ImageNode::new);
-    image.image_mode = NodeImageMode::Stretch;
-    if !has_image {
-        image.color = Color::NONE;
-    }
-    commands.spawn((
-        ChildOf(area),
-        SaveThumbnailMarker,
-        Node {
-            position_type: PositionType::Absolute,
-            left: Val::Px(x),
-            top: Val::Px(y),
-            width: Val::Px(width),
-            height: Val::Px(height),
-            ..default()
-        },
-        image,
-    ));
 }
 
 fn screen_item_color(

@@ -10,6 +10,7 @@ pub(crate) mod render;
 pub(crate) mod spawn;
 pub(crate) mod state;
 pub(crate) mod style;
+pub(crate) mod thumbnail;
 
 pub use state::MainMenuState;
 
@@ -23,7 +24,7 @@ pub struct MainMenuPlugin;
 impl Plugin for MainMenuPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<MainMenuState>();
-        app.init_resource::<render::SaveThumbnailCache>();
+        app.init_resource::<thumbnail::SaveThumbnailCache>();
         app.add_systems(Startup, spawn::spawn_main_menu);
         app.add_systems(
             OnEnter(AppState::MainMenu),
