@@ -14,7 +14,6 @@ use crate::AppState;
 use crate::AutoAnimSequencerSet;
 use crate::gameplay::game_time::advance_game_time;
 use crate::script::bridge::{ScriptChangesApplied, ScriptOutputFlush};
-use crate::{ZenginVfs, loaders::asset_paths::animation_file_names};
 
 use crate::npc_actions::WaitAction;
 use crate::npc_actions::{
@@ -32,7 +31,6 @@ use crate::npc_actions::{
     start_use_mob_action, sync_npc_item_body_state, warn_direct_action_removal,
 };
 use armor::{materialize_armor_visuals, sync_npc_armor_visual};
-use dev_util::perf_debug;
 use routines::{
     NpcRoutineCheckState, apply_look_at, apply_turn_to_npc, end_removed_routine_entries,
     move_along_path, pause_talking_npc_routine, release_npc_freepoints, restore_routine_stand,
@@ -61,7 +59,7 @@ pub struct NpcRoutinesPlugin;
 impl Plugin for NpcRoutinesPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<AnimationFiles>();
-        app.add_systems(Startup, load_animation_files);
+        app.add_systems(Startup, overlay::load_animation_files);
         app.init_resource::<NpcRoutineCheckState>();
         // State hooks queue their actions through the script bridge; flush those
         // requests before the action enqueue systems so the busy predicate sees
@@ -218,12 +216,4 @@ impl Plugin for NpcRoutinesPlugin {
                 .run_if(in_state(AppState::InGame)),
         );
     }
-}
-
-/// Fills the anim archive inventory from the vfs once. It does not depend on a
-/// loaded world, so scenarios that spawn npcs without one still resolve their
-/// scripted animations.
-fn load_animation_files(vfs: Res<ZenginVfs>, mut files: ResMut<AnimationFiles>) {
-    let _perf = perf_debug!();
-    files.0 = animation_file_names(&vfs);
 }

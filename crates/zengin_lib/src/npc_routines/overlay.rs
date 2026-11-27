@@ -5,9 +5,12 @@ use std::sync::PoisonError;
 
 use bevy::prelude::*;
 
+use crate::ZenginVfs;
+use crate::loaders::asset_paths::animation_file_names;
 use crate::{NpcHandle, WeaponClass};
 
 use daedalus_typed::{TALENT_1H, TALENT_2H};
+use dev_util::perf_debug;
 
 /// Overlay animation scheme currently applied to an npc (`Mdl_ApplyOverlayMds`).
 #[derive(Component, Default)]
@@ -79,6 +82,14 @@ pub fn talent_overlay_for(handle: &NpcHandle) -> NpcTalentOverlay {
         one_hand: one_hand_talent_overlay(one_hand),
         two_hand: two_hand_talent_overlay(two_hand),
     }
+}
+
+/// Fills the anim archive inventory from the vfs once. It does not depend on a
+/// loaded world, so scenarios that spawn npcs without one still resolve their
+/// scripted animations.
+pub(crate) fn load_animation_files(vfs: Res<ZenginVfs>, mut files: ResMut<AnimationFiles>) {
+    let _perf = perf_debug!();
+    files.0 = animation_file_names(&vfs);
 }
 
 #[cfg(test)]
