@@ -100,6 +100,7 @@
     clippy::uninlined_format_args
 )]
 
+mod app;
 mod audio;
 mod debug;
 mod graphics;
@@ -139,7 +140,7 @@ use bevy::window::PresentMode;
 fn main() {
     let mut app = App::new();
     // Command line options, scenario handling has to be registered first.
-    app.add_plugins(crate::input::OptionsPlugin);
+    app.add_plugins(crate::app::OptionsPlugin);
     // This app custom assert source, has to be registered before default plugins.
     let vfs = create_zengin_vfs();
     app.insert_resource(ZenginVfs(vfs.clone()));
@@ -152,7 +153,7 @@ fn main() {
     if is_xr_enabled() {
         app.add_plugins(XrPlugin::new(window_plugin_options));
     } else if app.world().resource::<Options>().renderless() {
-        crate::input::add_renderless_default_plugins(&mut app, window_plugin_options);
+        crate::app::add_renderless_default_plugins(&mut app, window_plugin_options);
     } else {
         app.add_plugins(
             DefaultPlugins

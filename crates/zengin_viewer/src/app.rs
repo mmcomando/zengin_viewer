@@ -1,3 +1,6 @@
+//! Application-level plugin setup: command line options, the frame limit and
+//! the renderless default plugin set.
+
 use bevy::prelude::*;
 use clap::Parser;
 use dev_util::perf_debug;
