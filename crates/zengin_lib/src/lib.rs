@@ -126,7 +126,6 @@ mod loaders;
 mod mobs;
 mod movers;
 mod npc_actions;
-mod npc_corpse;
 mod npc_data;
 mod npc_perception;
 mod npc_routines;
@@ -241,7 +240,6 @@ pub(crate) use crate::loaders::asset_paths::{resolve_sound_asset, resolve_textur
 pub(crate) use crate::loaders::vdf::get_zengin_asset_bytes;
 pub(crate) use crate::mobs::{MobHiddenModel, MobOccupant, MobRegistry};
 pub(crate) use crate::movers::VobTrigger;
-pub(crate) use crate::npc_corpse::NpcCorpseMarker;
 pub(crate) use crate::npc_data::NpcHandle;
 pub(crate) use crate::npc_perception::VisibilityRefresh;
 pub(crate) use crate::npc_routines::{AnimationFiles, NpcTalentOverlay, talent_overlay_for};
@@ -262,6 +260,7 @@ pub(crate) use crate::script::{
     MenuScriptResource, SEL_ACTION_BACK, SEL_ACTION_CLOSE, SEL_ACTION_START_MENU,
     ensure_menu_script,
 };
+pub(crate) use crate::world_entity::NpcCorpseMarker;
 pub(crate) use crate::world_plugin::{CurrentWorld, LoadingWorld, NewGame, begin_world_load};
 
 /// Plugin which provides Zengin related functionality

@@ -52,6 +52,12 @@ impl GameNpc {
     }
 }
 
+/// Npc killed in the world. Routine, action and combat systems leave it alone;
+/// the animation stays on the death pose and selection offers it as a loot
+/// source.
+#[derive(Component)]
+pub struct NpcCorpseMarker;
+
 /// Identifies Entity with the shared data of a Zengin script item instance.
 #[derive(Debug, Component, Clone)]
 #[require(WorldEntityMarker)]
