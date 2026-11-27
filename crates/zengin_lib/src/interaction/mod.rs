@@ -6,7 +6,6 @@ pub(crate) mod selection;
 pub(crate) mod actions;
 pub(crate) mod combat;
 pub(crate) mod debug;
-pub(crate) mod lockpick;
 pub(crate) mod loot;
 pub(crate) mod player_mob;
 pub(crate) mod player_mob_use;
@@ -39,7 +38,7 @@ impl Plugin for PlayerInteractionPlugin {
                     .before(player_mob::stand_up_player_from_mob)
                     .before(player_mob::advance_player_mob_release),
                 player_mob::close_looted_chest.before(player_mob::advance_player_mob_release),
-                lockpick::open_lockpicked_chest,
+                loot::open_lockpicked_chest,
                 player_mob::release_stale_player_mob_use,
                 player_mob::advance_player_mob_release,
                 player_mob::sync_player_mob_physics
