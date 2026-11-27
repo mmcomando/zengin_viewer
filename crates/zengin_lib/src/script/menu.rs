@@ -12,7 +12,7 @@ use bevy::prelude::{Resource, World};
 
 use super::manager::{ScriptManager, wasm_cache_path};
 use super::state::ScriptMessages;
-use super::symbol_id::{FunctionId, StringId};
+use super::symbol_id::{FunctionId, StringId, SymbolId};
 use crate::common::gothic2_dir;
 use daedalus_typed::{
     MENU_ITEM_FLAG_ONLY_IN_GAME, MENU_ITEM_FLAG_ONLY_OUT_GAME, MENU_ITEM_FLAG_SELECTABLE, Menu,
@@ -303,6 +303,18 @@ fn alpha(value: i32) -> u8 {
 
 fn slot(value: i32) -> usize {
     usize::try_from(value.max(0)).unwrap_or(0)
+}
+
+impl ScriptManager {
+    /// Projects the `C_MENU` fields of a menu section instance.
+    pub fn get_menu_info(&mut self, symbol: SymbolId) -> Option<Menu> {
+        self.store.data().typed.menu(symbol.value() as u32)
+    }
+
+    /// Projects the `C_MENU_ITEM` fields of a menu item instance.
+    pub fn get_menu_item_info(&mut self, symbol: SymbolId) -> Option<MenuItem> {
+        self.store.data().typed.menu_item(symbol.value() as u32)
+    }
 }
 
 #[cfg(test)]

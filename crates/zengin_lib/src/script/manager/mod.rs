@@ -9,7 +9,6 @@ pub(crate) mod dialog;
 pub(crate) mod freepoints;
 pub(crate) mod inventory;
 pub(crate) mod locks;
-pub(crate) mod menu;
 pub(crate) mod mobs;
 pub(crate) mod npc;
 pub(crate) mod perception;
