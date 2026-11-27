@@ -256,6 +256,19 @@ fn is_save_dir(path: &Path) -> bool {
     path.is_dir() && name.starts_with(SAVE_PREFIX)
 }
 
+/// Total size of the files directly inside `path`.
+pub(crate) fn directory_size(path: &Path) -> u64 {
+    let Ok(entries) = fs::read_dir(path) else {
+        return 0;
+    };
+    entries
+        .filter_map(Result::ok)
+        .filter_map(|entry| entry.metadata().ok())
+        .filter(|metadata| metadata.is_file())
+        .map(|metadata| metadata.len())
+        .sum()
+}
+
 fn write_ron<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     let mut config = ron::ser::PrettyConfig::default();
     config.depth_limit = 2;

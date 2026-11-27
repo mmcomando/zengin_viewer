@@ -1,22 +1,21 @@
 //! Quick save/load triggers, save collection, and the destructive load.
 
 use std::collections::HashSet;
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use bevy::prelude::*;
-use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured};
-use image::ImageFormat;
-use image::imageops::FilterType;
+use bevy::render::view::screenshot::Screenshot;
 use leafwing_input_manager::prelude::ActionState;
 
 use crate::PlayerCharacter;
 use crate::StaticMesh;
 use crate::gameplay::game_time::{GameTime, PlayTime};
 use crate::gui::GameLogEntry;
+use crate::save::file::directory_size;
 use crate::save::format::{
     SAVE_FORMAT_VERSION, SCREENSHOT_FILE, SaveGame, SaveMetadata, SavedObject,
 };
+use crate::save::screenshot::save_screenshot;
 use crate::save::{current_script_fingerprint, new_save_dir, newest_save, read_save, write_save};
 use crate::{AppState, world_is_loaded};
 use crate::{
@@ -26,11 +25,6 @@ use crate::{
 use dev_util::perf_debug;
 use input_core::Options;
 use input_core::{SharedAction, SharedInputMarker};
-
-/// Size of the saved thumbnail. The load screen slot is 4:3, so a full window
-/// screenshot is stretched into this size.
-const THUMBNAIL_WIDTH: u32 = 512;
-const THUMBNAIL_HEIGHT: u32 = 384;
 
 /// Requests writing a new timestamped save.
 #[derive(Message)]
@@ -213,41 +207,6 @@ fn quick_save(
         }
         Err(error) => error!("Save failed: {error}"),
     }
-}
-
-/// Resizes a captured window screenshot to the load-screen thumbnail size and
-/// writes it into the save directory.
-fn save_screenshot(path: PathBuf) -> impl FnMut(On<ScreenshotCaptured>) {
-    move |captured: On<ScreenshotCaptured>| {
-        let _perf = dev_util::perf_debug::PerfDebug::new("save::systems::save_screenshot");
-        let result = captured
-            .image
-            .clone()
-            .try_into_dynamic()
-            .map_err(|error| error.to_string())
-            .and_then(|image| {
-                image
-                    .resize_exact(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT, FilterType::Triangle)
-                    .save_with_format(&path, ImageFormat::Png)
-                    .map_err(|error| error.to_string())
-            });
-        match result {
-            Ok(()) => info!("Saved thumbnail to {}", path.display()),
-            Err(error) => error!("Failed to save thumbnail {}: {error}", path.display()),
-        }
-    }
-}
-
-fn directory_size(path: &Path) -> u64 {
-    let Ok(entries) = fs::read_dir(path) else {
-        return 0;
-    };
-    entries
-        .filter_map(Result::ok)
-        .filter_map(|entry| entry.metadata().ok())
-        .filter(|metadata| metadata.is_file())
-        .map(|metadata| metadata.len())
-        .sum()
 }
 
 fn quick_load(world: &mut World) {

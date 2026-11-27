@@ -4,6 +4,7 @@
 
 pub(crate) mod file;
 pub(crate) mod format;
+pub(crate) mod screenshot;
 pub(crate) mod systems;
 
 pub use file::{
