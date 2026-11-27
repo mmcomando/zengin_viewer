@@ -1,26 +1,8 @@
-use std::{collections::HashSet, env::home_dir, path::PathBuf};
+use std::{collections::HashSet, path::PathBuf};
 
 use zen_kit_rs::vfs::VfsNode;
 
-pub fn gothic2_dir() -> String {
-    if let Ok(dir) = std::env::var("GOTHIC2_DIR") {
-        let path = PathBuf::from(dir);
-        return path.to_str().unwrap().to_string();
-    }
-
-    // Try to detect gothic2 location
-
-    if let Some(home) = home_dir() {
-        let linux_steam = home.join(".local/share/Steam/steamapps/common/Gothic II");
-        if linux_steam.is_dir() {
-            return linux_steam.to_str().unwrap().to_string();
-        }
-    }
-
-    panic!(
-        "Gothic2 location not found automatically. Set GOTHIC2_DIR environment variable to explicitly state game directory."
-    );
-}
+pub use dev_tools::gothic_vfs::gothic2_dir;
 
 /// Path of the compiled game script (`GOTHIC.DAT`).
 pub fn gothic_dat_path() -> PathBuf {
