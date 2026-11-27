@@ -194,11 +194,11 @@ pub use crate::world_spawn::{
     SpawnFromSavedObject, SpawnPoint, SpawnPositionFilter, VobPrototypes, WorldSpawnMessages,
 };
 
+pub use crate::gameplay::camera::camera_toggle_input;
 pub use crate::gameplay::camera::{
     CameraPlugin, CameraResource, EditorMode, TELEPORT_LOCATIONS, TeleportToLocation,
 };
 pub use crate::gameplay::character::CharacterControllerPlugin;
-pub use crate::gameplay::character_camera::camera_toggle_input;
 pub use crate::gameplay::distance::DistancePlugin;
 pub use crate::gameplay::game_time::{GameTime, GameTimePlugin};
 pub use crate::gameplay::objects::{NpcBodyRootOffset, NpcModel};

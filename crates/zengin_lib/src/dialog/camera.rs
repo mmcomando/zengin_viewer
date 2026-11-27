@@ -4,7 +4,7 @@
 
 use super::state::DialogUiState;
 use crate::STATIC_OBJECT;
-use crate::gameplay::camera::{CameraResource, DialogShotPose};
+use crate::gameplay::camera::CameraResource;
 use avian3d::prelude::{SpatialQuery, SpatialQueryFilter};
 use bevy::prelude::*;
 use dev_util::perf_debug;
@@ -20,6 +20,13 @@ const COLLISION_MARGIN: f32 = 0.3;
 /// Smallest distance of the camera from the look-at point, keeps the camera
 /// from ending up inside the viewed character when a shot is squeezed.
 const MIN_DISTANCE: f32 = 0.5;
+
+/// Camera position and look-at point of a dialog shot.
+#[derive(Clone, Copy, Debug)]
+pub struct DialogShotPose {
+    pub camera: Vec3,
+    pub look_at: Vec3,
+}
 
 /// Camera shots, mirroring the four shots the original game picks between.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
