@@ -352,9 +352,9 @@ pub(super) fn apply_replay_command(
         ReplayCommand::ZenginSetDebugNpc { name, clear } => {
             info!("Replay debug npc filter: {name:?} clear({clear})");
             let name = name.clone();
-            let clear = *clear;
+            let clear_flag = *clear;
             commands.queue(move |world: &mut World| {
-                world.resource_mut::<DebugNpc>().add(&name, clear);
+                world.resource_mut::<DebugNpc>().add(&name, clear_flag);
             });
         }
         ReplayCommand::ZenginSpawnNpc {

@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use dev_util::test_log;
 use zengin_lib::DialogRequest;
 use zengin_lib::ScriptSound;
-use zengin_lib::{LockpickOpened, LootSource, OpenLockpick, OpenLoot};
+use zengin_lib::{InstanceId, LockpickOpened, LootSource, OpenLockpick, OpenLoot};
 
 /// Logs lockpick, loot and dialog events with the `TEST_LOG` target.
 pub(crate) struct DebugEventsPlugin;
@@ -54,16 +54,15 @@ fn log_lockpick_failure(mut messages: MessageReader<ScriptSound>) {
 fn log_loot_opened(mut messages: MessageReader<OpenLoot>) {
     for event in messages.read() {
         match event.source {
-            LootSource::Chest(chest) => {
-                test_log!("Player({}) opened chest({chest})", event.player);
-                test_log!("Loot opened for chest({chest})");
-            }
-            LootSource::Corpse(corpse) => {
-                test_log!("Player({}) opened corpse({corpse})", event.player);
-                test_log!("Loot opened for corpse({corpse})");
-            }
+            LootSource::Chest(chest) => log_loot_entry(event.player, "chest", chest),
+            LootSource::Corpse(corpse) => log_loot_entry(event.player, "corpse", corpse),
         }
     }
+}
+
+fn log_loot_entry(player: InstanceId, kind: &str, id: Entity) {
+    test_log!("Player({player}) opened {kind}({id})");
+    test_log!("Loot opened for {kind}({id})");
 }
 
 fn log_dialog_opened(mut messages: MessageReader<DialogRequest>) {

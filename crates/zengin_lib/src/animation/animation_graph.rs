@@ -80,11 +80,12 @@ impl AnimationGraph {
             let index = graph.index(&name);
             let mut list = Vec::new();
             for successor in successors {
-                match graph.indices.get(&successor) {
-                    Some(successor) => list.push(*successor),
-                    None => warn_once!(
+                if let Some(successor) = graph.indices.get(&successor) {
+                    list.push(*successor);
+                } else {
+                    warn_once!(
                         "Successor({successor}) of {name} missing from the animation graph, it is skipped"
-                    ),
+                    );
                 }
             }
             graph.next[index.0 as usize] = list;

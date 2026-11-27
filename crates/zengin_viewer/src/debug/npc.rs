@@ -281,7 +281,12 @@ fn log_mob_use_changes(
             continue;
         };
         let animation = pose.map_or_else(
-            || controller.map_or_else(|| "-".to_string(), |c| animation_label(c.current().path())),
+            || {
+                controller.map_or_else(
+                    || "-".to_string(),
+                    |animation_controller| animation_label(animation_controller.current().path()),
+                )
+            },
             |pose| pose.pose().to_string(),
         );
         let transition = pose.map(MobUsePose::transition);
@@ -366,32 +371,47 @@ fn log_weapon_changes(
             let Ok((entity, mut trace)) = npcs.get_mut(entity) else {
                 continue;
             };
-            if !trace.weapon_seen {
-                trace.weapon_seen = true;
-                trace.weapon_mode = mode;
-                trace.weapon_items = items;
-                continue;
-            }
-            let previous_mode = trace.weapon_mode;
-            let previous_items = trace.weapon_items;
-            if previous_mode == mode && previous_items == items {
-                continue;
-            }
+            let previous = trace
+                .weapon_seen
+                .then_some((trace.weapon_mode, trace.weapon_items));
+            trace.weapon_seen = true;
             trace.weapon_mode = mode;
             trace.weapon_items = items;
-            let unequipped = previous_items != (None, None) && items == (None, None);
-            if unequipped {
-                test_log!("DebugNPC: weapon entity({entity}) unequipped its weapons");
-            } else if matches!(mode, None | Some(WeaponMode::Fists)) {
-                let previous =
-                    previous_mode.map_or_else(|| "none".to_string(), |mode| format!("{mode:?}"));
-                test_log!("DebugNPC: weapon entity({entity}) sheathed its {previous} weapon");
-            } else if mode != previous_mode {
-                let mode = mode.expect("checked above");
-                test_log!("DebugNPC: weapon entity({entity}) drew its {mode:?} weapon");
-            }
+            let Some((previous_mode, previous_items)) = previous else {
+                continue;
+            };
+            log_weapon_change(entity, previous_mode, previous_items, mode, items);
         }
     }
+}
+
+fn log_weapon_change(
+    entity: Entity,
+    previous_mode: Option<WeaponMode>,
+    previous_items: (Option<InstanceId>, Option<InstanceId>),
+    mode: Option<WeaponMode>,
+    items: (Option<InstanceId>, Option<InstanceId>),
+) {
+    if previous_mode == mode && previous_items == items {
+        return;
+    }
+    if previous_items != (None, None) && items == (None, None) {
+        test_log!("DebugNPC: weapon entity({entity}) unequipped its weapons");
+        return;
+    }
+    if matches!(mode, None | Some(WeaponMode::Fists)) {
+        log_weapon_sheathed(entity, previous_mode);
+        return;
+    }
+    if mode != previous_mode {
+        let mode = mode.expect("checked above");
+        test_log!("DebugNPC: weapon entity({entity}) drew its {mode:?} weapon");
+    }
+}
+
+fn log_weapon_sheathed(entity: Entity, previous_mode: Option<WeaponMode>) {
+    let previous = previous_mode.map_or_else(|| "none".to_string(), |mode| format!("{mode:?}"));
+    test_log!("DebugNPC: weapon entity({entity}) sheathed its {previous} weapon");
 }
 
 fn log_death_messages(
