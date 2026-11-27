@@ -10,9 +10,10 @@ use crate::{
 };
 use input_core::{GuiAction, GuiInputMarker, SharedAction, SharedInputMarker};
 
+use super::data::{LoadMenuData, MainMenuData};
 use super::state::{
-    LoadMenuData, MainMenuData, MainMenuScreen, MainMenuState, is_load_back, load_selectable_slots,
-    load_slot_index, selectable_slots,
+    MainMenuScreen, MainMenuState, is_load_back, load_selectable_slots, load_slot_index,
+    selectable_slots,
 };
 use dev_util::perf_debug;
 

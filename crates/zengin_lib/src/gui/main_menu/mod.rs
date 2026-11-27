@@ -4,6 +4,7 @@ use crate::AppState;
 use crate::PendingMusic;
 use crate::{CurrentWorld, MenuScriptResource};
 
+pub(crate) mod data;
 pub(crate) mod input;
 pub(crate) mod render;
 pub(crate) mod spawn;
@@ -12,8 +13,9 @@ pub(crate) mod style;
 
 pub use state::MainMenuState;
 
+use data::{LoadMenuData, MainMenuData};
 use dev_util::perf_debug;
-use state::{LoadMenuData, MainMenuData, initial_selection};
+use state::initial_selection;
 
 /// Main menu driven by the `menu_main` instance of MENU.DAT.
 pub struct MainMenuPlugin;

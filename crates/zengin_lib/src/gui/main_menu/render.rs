@@ -12,10 +12,11 @@ use crate::{
 };
 use dev_util::ui_kit::{UiText, set_text, set_text_color, set_visibility};
 
+use super::data::{LoadMenuData, MainMenuData};
 use super::spawn::{MainMenuContentMarker, MainMenuRootMarker};
 use super::state::{
-    LoadMenuData, MainMenuData, MainMenuScreen, MainMenuState, is_disabled, is_load_back,
-    load_selectable_slots, load_slot_index, selectable_slots,
+    MainMenuScreen, MainMenuState, is_disabled, is_load_back, load_selectable_slots,
+    load_slot_index, selectable_slots,
 };
 use super::style::MainMenuStyle;
 use dev_util::perf_debug;

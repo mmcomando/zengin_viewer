@@ -6,14 +6,6 @@ use crate::{
     SEL_ACTION_START_MENU,
 };
 
-/// Loaded `menu_main` data, `None` when MENU.DAT could not be read.
-#[derive(Resource, Default)]
-pub struct MainMenuData(pub Option<MenuDefinition>);
-
-/// Loaded `menu_savegame_load` data, `None` when it could not be projected.
-#[derive(Resource, Default)]
-pub struct LoadMenuData(pub Option<MenuDefinition>);
-
 /// Which MENU.DAT screen the main menu is currently showing.
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MainMenuScreen {
