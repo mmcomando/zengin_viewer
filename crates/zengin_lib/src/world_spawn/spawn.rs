@@ -650,6 +650,9 @@ fn npc_spawn_script_data(
     })
 }
 
+/// NPC are heavy on CPU so make them spawn closer, static objects can be visible from far away
+const NPC_RESIDENCY_BOOST: f32 = 0.75;
+
 /// Spawns a full npc entity for every requested npc, resolving its placement
 /// from the routine/spawn location and its visuals from the script state and
 /// the shared vfs.
@@ -767,7 +770,8 @@ pub(crate) fn spawn_npc_entities(
             NpcActionQueue::default(),
             ResidencyManagedMarker,
             ResidencyMovingMarker,
-            ResidencyBoost(1.0 / SKINNED_MESH_BOUNDS_MARGIN),
+            //
+            ResidencyBoost(1.0 / SKINNED_MESH_BOUNDS_MARGIN * NPC_RESIDENCY_BOOST),
             NpcModel {
                 hierarchy,
                 body_model,
