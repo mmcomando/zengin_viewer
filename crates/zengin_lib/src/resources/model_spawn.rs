@@ -36,7 +36,7 @@ pub const WAYPOINT: u32 = 1 << 6;
 
 /// Margin added to a static culling [`Aabb`] of a skinned mesh, in meters, so
 /// animated limbs are not culled near the screen edge.
-const SKINNED_MESH_BOUNDS_MARGIN: f32 = 2.0;
+pub const SKINNED_MESH_BOUNDS_MARGIN: f32 = 2.0;
 
 /// Adding this component will spawn child entities with 3d meshes contained in `model_handle`
 #[derive(Component, Default)]

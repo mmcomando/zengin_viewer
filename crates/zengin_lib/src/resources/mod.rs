@@ -15,8 +15,8 @@ use crate::visual::model::ZenGinModel;
 
 pub use handles::{CachedAssetHandles, NamedModels};
 pub use model_spawn::{
-    ARROW, DYNAMIC_OBJECT, NPC_BODY, SELECTABLE, STATIC_OBJECT, WAYPOINT, ZenGinModelComponent,
-    ZenGinModelComponentLoaded, create_skinned_mesh_data,
+    ARROW, DYNAMIC_OBJECT, NPC_BODY, SELECTABLE, SKINNED_MESH_BOUNDS_MARGIN, STATIC_OBJECT,
+    WAYPOINT, ZenGinModelComponent, ZenGinModelComponentLoaded, create_skinned_mesh_data,
 };
 
 #[derive(Default)]
