@@ -1,0 +1,176 @@
+use std::collections::{HashMap, VecDeque};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::atomic::Ordering;
+use std::sync::mpsc::{Receiver, TryRecvError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::task::{Context, Poll, Wake, Waker};
+use std::thread::{self, Thread};
+
+use bevy::log::warn;
+
+use super::futures::SleepClock;
+use super::shared::RuntimeShared;
+use super::types::{ScriptInputAction, ScriptTaskId};
+use crate::script::symbol_id::InstanceId;
+use crate::script::worker::ScriptCallError;
+
+pub(super) type FlowFuture =
+    Pin<Box<dyn Future<Output = Result<(), ScriptCallError>> + Send + 'static>>;
+
+pub(super) enum RuntimeCommand {
+    Spawn(ScriptTaskId, FlowFuture),
+    Cancel(ScriptTaskId),
+    Tick {
+        game_seconds: f64,
+        real_seconds: f64,
+    },
+    Input(ScriptInputAction),
+    VisibilityReady(InstanceId),
+}
+
+struct TaskWaker {
+    id: ScriptTaskId,
+    ready: Arc<Mutex<VecDeque<ScriptTaskId>>>,
+    thread: Arc<OnceLock<Thread>>,
+}
+
+impl Wake for TaskWaker {
+    fn wake(self: Arc<Self>) {
+        self.wake_by_ref();
+    }
+
+    fn wake_by_ref(self: &Arc<Self>) {
+        self.ready
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push_back(self.id);
+        if let Some(thread) = self.thread.get() {
+            thread.unpark();
+        }
+    }
+}
+
+pub(super) fn run_runtime(
+    shared: Arc<RuntimeShared>,
+    thread_slot: Arc<OnceLock<Thread>>,
+    receiver: Receiver<RuntimeCommand>,
+) {
+    thread_slot.get_or_init(thread::current);
+    let ready: Arc<Mutex<VecDeque<ScriptTaskId>>> = Arc::new(Mutex::new(VecDeque::new()));
+    let mut tasks: HashMap<ScriptTaskId, FlowFuture> = HashMap::new();
+
+    loop {
+        poll_ready(&mut tasks, &ready, &thread_slot);
+        loop {
+            match receiver.try_recv() {
+                Ok(command) => {
+                    handle_command(command, &shared, &ready, &mut tasks);
+                    poll_ready(&mut tasks, &ready, &thread_slot);
+                }
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => return,
+            }
+        }
+        thread::park();
+    }
+}
+
+fn poll_ready(
+    tasks: &mut HashMap<ScriptTaskId, FlowFuture>,
+    ready: &Arc<Mutex<VecDeque<ScriptTaskId>>>,
+    thread_slot: &Arc<OnceLock<Thread>>,
+) {
+    loop {
+        let id = ready
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .pop_front();
+        let Some(id) = id else {
+            break;
+        };
+        let Some(task) = tasks.get_mut(&id) else {
+            continue;
+        };
+        let waker = Waker::from(Arc::new(TaskWaker {
+            id,
+            ready: Arc::clone(ready),
+            thread: Arc::clone(thread_slot),
+        }));
+        let mut context = Context::from_waker(&waker);
+        match task.as_mut().poll(&mut context) {
+            Poll::Ready(Ok(())) => {
+                tasks.remove(&id);
+            }
+            Poll::Ready(Err(error)) => {
+                warn!("script flow failed: {error:?}");
+                tasks.remove(&id);
+            }
+            Poll::Pending => {}
+        }
+    }
+}
+
+fn handle_command(
+    command: RuntimeCommand,
+    shared: &Arc<RuntimeShared>,
+    ready: &Arc<Mutex<VecDeque<ScriptTaskId>>>,
+    tasks: &mut HashMap<ScriptTaskId, FlowFuture>,
+) {
+    match command {
+        RuntimeCommand::Spawn(id, future) => {
+            tasks.insert(id, future);
+            ready
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push_back(id);
+        }
+        RuntimeCommand::Cancel(id) => {
+            tasks.remove(&id);
+        }
+        RuntimeCommand::Tick {
+            game_seconds,
+            real_seconds,
+        } => {
+            shared
+                .clock_seconds
+                .store(game_seconds.to_bits(), Ordering::Relaxed);
+            shared
+                .real_clock_seconds
+                .store(real_seconds.to_bits(), Ordering::Relaxed);
+            shared
+                .input
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clear();
+            let mut timers = shared.timers.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut index = 0;
+            while index < timers.len() {
+                let now = match timers[index].clock {
+                    SleepClock::Game => game_seconds,
+                    SleepClock::Real => real_seconds,
+                };
+                if timers[index].deadline <= now {
+                    let entry = timers.swap_remove(index);
+                    entry.waker.wake();
+                } else {
+                    index += 1;
+                }
+            }
+        }
+        RuntimeCommand::Input(action) => {
+            shared
+                .input
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(action);
+        }
+        RuntimeCommand::VisibilityReady(instance) => {
+            shared
+                .visibility
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(instance);
+        }
+    }
+}

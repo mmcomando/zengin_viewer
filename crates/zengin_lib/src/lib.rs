@@ -168,6 +168,9 @@ pub use crate::npc_routines::NpcOverlay;
 pub use crate::npc_routines::NpcWeaponMode;
 pub use crate::npc_routines::RoutineExecutor;
 pub use crate::resources::{DYNAMIC_OBJECT, STATIC_OBJECT, ZenGinModelComponentLoaded};
+pub use crate::script::async_runtime::{
+    ScriptFlowRuntime, ScriptInputAction, ScriptRuntimeContext, ScriptTaskId,
+};
 pub use crate::script::component::ScriptResource;
 pub use crate::script::manager::ScriptManager;
 pub use crate::script::state::ScriptSound;
@@ -178,7 +181,9 @@ pub use crate::script::state::{ClearAiQueueChange, NpcEntitiesChanged};
 pub use crate::script::state::{ScriptMessages, UseMobChange};
 pub use crate::script::string_value::StringCanon;
 pub use crate::script::symbol_id::InstanceId;
-pub use crate::script::worker::{CallScriptFunctMessage, ScriptCallWorker};
+pub use crate::script::worker::{
+    CallFuture, CallScriptFunctMessage, ScriptCallError, ScriptCallWorker, ScriptWorkerHandle,
+};
 pub use crate::statistics::StatisticsZengin;
 pub use crate::waypoint_graph::WaypointGraph;
 pub use crate::waypoint_graph::add_waypoint;
@@ -285,6 +290,7 @@ impl Plugin for ZenginPlugin {
         app.add_plugins(crate::statistics::StatisticsZenginPlugin);
         app.add_plugins(crate::AnimationTriggersPlugin);
         app.add_plugins(crate::script::component::GothicScriptsPlugin);
+        app.add_plugins(crate::script::runtime_systems::ScriptRuntimePlugin);
         app.add_plugins(crate::dialog::GameDialogPlugin);
     }
 }

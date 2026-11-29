@@ -1,5 +1,6 @@
 use crate::AppState;
 use crate::instance_index::InstanceIndex;
+use crate::script::async_runtime::ScriptFlowRuntime;
 use crate::script::state::ScriptMessages;
 use crate::script::string_value::StringCanon;
 use crate::script::worker::ScriptCallWorker;
@@ -31,7 +32,10 @@ impl Plugin for GothicScriptsPlugin {
                 .run_if(crate::loading_screen_ready),
         );
         app.add_systems(Update, update_script_npc_state);
-        app.add_systems(Last, shutdown_script_call_worker);
+        app.add_systems(
+            Last,
+            (shutdown_script_flow_runtime, shutdown_script_call_worker).chain(),
+        );
         #[cfg(feature = "debug_perf")]
         app.add_systems(Last, flush_script_call_stats);
     }
@@ -52,6 +56,7 @@ fn initialize_game_script(world: &mut World) {
     }
     info!("Load game script");
     let messages = world.resource::<ScriptMessages>().clone();
+    let runtime_messages = messages.clone();
     let mut script = load_gothic_script_manager(messages);
     let npc_handles = script.npc_handles();
     let item_handles = script.item_handles();
@@ -60,7 +65,9 @@ fn initialize_game_script(world: &mut World) {
         let script = world.resource::<ScriptResource>();
         ScriptCallWorker::spawn(script)
     };
+    let worker_handle = worker.handle();
     world.insert_resource(worker);
+    world.insert_resource(ScriptFlowRuntime::spawn(worker_handle, runtime_messages));
     world.insert_resource(load_fight_ai_tables());
     {
         let mut index = world.resource_mut::<InstanceIndex>();
@@ -131,9 +138,8 @@ fn flush_script_call_stats(script: Option<Res<ScriptResource>>) {
     script.lock().flush_call_stats();
 }
 
-/// Bevy resource holding the world script vm behind `Arc<Mutex>` so it can be
-/// called from any place in the code: clones share the same vm, the script is
-/// accessed by locking it instead of being threaded through function arguments
+/// Bevy resource holding the script vm behind `Arc<Mutex>`. The script worker
+/// owns the VM; the ECS side shares the mutex for synchronous reads and writes.
 #[derive(Resource, Clone)]
 pub struct ScriptResource(Arc<Mutex<ScriptManager>>);
 
@@ -149,6 +155,21 @@ impl ScriptResource {
     pub(crate) fn shared_manager(&self) -> Arc<Mutex<ScriptManager>> {
         Arc::clone(&self.0)
     }
+}
+
+/// Stops and joins the flow runtime when the app exits so flows do not outlive
+/// the world.
+fn shutdown_script_flow_runtime(
+    mut runtime: Option<ResMut<ScriptFlowRuntime>>,
+    exits: MessageReader<AppExit>,
+) {
+    if exits.is_empty() {
+        return;
+    }
+    let Some(runtime) = runtime.as_mut() else {
+        return;
+    };
+    runtime.shutdown();
 }
 
 /// Stops and joins the worker thread when the app exits so it does not outlive

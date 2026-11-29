@@ -1,3 +1,4 @@
+pub(crate) mod async_runtime;
 pub(crate) mod bindings;
 pub(crate) mod bridge;
 pub(crate) mod component;
@@ -10,6 +11,7 @@ pub(crate) mod manager;
     reason = "menu fields are filled in as the menu screens are wired"
 )]
 pub(crate) mod menu;
+pub(crate) mod runtime_systems;
 pub use daedalus_typed::{
     MENU_FLAG_ALIGN_CENTER, MENU_FLAG_DONT_SCALE_DIM, MENU_FLAG_SHOW_INFO, MENU_ITEM_FLAG_DISABLED,
     MENU_ITEM_FLAG_TXT_CENTER, MENU_SCRIPT_DIV, SEL_ACTION_BACK, SEL_ACTION_CLOSE,

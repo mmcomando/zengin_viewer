@@ -1,11 +1,9 @@
-//! Engine side of npc perception: periodic scans that hand sensible enemies to
+//! Engine side of npc perception: runtime flows that hand sensible enemies to
 //! the script perception callbacks registered with `Npc_PercEnable`.
 //!
-//! Only npcs with a visual (`AnimationController`, i.e. near the player) are
-//! scanned and get their sight cache refreshed, matching the engine's `AiNormal`
+//! Only npcs with a visual (`AnimationController`, i.e. near the player) have a
+//! flow and get their sight cache refreshed, matching the engine's `AiNormal`
 //! process policy.
-
-use std::time::{Duration, Instant};
 
 use avian3d::prelude::{SpatialQuery, SpatialQueryFilter};
 use bevy::prelude::*;
@@ -14,33 +12,39 @@ use crate::AnimationController;
 use crate::AppState;
 use crate::GameNpc;
 use crate::STATIC_OBJECT;
-use crate::dialog::DialogUiState;
-use crate::gui::{InventoryUiState, JournalUiState};
+use crate::script::async_runtime::{ScriptFlowRuntime, ScriptRuntimeContext, ScriptTaskId};
 use crate::script::bridge::ScriptChangesApplied;
 use crate::script::component::ScriptResource;
 use crate::script::manager::ScriptManager;
-use crate::script::state::PassivePerception;
+use crate::script::state::{PassivePerception, VisibilityRequest};
 use crate::script::symbol_id::InstanceId;
+use crate::script::worker::ScriptCallError;
 use dev_util::perf_debug;
-use dev_util::updater::periodic::{Periodic, PeriodicAppExt, PeriodicKind, PeriodicUpdate};
 
 pub struct NpcPerceptionPlugin;
 
 impl Plugin for NpcPerceptionPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(NpcAutoTalkOptions { enabled: true });
-        app.add_periodic_updates::<NpcPerceptionKind>();
         app.add_message::<VisibilityRefresh>();
         app.add_systems(
             Update,
             (
                 refresh_visibility_on_events.after(ScriptChangesApplied),
-                seed_npc_perception_tasks,
+                seed_npc_perception_flows,
+                cancel_stale_perception_flows,
                 dispatch_passive_perceptions.after(ScriptChangesApplied),
-                run_npc_perceptions.after(ScriptChangesApplied),
             )
                 .chain()
                 .run_if(in_state(AppState::InGame)),
+        );
+        // Answered in every state: a flow waiting for its sight cache must not
+        // stall when the game leaves `InGame`.
+        app.add_systems(
+            Update,
+            handle_visibility_requests
+                .run_if(resource_exists::<ScriptFlowRuntime>)
+                .run_if(resource_exists::<ScriptResource>),
         );
     }
 }
@@ -57,14 +61,13 @@ pub struct NpcAutoTalkOptions {
     pub enabled: bool,
 }
 
-/// Selects the npc perception update stream.
-struct NpcPerceptionKind;
-
-impl PeriodicKind for NpcPerceptionKind {}
+/// Runtime task running the perception loop of an npc.
+#[derive(Component)]
+struct PerceptionFlowMarker(ScriptTaskId);
 
 /// First scan happens a moment after the visual appears, so the routine state
 /// start hook had time to register its perception callbacks.
-const INITIAL_PERCEPTION_INTERVAL: Duration = Duration::from_secs(1);
+const INITIAL_PERCEPTION_DELAY_SECS: f64 = 1.0;
 /// Lower bound of the scan cadence, protects against a zero `Npc_SetPercTime`.
 const MIN_PERCEPTION_INTERVAL_SECS: f32 = 0.1;
 
@@ -96,17 +99,42 @@ fn refresh_visibility_on_events(
 }
 
 #[allow(clippy::type_complexity)]
-fn seed_npc_perception_tasks(
+fn seed_npc_perception_flows(
     mut commands: Commands,
-    npcs: Query<Entity, (Added<AnimationController>, With<GameNpc>, Without<ChildOf>)>,
+    worker: Option<Res<ScriptFlowRuntime>>,
+    npcs: Query<
+        (Entity, &GameNpc),
+        (
+            Added<AnimationController>,
+            Without<ChildOf>,
+            Without<PerceptionFlowMarker>,
+        ),
+    >,
 ) {
-    let _perf = perf_debug!();
-    for entity in &npcs {
-        commands
-            .entity(entity)
-            .insert(Periodic::<NpcPerceptionKind>::new(
-                INITIAL_PERCEPTION_INTERVAL,
-            ));
+    let Some(worker) = worker else {
+        return;
+    };
+    for (entity, npc) in &npcs {
+        let id = worker.spawn_task(perception_flow(worker.context(), npc.instance_id()));
+        commands.entity(entity).insert(PerceptionFlowMarker(id));
+    }
+}
+
+fn cancel_stale_perception_flows(
+    mut removed: RemovedComponents<AnimationController>,
+    flows: Query<&PerceptionFlowMarker>,
+    worker: Option<Res<ScriptFlowRuntime>>,
+    mut commands: Commands,
+) {
+    let Some(worker) = worker else {
+        return;
+    };
+    for entity in removed.read() {
+        let Ok(flow) = flows.get(entity) else {
+            continue;
+        };
+        worker.cancel_task(flow.0);
+        commands.entity(entity).remove::<PerceptionFlowMarker>();
     }
 }
 
@@ -142,50 +170,53 @@ fn dispatch_passive_perceptions(
     }
 }
 
-fn run_npc_perceptions(
-    mut updates: MessageReader<PeriodicUpdate<NpcPerceptionKind>>,
+/// Answers the sight-cache rebuild requests of the runtime perception flows.
+fn handle_visibility_requests(
+    mut requests: MessageReader<VisibilityRequest>,
+    worker: Option<Res<ScriptFlowRuntime>>,
     gothic_script: Res<ScriptResource>,
-    auto_talk: Res<NpcAutoTalkOptions>,
-    dialog_ui: Res<DialogUiState>,
-    inventory_ui: Res<InventoryUiState>,
-    journal_ui: Res<JournalUiState>,
     spatial_query: SpatialQuery,
-    npcs: Query<&GameNpc, (With<AnimationController>, Without<ChildOf>)>,
 ) {
-    let perf = perf_debug!();
-    if updates.is_empty() {
+    if requests.is_empty() {
         return;
     }
-    // Npc initiated dialogs do not interrupt an open dialog or menu
-    let auto_talk = auto_talk.enabled
-        && !dialog_ui.is_open()
-        && !inventory_ui.is_open()
-        && !journal_ui.is_open();
-    perf.increment_tag("auto_talk", u64::from(auto_talk));
+    let Some(worker) = worker else {
+        return;
+    };
+    let instances: Vec<InstanceId> = requests.read().map(|request| request.instance).collect();
     let mut script = gothic_script.lock();
-    let mut effort_us: u64 = 0;
-    for update in updates.read() {
-        perf.increment_tag("updates", 1);
-        let start = Instant::now();
-        let Ok(npc) = npcs.get(update.entity) else {
-            perf.increment_tag("missing_npc", 1);
-            continue;
-        };
-        let instance = npc.instance_id();
-        let interval = script.perception_interval(instance);
-        // Applied to the reschedule after the next tick.
-        update.control.set_period(Duration::from_secs_f32(
-            interval.max(MIN_PERCEPTION_INTERVAL_SECS),
-        ));
-        perf.increment_tag("scans", 1);
+    for instance in instances {
         refresh_visibility(&mut script, &spatial_query, instance);
-        script.run_perception(instance, auto_talk);
-        let elapsed_us = start.elapsed().as_micros() as u64;
-        effort_us += elapsed_us;
-        update.control.update_effort(elapsed_us);
+        worker.notify_visibility_ready(instance);
     }
-    if effort_us > 0 {
-        perf.record_count("effort_us", effort_us as usize);
+}
+
+async fn perception_flow(
+    context: ScriptRuntimeContext,
+    instance: InstanceId,
+) -> Result<(), ScriptCallError> {
+    context.sleep_real(INITIAL_PERCEPTION_DELAY_SECS).await;
+    loop {
+        if !context.is_perceiving(instance) {
+            return Ok(());
+        }
+        context.request_visibility(instance);
+        context.visibility_ready(instance).await;
+        if !context.is_perceiving(instance) {
+            return Ok(());
+        }
+        let interval = context
+            .worker()
+            .submit(move |script| script.perception_interval(instance))
+            .await?;
+        let auto_talk = context.auto_talk();
+        context
+            .worker()
+            .submit(move |script| script.run_perception(instance, auto_talk))
+            .await?;
+        context
+            .sleep_real(f64::from(interval.max(MIN_PERCEPTION_INTERVAL_SECS)))
+            .await;
     }
 }
 

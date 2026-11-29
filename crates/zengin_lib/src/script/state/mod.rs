@@ -30,7 +30,7 @@ pub use messages::{
     ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged, OverlayChange, PassivePerception,
     PrintLine, ProcessInfosChange, RoutineExchange, ScreenMessage, ScriptSound, SetGameTime,
     SpawnItem, SpawnNpc, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange,
-    UseItemStateChange, UseMobChange, WaitChange,
+    UseItemStateChange, UseMobChange, VisibilityRequest, WaitChange,
 };
 pub use random::{CombatRandom, ScriptRandom};
 pub use weapons::{ITEM_MAINFLAG_ARMOR, OverlayRequest, WeaponClass, WeaponKind, WeaponMode};
@@ -446,6 +446,8 @@ pub struct ScriptMessages {
     pub journal_changes: ExternalMessageSender<JournalChange>,
     /// `Wld_SetTime` requests produced by the script.
     pub game_time: ExternalMessageSender<SetGameTime>,
+    /// Perception flows asking the ECS to rebuild an npc's sight cache.
+    pub visibility_requests: ExternalMessageSender<VisibilityRequest>,
 }
 
 impl ScriptMessages {
@@ -476,6 +478,7 @@ impl ScriptMessages {
         self.passive_perception.clear();
         self.journal_changes.clear();
         self.game_time.clear();
+        self.visibility_requests.clear();
     }
 }
 

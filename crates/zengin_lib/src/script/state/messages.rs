@@ -16,6 +16,12 @@ pub struct RoutineExchange {
     pub routine_name: String,
 }
 
+/// Asks the ECS to rebuild the sight cache of an npc before a perception scan.
+#[derive(Debug, Clone, Copy, Message)]
+pub struct VisibilityRequest {
+    pub instance: InstanceId,
+}
+
 /// Signal that a script requested `Wld_SetTime`: move the world clock to the
 /// next occurrence of `hour:minute`. Hours past 24 are used by the scripts
 /// (`Wld_SetTime(24,0)` means the next midnight).

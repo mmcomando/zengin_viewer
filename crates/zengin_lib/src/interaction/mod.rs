@@ -74,7 +74,7 @@ impl Plugin for PlayerInteractionPlugin {
                 loot::open_selected_chest,
                 loot::open_selected_corpse,
                 player_mob_use::use_selected_mob,
-                actions::toggle_player_weapons,
+                actions::seed_player_weapon_flow,
                 player_mob::stand_up_player_from_mob.before(player_mob::advance_player_mob_release),
             )
                 .run_if(in_state(AppState::InGame))

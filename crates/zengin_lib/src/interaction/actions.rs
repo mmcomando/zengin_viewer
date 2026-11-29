@@ -8,130 +8,159 @@ use leafwing_input_manager::prelude::ActionState;
 use super::selection::{Selection, SelectionKind};
 use crate::PlayerCharacter;
 use crate::gui::GameLog;
+use crate::script::async_runtime::{
+    ScriptFlowRuntime, ScriptInputAction, ScriptRuntimeContext, send_log_line,
+};
 use crate::script::component::ScriptResource;
+use crate::script::manager::ScriptManager;
 use crate::script::state::WeaponMode;
 use crate::script::symbol_id::InstanceId;
+use crate::script::worker::ScriptCallError;
 use crate::{GameItem, GameNpc};
 use dev_util::perf_debug;
 use input_core::{GameplayAction, GameplayInputMarker};
 
-/// Toggles the player's equipped weapons between sheathed and drawn on
-/// `EquipMelee`/`EquipRanged`, and toggles the last used weapon on
-/// `DrawWeapon`. Pressing draws the weapon into the hand, pressing again
-/// sheathes it back to the hip/back.
-pub fn toggle_player_weapons(
-    action_state: Single<&ActionState<GameplayAction>, With<GameplayInputMarker>>,
-    player_npc: Query<&GameNpc, With<PlayerCharacter>>,
-    gothic_script: Res<ScriptResource>,
-    mut game_log: ResMut<GameLog>,
+const WEAPON_ACTIONS: &[ScriptInputAction] = &[
+    ScriptInputAction::Gameplay(GameplayAction::EquipMelee),
+    ScriptInputAction::Gameplay(GameplayAction::EquipRanged),
+    ScriptInputAction::Gameplay(GameplayAction::DrawWeapon),
+];
+
+/// Starts the player weapon flow once the player exists.
+pub fn seed_player_weapon_flow(
+    player: Query<&GameNpc, With<PlayerCharacter>>,
+    worker: Option<Res<ScriptFlowRuntime>>,
+    mut started: Local<bool>,
 ) {
-    let _perf = perf_debug!();
-    let Ok(player_npc) = player_npc.single() else {
+    if *started || player.is_empty() {
+        return;
+    }
+    let Some(worker) = worker else {
         return;
     };
-    let player_id = player_npc.instance_id();
+    worker.spawn_task(weapon_flow(worker.context()));
+    *started = true;
+}
 
-    for (action, ranged) in [
-        (GameplayAction::EquipMelee, false),
-        (GameplayAction::EquipRanged, true),
-    ] {
-        if !action_state.just_pressed(&action) {
+/// Draws or sheathes the player's weapon on `EquipMelee`/`EquipRanged` and
+/// toggles the last used weapon on `DrawWeapon`.
+#[allow(clippy::infinite_loop)]
+async fn weapon_flow(context: ScriptRuntimeContext) -> Result<(), ScriptCallError> {
+    loop {
+        let action = context.next_input(WEAPON_ACTIONS).await;
+        let Some(player) = context.player_instance() else {
             continue;
+        };
+        let ScriptInputAction::Gameplay(action) = action else {
+            continue;
+        };
+        if action == GameplayAction::EquipMelee {
+            toggle_weapon(&context, player, false).await?;
+        } else if action == GameplayAction::EquipRanged {
+            toggle_weapon(&context, player, true).await?;
+        } else if action == GameplayAction::DrawWeapon {
+            toggle_last_weapon(&context, player).await?;
         }
-        toggle_weapon(&gothic_script, &mut game_log, player_id, action, ranged);
-    }
-    if action_state.just_pressed(&GameplayAction::DrawWeapon) {
-        toggle_last_weapon(&gothic_script, player_id);
     }
 }
 
 /// Draws the last used weapon when it is sheathed, sheathes it when it is
 /// already drawn. Falls back to the melee weapon or fists.
-#[allow(clippy::cognitive_complexity)]
-fn toggle_last_weapon(gothic_script: &ScriptResource, player_id: InstanceId) {
-    let mut script = gothic_script.lock();
+async fn toggle_last_weapon(
+    context: &ScriptRuntimeContext,
+    player: InstanceId,
+) -> Result<(), ScriptCallError> {
+    context
+        .worker()
+        .submit(move |script| apply_toggle_last_weapon(script, player))
+        .await
+}
+
+fn apply_toggle_last_weapon(script: &mut ScriptManager, player: InstanceId) {
     let Some(target) = script
-        .npc_state(player_id)
+        .npc_state(player)
         .map(|npc| npc.equipment.last_used_weapon())
     else {
         warn!(
             "No script instance for player({}) on draw weapon",
-            player_id.value()
+            player.value()
         );
         return;
     };
     let drawn = script
-        .npc_state(player_id)
+        .npc_state(player)
         .and_then(|npc| npc.equipment.weapon_mode)
         == Some(target);
     if target == WeaponMode::Fists {
         info!(
             "Player({}) has no weapon to draw, fighting with fists",
-            player_id.value()
+            player.value()
         );
-        script.sheathe_weapon(player_id);
+        script.sheathe_weapon(player);
         return;
     }
     if drawn {
-        script.sheathe_weapon(player_id);
+        script.sheathe_weapon(player);
         return;
     }
-    let ranged = target == WeaponMode::Ranged;
-    script.draw_weapon(player_id, ranged);
+    script.draw_weapon(player, target == WeaponMode::Ranged);
 }
 
 /// Applies one weapon toggle press for the player.
-fn toggle_weapon(
-    gothic_script: &ScriptResource,
-    game_log: &mut GameLog,
-    player_id: InstanceId,
-    action: GameplayAction,
+async fn toggle_weapon(
+    context: &ScriptRuntimeContext,
+    player: InstanceId,
     ranged: bool,
-) {
-    let Some((equipped, drawn, name)) = weapon_state(gothic_script, player_id, ranged) else {
-        warn!(
-            "No script instance for player({}) on weapon toggle({action:?})",
-            player_id.value()
-        );
-        return;
-    };
-    let mut script = gothic_script.lock();
-    if !equipped {
-        game_log.add(format!("No {name} weapon equipped"));
-        info!(
-            "Weapon toggle for player({}) ignored: no {name} weapon equipped",
-            player_id.value()
-        );
-        return;
+) -> Result<(), ScriptCallError> {
+    let notice = context
+        .worker()
+        .submit(move |script| apply_toggle_weapon(script, player, ranged))
+        .await?;
+    if let Some(text) = notice {
+        send_log_line(context, text);
     }
-    if drawn {
-        script.sheathe_weapon(player_id);
-    } else {
-        script.draw_weapon(player_id, ranged);
-    }
+    Ok(())
 }
 
-/// Equipped/drawn state of the player's `{ranged,melee}` weapon. Returns
-/// `None` when the player has no script instance.
-fn weapon_state(
-    gothic_script: &ScriptResource,
-    player_id: InstanceId,
+fn apply_toggle_weapon(
+    script: &mut ScriptManager,
+    player: InstanceId,
     ranged: bool,
-) -> Option<(bool, bool, &'static str)> {
-    let script = gothic_script.lock();
-    let instance = script.npc_state(player_id)?;
-    let equipped = if ranged {
-        instance.equipment.ranged.is_some()
-    } else {
-        instance.equipment.melee.is_some()
-    };
-    let drawn = match instance.equipment.weapon_mode {
-        Some(WeaponMode::Melee) => !ranged,
-        Some(WeaponMode::Ranged) => ranged,
-        _ => false,
+) -> Option<String> {
+    let (equipped, drawn) = {
+        let Some(instance) = script.npc_state(player) else {
+            warn!(
+                "No script instance for player({}) on weapon toggle",
+                player.value()
+            );
+            return None;
+        };
+        let equipped = if ranged {
+            instance.equipment.ranged.is_some()
+        } else {
+            instance.equipment.melee.is_some()
+        };
+        let drawn = match instance.equipment.weapon_mode {
+            Some(WeaponMode::Melee) => !ranged,
+            Some(WeaponMode::Ranged) => ranged,
+            _ => false,
+        };
+        (equipped, drawn)
     };
     let name = if ranged { "ranged" } else { "melee" };
-    Some((equipped, drawn, name))
+    if !equipped {
+        info!(
+            "Weapon toggle for player({}) ignored: no {name} weapon equipped",
+            player.value()
+        );
+        return Some(format!("No {name} weapon equipped"));
+    }
+    if drawn {
+        script.sheathe_weapon(player);
+    } else {
+        script.draw_weapon(player, ranged);
+    }
+    None
 }
 
 /// Picks up the selected item on `E`: it is added to the player's inventory
