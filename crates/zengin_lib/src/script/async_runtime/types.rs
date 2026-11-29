@@ -1,4 +1,7 @@
+use bevy::ecs::entity::Entity;
 use input_core::{GameplayAction, GuiAction, SharedAction};
+
+use crate::script::symbol_id::{FunctionId, InstanceId};
 
 /// Input action forwarded from the ECS to runtime futures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,4 +23,34 @@ impl ScriptTaskId {
     pub fn value(self) -> u64 {
         self.0
     }
+}
+
+/// Dialog events forwarded from the ECS to the dialog flow.
+#[derive(Debug, Clone)]
+pub enum ScriptDialogEvent {
+    Talk {
+        npc_entity: Entity,
+        npc_from: InstanceId,
+        npc_talk_to: InstanceId,
+        npc_name: String,
+    },
+    Open {
+        npc_entity: Entity,
+        npc_from: InstanceId,
+        npc_talk_to: InstanceId,
+        npc_name: String,
+    },
+    RefreshRoots {
+        npc_from: InstanceId,
+        npc_talk_to: InstanceId,
+    },
+    ChooseOption {
+        npc_from: InstanceId,
+        npc_talk_to: InstanceId,
+        sequence_function_id: FunctionId,
+        info_instance_id: Option<InstanceId>,
+        from_sub_choices: bool,
+        trade: bool,
+    },
+    Closed,
 }

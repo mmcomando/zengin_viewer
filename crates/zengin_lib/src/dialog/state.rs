@@ -123,8 +123,6 @@ pub struct DialogUiState {
     /// Root information functions executed in this dialog session, used to skip
     /// permanent important infos on the next root refresh.
     except: HashSet<FunctionId>,
-    /// Info whose choices are shown after the executed option's outputs arrive.
-    pending_info: Option<InstanceId>,
     /// Highlighted entry in options mode
     pub selected_index: usize,
     mode: DialogUiMode,
@@ -135,9 +133,6 @@ pub struct DialogUiState {
     /// Set when the script asked to end the dialog while lines were still being
     /// played, the dialog closes once the playback finished
     pending_close: bool,
-    /// Set while waiting for the outputs of the option that is currently being
-    /// executed, consumed by `handle_dialog_outputs` when they arrive
-    awaiting_outputs: bool,
     /// Set by a trade option, consumed once the ui is back in options mode so
     /// the trade opens after the option's lines played.
     pending_trade: bool,
@@ -187,8 +182,6 @@ impl DialogUiState {
         self.npc_name = npc_name;
         self.rows_dirty = true;
         self.pending_close = false;
-        self.awaiting_outputs = false;
-        self.pending_info = None;
         self.pending_trade = false;
         self.confirm_grace = CONFIRM_SELECT_GRACE;
         self.confirm_held = false;
@@ -344,7 +337,6 @@ impl DialogUiState {
         self.sub_choices.clear();
         self.except.clear();
         self.pending_close = false;
-        self.pending_info = None;
         self.pending_trade = false;
         self.confirm_grace = 0.0;
         self.confirm_held = false;
@@ -361,13 +353,6 @@ impl DialogUiState {
         }
     }
 
-    /// Arms the capture of the outputs produced by the option being executed.
-    pub fn begin_output_capture(&mut self, info_instance_id: Option<InstanceId>, trade: bool) {
-        self.awaiting_outputs = true;
-        self.pending_info = info_instance_id;
-        self.pending_trade = trade;
-    }
-
     /// Returns and clears a trade requested by the finished option, only once
     /// the ui is back in options mode.
     pub fn take_pending_trade(&mut self) -> bool {
@@ -377,15 +362,9 @@ impl DialogUiState {
         std::mem::take(&mut self.pending_trade)
     }
 
-    /// Returns and clears whether outputs of an executed option are awaited
-    pub fn take_awaiting_outputs(&mut self) -> bool {
-        std::mem::take(&mut self.awaiting_outputs)
-    }
-
-    /// Returns and clears the info whose choices are shown after the executed
-    /// option's outputs are applied
-    pub fn take_pending_info(&mut self) -> Option<InstanceId> {
-        self.pending_info.take()
+    /// Sets whether a trade opens after the current option's lines play.
+    pub fn set_pending_trade(&mut self, trade: bool) {
+        self.pending_trade = trade;
     }
 
     /// Starts the one line at a time playback of the given lines

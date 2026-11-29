@@ -63,6 +63,11 @@ pub trait ExternalMessageAppExt {
     /// Same as [`App::add_message`], plus a handle used to queue the message
     /// from code that has no world access.
     fn add_external_message<M: Message>(&mut self) -> ExternalMessageSender<M>;
+
+    /// Registers a message type whose queue is drained by its consumer with
+    /// [`ExternalMessageSender::take`] instead of a pump. Use it when the
+    /// consumer must take the whole batch atomically from another thread.
+    fn add_external_message_unpumped<M: Message>(&mut self) -> ExternalMessageSender<M>;
 }
 
 impl ExternalMessageAppExt for App {
@@ -76,6 +81,13 @@ impl ExternalMessageAppExt for App {
                 First,
                 pump_external_messages::<M>.before(MessageUpdateSystems),
             );
+        ExternalMessageSender { inbox }
+    }
+
+    fn add_external_message_unpumped<M: Message>(&mut self) -> ExternalMessageSender<M> {
+        let inbox = Arc::new(Mutex::new(Vec::new()));
+        self.add_message::<M>()
+            .insert_resource(ExternalMessageInbox::<M>(Arc::clone(&inbox)));
         ExternalMessageSender { inbox }
     }
 }

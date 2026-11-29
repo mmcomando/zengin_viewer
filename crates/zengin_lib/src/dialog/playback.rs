@@ -1,8 +1,8 @@
 use bevy::prelude::*;
 use dev_util::perf_debug;
 
-use crate::gui::OpenTrade;
 use super::state::{DialogRequest, DialogUiState, DialogVoice};
+use crate::gui::OpenTrade;
 
 /// Advances the one line at a time playback
 pub fn advance_dialog_playback(

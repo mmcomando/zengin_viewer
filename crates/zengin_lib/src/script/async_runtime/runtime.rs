@@ -10,7 +10,7 @@ use bevy::prelude::Resource;
 use super::context::ScriptRuntimeContext;
 use super::executor::{RuntimeCommand, run_runtime};
 use super::shared::RuntimeShared;
-use super::types::{ScriptInputAction, ScriptTaskId};
+use super::types::{ScriptDialogEvent, ScriptInputAction, ScriptTaskId};
 use crate::script::state::ScriptMessages;
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::{ScriptCallError, ScriptWorkerHandle};
@@ -77,6 +77,10 @@ impl ScriptFlowRuntime {
 
     pub fn forward_input(&self, action: ScriptInputAction) {
         self.send_command(RuntimeCommand::Input(action));
+    }
+
+    pub fn forward_dialog_event(&self, event: ScriptDialogEvent) {
+        self.send_command(RuntimeCommand::Dialog(event));
     }
 
     pub fn notify_visibility_ready(&self, instance: InstanceId) {

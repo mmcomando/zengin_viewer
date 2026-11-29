@@ -14,4 +14,4 @@ mod types;
 
 pub use context::{ScriptRuntimeContext, send_log_line};
 pub use runtime::ScriptFlowRuntime;
-pub use types::{ScriptInputAction, ScriptTaskId};
+pub use types::{ScriptDialogEvent, ScriptInputAction, ScriptTaskId};

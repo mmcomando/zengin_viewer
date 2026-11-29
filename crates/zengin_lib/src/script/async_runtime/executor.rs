@@ -11,7 +11,7 @@ use bevy::log::warn;
 
 use super::futures::SleepClock;
 use super::shared::RuntimeShared;
-use super::types::{ScriptInputAction, ScriptTaskId};
+use super::types::{ScriptDialogEvent, ScriptInputAction, ScriptTaskId};
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::ScriptCallError;
 
@@ -26,6 +26,7 @@ pub(super) enum RuntimeCommand {
         real_seconds: f64,
     },
     Input(ScriptInputAction),
+    Dialog(ScriptDialogEvent),
     VisibilityReady(InstanceId),
 }
 
@@ -164,6 +165,13 @@ fn handle_command(
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(action);
+        }
+        RuntimeCommand::Dialog(event) => {
+            shared
+                .dialog
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(event);
         }
         RuntimeCommand::VisibilityReady(instance) => {
             shared

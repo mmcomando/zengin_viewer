@@ -19,11 +19,12 @@ use crate::script::component::ScriptResource;
 use crate::script::journal::{JournalAction, JournalChange, JournalSection, JournalStatus};
 use crate::script::state::{
     AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
-    DialogLine, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged,
-    ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged, OverlayChange, OverlayRequest,
-    PassivePerception, PrintLine, ProcessInfosChange, RoutineEntry, ScreenMessage, ScriptMessages,
-    ScriptSound, SetGameTime, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange,
-    UseItemStateChange, UseMobChange, VisibilityRequest, WaitChange, WeaponMode,
+    DialogClosed, DialogExecuted, DialogLine, DialogOpened, DialogOptionsChanged, GotoChange,
+    GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged, ItemEntitiesChanged, NpcChanged,
+    NpcEntitiesChanged, OverlayChange, OverlayRequest, PassivePerception, PrintLine,
+    ProcessInfosChange, RoutineEntry, ScreenMessage, ScriptMessages, ScriptSound, SetGameTime,
+    StandUpChange, StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange,
+    VisibilityRequest, WaitChange, WeaponMode,
 };
 use crate::world_spawn::WorldSpawnMessages;
 use dev_util::external_messages::{ExternalMessageAppExt, pump_external_messages};
@@ -54,7 +55,7 @@ impl Plugin for ScriptBridgePlugin {
             stand_up: app.add_external_message::<StandUpChange>(),
             clear_ai_queue: app.add_external_message::<ClearAiQueueChange>(),
             spawn_objects,
-            dialog_lines: app.add_external_message::<DialogLine>(),
+            dialog_lines: app.add_external_message_unpumped::<DialogLine>(),
             inventory_gains: app.add_external_message::<InventoryGain>(),
             screen_messages: app.add_external_message::<ScreenMessage>(),
             print_lines: app.add_external_message::<PrintLine>(),
@@ -64,6 +65,10 @@ impl Plugin for ScriptBridgePlugin {
             journal_changes: app.add_external_message::<JournalChange>(),
             game_time: app.add_external_message::<SetGameTime>(),
             visibility_requests: app.add_external_message::<VisibilityRequest>(),
+            dialog_opened: app.add_external_message::<DialogOpened>(),
+            dialog_options: app.add_external_message::<DialogOptionsChanged>(),
+            dialog_executed: app.add_external_message::<DialogExecuted>(),
+            dialog_closed: app.add_external_message::<DialogClosed>(),
         };
         app.insert_resource(messages);
 

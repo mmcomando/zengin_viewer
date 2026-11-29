@@ -26,11 +26,12 @@ pub use instances::{
 };
 pub use messages::{
     AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
-    DialogLine, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged,
-    ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged, OverlayChange, PassivePerception,
-    PrintLine, ProcessInfosChange, RoutineExchange, ScreenMessage, ScriptSound, SetGameTime,
-    SpawnItem, SpawnNpc, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange,
-    UseItemStateChange, UseMobChange, VisibilityRequest, WaitChange,
+    DialogClosed, DialogExecuted, DialogLine, DialogOpened, DialogOptionsChanged, GotoChange,
+    GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged, ItemEntitiesChanged, NpcChanged,
+    NpcEntitiesChanged, OverlayChange, PassivePerception, PrintLine, ProcessInfosChange,
+    RoutineExchange, ScreenMessage, ScriptSound, SetGameTime, SpawnItem, SpawnNpc, StandUpChange,
+    StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange,
+    VisibilityRequest, WaitChange,
 };
 pub use random::{CombatRandom, ScriptRandom};
 pub use weapons::{ITEM_MAINFLAG_ARMOR, OverlayRequest, WeaponClass, WeaponKind, WeaponMode};
@@ -448,6 +449,14 @@ pub struct ScriptMessages {
     pub game_time: ExternalMessageSender<SetGameTime>,
     /// Perception flows asking the ECS to rebuild an npc's sight cache.
     pub visibility_requests: ExternalMessageSender<VisibilityRequest>,
+    /// Dialog conversation opened by the flow.
+    pub dialog_opened: ExternalMessageSender<DialogOpened>,
+    /// Root options refreshed by the dialog flow.
+    pub dialog_options: ExternalMessageSender<DialogOptionsChanged>,
+    /// Outputs of one executed dialog option.
+    pub dialog_executed: ExternalMessageSender<DialogExecuted>,
+    /// The dialog flow closed the conversation.
+    pub dialog_closed: ExternalMessageSender<DialogClosed>,
 }
 
 impl ScriptMessages {
@@ -479,6 +488,10 @@ impl ScriptMessages {
         self.journal_changes.clear();
         self.game_time.clear();
         self.visibility_requests.clear();
+        self.dialog_opened.clear();
+        self.dialog_options.clear();
+        self.dialog_executed.clear();
+        self.dialog_closed.clear();
     }
 }
 

@@ -6,7 +6,7 @@ use std::sync::{Arc, PoisonError};
 use std::task::{Context, Poll, Waker};
 
 use super::shared::RuntimeShared;
-use super::types::ScriptInputAction;
+use super::types::{ScriptDialogEvent, ScriptInputAction};
 use crate::script::symbol_id::InstanceId;
 
 pub(super) struct EventQueue<T> {
@@ -137,5 +137,21 @@ impl Future for WaitVisibility {
             .unwrap_or_else(PoisonError::into_inner)
             .poll_match(cx, |ready| *ready == self.instance)
             .map(|_| ())
+    }
+}
+
+pub(super) struct WaitDialogEvent {
+    pub(super) shared: Arc<RuntimeShared>,
+}
+
+impl Future for WaitDialogEvent {
+    type Output = ScriptDialogEvent;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<ScriptDialogEvent> {
+        self.shared
+            .dialog
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .poll_match(cx, |_| true)
     }
 }

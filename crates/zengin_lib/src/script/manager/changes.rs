@@ -5,8 +5,8 @@ use bevy::math::Vec3;
 
 use super::super::journal::{JournalManager, JournalTopic};
 use super::super::state::{
-    ChapterIntro, ItemRuntime, LoadedState, NpcRuntime, PendingChanges, RoutineExchange,
-    ScriptMessages,
+    ChapterIntro, DialogLine, ItemRuntime, LoadedState, NpcRuntime, PendingChanges,
+    RoutineExchange, ScriptMessages,
 };
 use super::super::symbol_id::InstanceId;
 
@@ -96,6 +96,11 @@ impl super::ScriptManager {
     /// by `Info_ClearChoices`.
     pub fn clear_dialog_lines(&mut self) {
         self.messages().dialog_lines.clear();
+    }
+
+    /// Removes and returns the dialog lines produced since the last call.
+    pub fn take_dialog_lines(&mut self) -> Vec<DialogLine> {
+        self.messages().dialog_lines.take()
     }
 
     /// Snapshot of the journal topics in creation order.

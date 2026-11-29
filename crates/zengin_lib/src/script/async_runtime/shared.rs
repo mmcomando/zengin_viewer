@@ -3,7 +3,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64};
 
 use super::futures::{EventQueue, TimerEntry};
-use super::types::ScriptInputAction;
+use super::types::{ScriptDialogEvent, ScriptInputAction};
 use crate::script::symbol_id::InstanceId;
 
 pub(super) struct RuntimeShared {
@@ -17,6 +17,7 @@ pub(super) struct RuntimeShared {
     pub(super) live: Mutex<HashSet<InstanceId>>,
     pub(super) perceiving: Mutex<HashSet<InstanceId>>,
     pub(super) input: Mutex<EventQueue<ScriptInputAction>>,
+    pub(super) dialog: Mutex<EventQueue<ScriptDialogEvent>>,
     pub(super) visibility: Mutex<EventQueue<InstanceId>>,
     pub(super) timers: Mutex<Vec<TimerEntry>>,
 }
@@ -31,6 +32,7 @@ impl Default for RuntimeShared {
             live: Mutex::new(HashSet::new()),
             perceiving: Mutex::new(HashSet::new()),
             input: Mutex::new(EventQueue::default()),
+            dialog: Mutex::new(EventQueue::default()),
             visibility: Mutex::new(EventQueue::default()),
             timers: Mutex::new(Vec::new()),
         }

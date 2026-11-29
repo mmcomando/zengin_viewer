@@ -6,6 +6,7 @@ use crate::{ItemHandle, NpcHandle};
 use super::super::string_value::StringCanon;
 use super::super::symbol_id::{FunctionId, InstanceId, StringId};
 use super::weapons::OverlayRequest;
+use super::{DialogChoice, DialogRoot};
 
 /// Signal that an npc requested `Npc_ExchangeRoutine`: its routine entries are
 /// replaced by the ones created by the `Rtn_{name}_{npcId}` function.
@@ -301,3 +302,36 @@ pub struct DialogLine {
     /// line, used to look up the real text and the sound file
     pub line_str: StringCanon,
 }
+
+/// A dialog conversation opened by the flow.
+#[derive(Debug, Clone, Message)]
+pub struct DialogOpened {
+    pub npc_entity: Entity,
+    pub npc_from: InstanceId,
+    pub npc_talk_to: InstanceId,
+    pub npc_name: String,
+    pub roots: Vec<DialogRoot>,
+}
+
+/// Root options the flow refreshed after an executed option.
+#[derive(Debug, Clone, Message)]
+pub struct DialogOptionsChanged {
+    pub npc_talk_to: InstanceId,
+    pub roots: Vec<DialogRoot>,
+}
+
+/// Outputs of one executed dialog option.
+#[derive(Debug, Clone, Message)]
+pub struct DialogExecuted {
+    pub npc_talk_to: InstanceId,
+    pub sequence_function_id: FunctionId,
+    pub info_instance_id: Option<InstanceId>,
+    pub trade: bool,
+    pub lines: Vec<DialogLine>,
+    pub sub_choices: Vec<DialogChoice>,
+    pub close: bool,
+}
+
+/// The flow closed the conversation.
+#[derive(Debug, Clone, Copy, Message)]
+pub struct DialogClosed;
