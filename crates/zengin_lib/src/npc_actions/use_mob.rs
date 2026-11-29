@@ -17,6 +17,7 @@ use crate::resources::{CachedAssetHandles, ZenGinModelComponent};
 use crate::script::component::ScriptResource;
 use crate::script::state::{BS_LIE, BS_SIT, UseMobChange};
 use crate::script::string_value::StringCanon;
+use crate::script::worker::ScriptCallWorker;
 use crate::{
     AnimationController, AnimationEnds, AutoAnimSequencer, DesiredAnimation, SetDesiredAnimation,
     animation_name_from_path,
@@ -222,6 +223,7 @@ pub fn start_use_mob_action(
 pub fn run_use_mob_action(
     mut commands: Commands,
     gothic_script: Res<ScriptResource>,
+    worker: Res<ScriptCallWorker>,
     files: Res<AnimationFiles>,
     mut handles: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
@@ -425,11 +427,11 @@ pub fn run_use_mob_action(
         {
             pose.state = use_state;
         }
-        gothic_script.lock().call_mob_state_hook(
-            npc.instance_id(),
-            &choice.on_state_func,
-            use_state,
-        );
+        let instance = npc.instance_id();
+        let on_state_func = choice.on_state_func.clone();
+        worker.run(move |script| {
+            script.call_mob_state_hook(instance, &on_state_func, use_state);
+        });
         commands.entity(entity).remove::<ExecutingActionMarker>();
     }
 }

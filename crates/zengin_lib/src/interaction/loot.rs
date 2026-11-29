@@ -17,6 +17,7 @@ use crate::script::component::ScriptResource;
 use crate::script::manager::{ScriptManager, TALENT_PICKLOCK};
 use crate::script::state::WeaponMode;
 use crate::script::string_value::StringCanon;
+use crate::script::worker::ScriptCallWorker;
 use crate::{GameChest, GameNpc, InstanceId, MobBase, MobPose, NpcCorpseMarker, NpcMobUse};
 use dev_util::perf_debug;
 use dev_util::test_log;
@@ -69,6 +70,7 @@ struct ChestLock {
 
 fn resolve_access(
     script: &mut ScriptManager,
+    worker: &ScriptCallWorker,
     player: InstanceId,
     chest: &GameChest,
 ) -> ChestAccess {
@@ -91,7 +93,8 @@ fn resolve_access(
     };
     let access = chest_access(lock);
     if let Some(function) = refusal_function(access) {
-        script.call_player_refusal(player, function);
+        let instance = player;
+        worker.run(move |script| script.call_player_refusal(instance, function));
     }
     access
 }
@@ -114,6 +117,7 @@ pub fn open_selected_chest(
     player_weapon: Query<&NpcWeaponMode, With<PlayerCharacter>>,
     mut chests: Query<(&mut GameChest, &MobBase, &MobPose)>,
     gothic_script: Res<ScriptResource>,
+    worker: Res<ScriptCallWorker>,
     mut requests: MessageWriter<OpenLoot>,
     mut lockpick_requests: MessageWriter<OpenLockpick>,
 ) {
@@ -141,7 +145,7 @@ pub fn open_selected_chest(
     };
     let player = player_npc.instance_id();
 
-    let access = resolve_access(&mut gothic_script.lock(), player, &chest);
+    let access = resolve_access(&mut gothic_script.lock(), &worker, player, &chest);
 
     match access {
         ChestAccess::MissingKey

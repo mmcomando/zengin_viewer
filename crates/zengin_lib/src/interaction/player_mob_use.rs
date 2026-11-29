@@ -20,6 +20,7 @@ use crate::script::manager::ScriptManager;
 use crate::script::state::WeaponMode;
 use crate::script::string_value::StringCanon;
 use crate::script::symbol_id::InstanceId;
+use crate::script::worker::ScriptCallWorker;
 use crate::{GameMob, GameNpc, MobBase, MobPose, NpcMobUse, VobTrigger};
 use dev_util::perf_debug;
 use input_core::{GameplayAction, GameplayInputMarker};
@@ -86,6 +87,7 @@ pub fn use_selected_mob(
     mut mobs: Query<(&mut GameMob, &mut MobPose, &MobBase)>,
     animation_files: Option<Res<AnimationFiles>>,
     gothic_script: Res<ScriptResource>,
+    worker: Res<ScriptCallWorker>,
     mut vob_trigger: MessageWriter<VobTrigger>,
 ) {
     let _perf = perf_debug!();
@@ -161,7 +163,7 @@ pub fn use_selected_mob(
     let state = i32::from(pose.state <= 0);
     pose.state = state;
     fire_trigger(&mut mob, &mut vob_trigger);
-    gothic_script
-        .lock()
-        .call_mob_state_hook(player, &mob.on_state_func, state);
+    let instance = player;
+    let on_state_func = mob.on_state_func.clone();
+    worker.run(move |script| script.call_mob_state_hook(instance, &on_state_func, state));
 }

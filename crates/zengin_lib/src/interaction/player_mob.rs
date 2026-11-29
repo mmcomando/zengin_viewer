@@ -21,7 +21,7 @@ use crate::npc_routines::{
     AnimationFiles, NpcOverlay, has_animation, queue_named_animation, queue_stand_animation,
 };
 use crate::resources::CachedAssetHandles;
-use crate::script::component::ScriptResource;
+use crate::script::worker::ScriptCallWorker;
 use crate::{AnimationController, AnimationEnds, AutoAnimSequencer, animation_name_from_path};
 use crate::{GameMob, GameNpc, MobPose, NpcMobUse};
 use dev_util::perf_debug;
@@ -134,7 +134,7 @@ pub fn close_looted_chest(
     files: Option<Res<AnimationFiles>>,
     mut handles: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
-    gothic_script: Res<ScriptResource>,
+    worker: Res<ScriptCallWorker>,
     mut mobs: Query<(Option<&GameMob>, &mut MobPose)>,
     mut players: Query<
         (
@@ -215,7 +215,7 @@ pub fn close_looted_chest(
                 &mut controller,
                 &mut sequencer,
                 &mut mobs,
-                &gothic_script,
+                &worker,
             );
             continue;
         }
@@ -272,7 +272,7 @@ pub fn stand_up_player_from_mob(
     asset_server: Res<AssetServer>,
     pending: Query<Entity, (With<PlayerCharacter>, With<UseMobAction>)>,
     mut mobs: Query<(Option<&GameMob>, &mut MobPose)>,
-    gothic_script: Res<ScriptResource>,
+    worker: Res<ScriptCallWorker>,
     mut players: Query<
         (
             Entity,
@@ -341,7 +341,7 @@ pub fn stand_up_player_from_mob(
                 &mut controller,
                 &mut sequencer,
                 &mut mobs,
-                &gothic_script,
+                &worker,
             );
             continue;
         }
@@ -409,7 +409,7 @@ pub fn advance_player_mob_release(
     files: Res<AnimationFiles>,
     mut handles: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
-    gothic_script: Res<ScriptResource>,
+    worker: Res<ScriptCallWorker>,
     mut mobs: Query<(Option<&GameMob>, &mut MobPose)>,
     mut players: Query<(
         Entity,
@@ -476,7 +476,7 @@ pub fn advance_player_mob_release(
                 &mut controller,
                 &mut sequencer,
                 &mut mobs,
-                &gothic_script,
+                &worker,
             );
         }
     }
@@ -493,7 +493,7 @@ fn finish_player_mob_release(
     controller: &mut AnimationController,
     sequencer: &mut AutoAnimSequencer,
     mobs: &mut Query<(Option<&GameMob>, &mut MobPose)>,
-    gothic_script: &ScriptResource,
+    worker: &ScriptCallWorker,
 ) {
     // Switch-like mobs keep the state their use applied; only regular pose mobs
     // return to state 0 and report the release to `onStateFunc`.
@@ -515,9 +515,8 @@ fn finish_player_mob_release(
     controller.set_root_motion(true);
     commands.entity(entity).remove::<PlayerMobRelease>();
     if let Some(on_state_func) = on_state_func {
-        gothic_script
-            .lock()
-            .call_mob_state_hook(npc.instance_id(), &on_state_func, 0);
+        let instance = npc.instance_id();
+        worker.run(move |script| script.call_mob_state_hook(instance, &on_state_func, 0));
     }
 }
 
