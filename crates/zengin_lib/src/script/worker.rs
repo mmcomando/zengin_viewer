@@ -47,6 +47,7 @@ type WorkerOperation = Box<dyn FnOnce(&mut ScriptManager) + Send + 'static>;
 enum WorkerCommand {
     Call(CallScriptFunctMessage),
     Submit(WorkerOperation),
+    Run(WorkerOperation),
     Shutdown,
 }
 
@@ -154,6 +155,20 @@ impl ScriptWorkerHandle {
             instance: Some(instance),
         })
     }
+
+    /// Runs `operation` on the worker thread without a completion.
+    pub fn run<F>(&self, operation: F)
+    where
+        F: FnOnce(&mut ScriptManager) + Send + 'static,
+    {
+        if self
+            .sender
+            .send(WorkerCommand::Run(Box::new(operation)))
+            .is_err()
+        {
+            warn!("script worker is stopped, dropping operation");
+        }
+    }
 }
 
 /// Resource handle to the script worker thread.
@@ -200,6 +215,14 @@ impl ScriptCallWorker {
         }
     }
 
+    /// Runs a script operation on the worker thread without waiting for it.
+    pub fn run<F>(&self, operation: F)
+    where
+        F: FnOnce(&mut ScriptManager) + Send + 'static,
+    {
+        self.handle.run(operation);
+    }
+
     /// Stops the worker and waits for the operation in flight to finish.
     pub fn shutdown(&mut self) {
         if self.join.is_none() {
@@ -229,6 +252,12 @@ fn run_worker(script: Arc<Mutex<ScriptManager>>, receiver: Receiver<WorkerComman
             WorkerCommand::Submit(operation) => {
                 let mut script = script.lock().unwrap_or_else(PoisonError::into_inner);
                 operation(&mut script);
+            }
+            WorkerCommand::Run(operation) => {
+                let mut script = script.lock().unwrap_or_else(PoisonError::into_inner);
+                if catch_unwind(AssertUnwindSafe(|| operation(&mut script))).is_err() {
+                    error!("script worker operation panicked");
+                }
             }
         }
     }
