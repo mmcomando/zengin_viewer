@@ -2,6 +2,7 @@ use crate::AppState;
 use crate::instance_index::InstanceIndex;
 use crate::script::state::ScriptMessages;
 use crate::script::string_value::StringCanon;
+use crate::script::worker::ScriptCallWorker;
 use crate::{GameNpc, NpcHandle, VisibilityRefresh, load_fight_ai_tables};
 use crate::{
     common::{gothic_dat_path, gothic2_dir},
@@ -30,6 +31,7 @@ impl Plugin for GothicScriptsPlugin {
                 .run_if(crate::loading_screen_ready),
         );
         app.add_systems(Update, update_script_npc_state);
+        app.add_systems(Last, shutdown_script_call_worker);
         #[cfg(feature = "debug_perf")]
         app.add_systems(Last, flush_script_call_stats);
     }
@@ -54,6 +56,11 @@ fn initialize_game_script(world: &mut World) {
     let npc_handles = script.npc_handles();
     let item_handles = script.item_handles();
     world.insert_resource(ScriptResource::from_manager(script));
+    let worker = {
+        let script = world.resource::<ScriptResource>();
+        ScriptCallWorker::spawn(script)
+    };
+    world.insert_resource(worker);
     world.insert_resource(load_fight_ai_tables());
     {
         let mut index = world.resource_mut::<InstanceIndex>();
@@ -138,6 +145,25 @@ impl ScriptResource {
     pub fn lock(&self) -> MutexGuard<'_, ScriptManager> {
         self.0.lock().unwrap()
     }
+
+    pub(crate) fn shared_manager(&self) -> Arc<Mutex<ScriptManager>> {
+        Arc::clone(&self.0)
+    }
+}
+
+/// Stops and joins the worker thread when the app exits so it does not outlive
+/// the world.
+fn shutdown_script_call_worker(
+    mut worker: Option<ResMut<ScriptCallWorker>>,
+    exits: MessageReader<AppExit>,
+) {
+    if exits.is_empty() {
+        return;
+    }
+    let Some(worker) = worker.as_mut() else {
+        return;
+    };
+    worker.shutdown();
 }
 
 /// Loads the compiled script and its global instance data. World-specific

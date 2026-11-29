@@ -178,6 +178,7 @@ pub use crate::script::state::{ClearAiQueueChange, NpcEntitiesChanged};
 pub use crate::script::state::{ScriptMessages, UseMobChange};
 pub use crate::script::string_value::StringCanon;
 pub use crate::script::symbol_id::InstanceId;
+pub use crate::script::worker::{CallScriptFunctMessage, ScriptCallWorker};
 pub use crate::statistics::StatisticsZengin;
 pub use crate::waypoint_graph::WaypointGraph;
 pub use crate::waypoint_graph::add_waypoint;

@@ -4,12 +4,15 @@ use bevy::log::warn;
 
 use super::ScriptManager;
 use crate::script::symbol_id::InstanceId;
+use crate::script::worker::ScriptCallWorker;
 
 /// Talent slot `NPC_TALENT_PICKLOCK` of the Gothic 2 script constants.
 pub const TALENT_PICKLOCK: i32 = 5;
 
 /// Script instance name of the lockpick item.
 pub const LOCKPICK_ITEM: &str = "itke_lockpick";
+
+const PICKLOCK_FUNCTION: &str = "g_picklock";
 
 impl ScriptManager {
     pub fn talent_skill(&self, npc: InstanceId, talent: i32) -> i32 {
@@ -63,4 +66,18 @@ impl ScriptManager {
             warn!("player refusal function({function}) npc({player}) failed: {err:?}");
         }
     }
+}
+
+pub(crate) fn send_picklock(
+    worker: &ScriptCallWorker,
+    player: InstanceId,
+    success: bool,
+    broken: bool,
+) {
+    worker.call_instance_arg2(
+        PICKLOCK_FUNCTION,
+        player,
+        i32::from(success),
+        i32::from(broken),
+    );
 }

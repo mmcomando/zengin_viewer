@@ -7,7 +7,8 @@ use crate::PlayerCharacter;
 use crate::gui::GameLog;
 use crate::gui::JournalUiState;
 use crate::gui::StatsUiState;
-use crate::{GameChest, GameNpc, MobBase, ScriptManager, ScriptResource};
+use crate::script::manager::locks::send_picklock;
+use crate::{GameChest, GameNpc, MobBase, ScriptCallWorker, ScriptManager, ScriptResource};
 use dev_util::perf_debug;
 use input_core::{GuiAction, GuiInputMarker, SharedAction, SharedInputMarker};
 
@@ -135,7 +136,7 @@ pub fn handle_lockpick_input(
     action_state: Single<&ActionState<GuiAction>, With<GuiInputMarker>>,
     player_npc: Single<&GameNpc, With<PlayerCharacter>>,
     mut state: ResMut<InventoryUiState>,
-    gothic_script: Res<ScriptResource>,
+    worker: Res<ScriptCallWorker>,
     mut opened: MessageWriter<LockpickOpened>,
 ) {
     let _perf = perf_debug!();
@@ -159,17 +160,17 @@ pub fn handle_lockpick_input(
     let expected = session.sequence.get(session.progress).copied();
     if expected != Some(step) {
         session.progress = 0;
-        gothic_script.lock().call_picklock(player, false, false);
+        send_picklock(&worker, player, false, false);
         return;
     }
     session.progress += 1;
     let chest = session.chest;
     if session.progress < session.sequence.len() {
-        gothic_script.lock().call_picklock(player, true, false);
+        send_picklock(&worker, player, true, false);
         return;
     }
     state.lockpick = None;
-    gothic_script.lock().call_picklock(player, true, true);
+    send_picklock(&worker, player, true, true);
     opened.write(LockpickOpened { chest });
 }
 

@@ -20,6 +20,7 @@ pub(crate) mod state;
 pub(crate) mod stats;
 pub(crate) mod string_value;
 pub(crate) mod symbol_id;
+pub(crate) mod worker;
 
 pub use stats::ScriptCallStats;
 
