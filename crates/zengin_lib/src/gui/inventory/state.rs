@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use crate::{InstanceId, ItemDisplayData};
 
 /// One entry shown in a grid: an inventory stack with its display name.
+#[derive(Clone)]
 pub struct InventoryEntry {
     pub instance_id: InstanceId,
     pub count: i32,
@@ -31,6 +32,7 @@ impl InventoryEntry {
 }
 
 /// One window's state: open panels snapshot their items on open.
+#[derive(Clone)]
 pub struct InventoryWindowState {
     /// Inventory source behind this window.
     pub owner: InventoryOwner,
@@ -146,6 +148,8 @@ pub struct InventoryUiState {
     pub loot_source: Option<LootSource>,
     /// Active lockpick sequence, only set in [`InventoryMode::LockPick`].
     pub lockpick: Option<LockpickSession>,
+    /// Requests waiting for their script result; input is ignored meanwhile.
+    pub pending: usize,
 }
 
 impl InventoryUiState {

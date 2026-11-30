@@ -201,11 +201,3 @@ pub fn chest_add_item(items: &mut Vec<(InstanceId, i32)>, item: InstanceId, coun
     }
     items.push((item, count));
 }
-
-pub fn clamp_selection(window: &mut Option<InventoryWindowState>, selected: usize) {
-    let Some(window) = window else {
-        return;
-    };
-    let max = window.items.len().saturating_sub(1);
-    window.selected = selected.min(max);
-}

@@ -27,6 +27,7 @@ impl Plugin for PlayerInteractionPlugin {
         app.add_message::<NpcDied>();
         app.add_message::<MeleeHit>();
         app.add_message::<combat::NpcDeathResolved>();
+        app.init_resource::<loot::ChestAccessChannel>();
         app.add_systems(OnEnter(AppState::InGame), debug::seed_test_journal_on_start);
         app.add_systems(
             Update,
@@ -41,6 +42,7 @@ impl Plugin for PlayerInteractionPlugin {
                     .before(player_mob::advance_player_mob_release),
                 player_mob::close_looted_chest.before(player_mob::advance_player_mob_release),
                 loot::open_lockpicked_chest,
+                loot::apply_chest_access,
                 player_mob::release_stale_player_mob_use,
                 player_mob::advance_player_mob_release,
                 player_mob_use::apply_mob_use_result,

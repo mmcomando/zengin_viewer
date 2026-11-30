@@ -8,12 +8,12 @@
 //! panel, a trade shows both and enables buying/selling.
 
 pub(crate) mod data;
+pub(crate) mod flow;
 pub(crate) mod input;
 pub(crate) mod render;
 pub(crate) mod spawn;
 pub(crate) mod state;
 pub(crate) mod style;
-pub(crate) mod trade;
 
 pub use state::{
     InventoryUiState, LockpickOpened, LootClosed, LootSource, OpenLockpick, OpenLoot, OpenTrade,
@@ -28,6 +28,7 @@ pub struct InventoryUiPlugin;
 impl Plugin for InventoryUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<InventoryUiState>();
+        app.init_resource::<flow::InventoryFlowChannel>();
         app.add_message::<OpenTrade>();
         app.add_message::<OpenLoot>();
         app.add_message::<OpenLockpick>();
@@ -37,6 +38,7 @@ impl Plugin for InventoryUiPlugin {
         app.add_systems(
             Update,
             (
+                flow::apply_inventory_results,
                 input::open_trade,
                 input::open_loot,
                 input::open_lockpick,

@@ -48,7 +48,7 @@ pub struct ScriptManager {
 
 /// Display stats of an item instance for the inventory info panel, string
 /// members resolved from the string table.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct ItemDisplayData {
     pub damage_total: i32,
     /// Base value (`C_Item.value`).

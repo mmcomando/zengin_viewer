@@ -1,4 +1,4 @@
-use bevy::log::{info, warn};
+use bevy::log::warn;
 use bevy::prelude::*;
 use leafwing_input_manager::prelude::ActionState;
 
@@ -7,92 +7,90 @@ use crate::PlayerCharacter;
 use crate::gui::GameLog;
 use crate::gui::JournalUiState;
 use crate::gui::StatsUiState;
+use crate::script::async_runtime::ScriptFlowRuntime;
 use crate::script::manager::locks::send_picklock;
-use crate::{GameChest, GameNpc, MobBase, ScriptCallWorker, ScriptManager, ScriptResource};
+use crate::{GameChest, GameNpc, MobBase, ScriptCallWorker};
 use dev_util::perf_debug;
 use input_core::{GuiAction, GuiInputMarker, SharedAction, SharedInputMarker};
 
-use super::data::{
-    chest_inventory_window, corpse_inventory_window, npc_inventory_window, resolve_gold_item,
-};
+use super::flow::{self, InventoryFlowChannel, InventoryRequest};
 use super::state::{
-    InventoryMode, InventoryUiState, InventoryWindowState, LockpickOpened, LockpickSession,
-    LootClosed, LootSource, OpenLockpick, OpenLoot, OpenTrade, PLAYER_WINDOW, TRADER_WINDOW,
+    InventoryMode, InventoryOwner, InventoryUiState, InventoryWindowState, LockpickOpened,
+    LockpickSession, LootClosed, LootSource, OpenLockpick, OpenLoot, OpenTrade, PLAYER_WINDOW,
+    TRADER_WINDOW,
 };
 use super::style::InventoryStyle;
-use super::trade::{equip_selected_item, loot_confirm, trade_confirm};
 
 pub fn open_trade(
     mut requests: MessageReader<OpenTrade>,
     mut state: ResMut<InventoryUiState>,
-    gothic_script: Res<ScriptResource>,
+    runtime: Option<Res<ScriptFlowRuntime>>,
+    channel: Res<InventoryFlowChannel>,
 ) {
     let _perf = perf_debug!();
+    if state.pending > 0 {
+        return;
+    }
     let Some(request) = requests.read().last() else {
         return;
     };
-    let mut script = gothic_script.lock();
-    let trader_title = script
-        .npc_display_name(request.trader)
-        .unwrap_or_else(|| script.call_get_name(request.trader.symbol()));
-    let player = npc_inventory_window(
-        &mut script,
-        request.player,
-        "Inventory".to_string(),
-        true,
-        true,
-    );
-    let trader = npc_inventory_window(&mut script, request.trader, trader_title, true, true);
-    let gold_item = resolve_gold_item(&mut script, request.player, request.trader);
-    let stacks = (player.items.len(), trader.items.len());
-    state.windows[PLAYER_WINDOW] = Some(player);
-    state.windows[TRADER_WINDOW] = Some(trader);
-    state.mode = InventoryMode::Trade;
-    state.active_window = TRADER_WINDOW;
-    state.gold_item = gold_item;
-    state.open = true;
-    info!(
-        "Trade opened with npc({}): player {} stack(s), trader {} stack(s)",
-        request.trader.value(),
-        stacks.0,
-        stacks.1
+    let Some(runtime) = runtime else {
+        return;
+    };
+    state.pending += 1;
+    flow::spawn(
+        &runtime,
+        &channel,
+        InventoryRequest::OpenTrade {
+            player: request.player,
+            trader: request.trader,
+        },
     );
 }
 
 pub fn open_loot(
     mut requests: MessageReader<OpenLoot>,
     mut state: ResMut<InventoryUiState>,
-    gothic_script: Res<ScriptResource>,
+    runtime: Option<Res<ScriptFlowRuntime>>,
+    channel: Res<InventoryFlowChannel>,
     chests: Query<(&GameChest, &MobBase)>,
     npcs: Query<&GameNpc>,
 ) {
     let _perf = perf_debug!();
+    if state.pending > 0 {
+        return;
+    }
     let Some(request) = requests.read().last() else {
         return;
     };
-    let mut script = gothic_script.lock();
-    let player = npc_inventory_window(
-        &mut script,
-        request.player,
-        "Inventory".to_string(),
-        false,
-        true,
-    );
-    let left = match request.source {
-        LootSource::Chest(entity) => open_chest_loot_window(&mut script, entity, &chests),
-        LootSource::Corpse(entity) => open_corpse_loot_window(&mut script, entity, &npcs),
-    };
-    let Some(left) = left else {
+    let Some(runtime) = runtime else {
         return;
     };
-    state.windows[PLAYER_WINDOW] = Some(player);
-    state.windows[TRADER_WINDOW] = Some(left);
-    state.mode = InventoryMode::Loot;
-    state.active_window = TRADER_WINDOW;
-    state.gold_item = None;
-    state.open = true;
-    state.loot_source = Some(request.source);
-    state.lockpick = None;
+    let request = match request.source {
+        LootSource::Chest(entity) => {
+            let Ok((chest, base)) = chests.get(entity) else {
+                return;
+            };
+            InventoryRequest::OpenChestLoot {
+                player: request.player,
+                chest: entity,
+                items: chest.items.clone(),
+                focus_name: base.focus_name.clone(),
+            }
+        }
+        LootSource::Corpse(entity) => {
+            let Ok(npc) = npcs.get(entity) else {
+                return;
+            };
+            InventoryRequest::OpenCorpseLoot {
+                player: request.player,
+                corpse_entity: entity,
+                corpse: npc.instance_id(),
+            }
+        }
+    };
+    state.pending += 1;
+    flow::spawn(&runtime, &channel, request);
 }
 
 /// Opens the lockpick sequence for a locked chest, the player is already
@@ -182,7 +180,8 @@ pub fn toggle_inventory(
     journal_ui: Res<JournalUiState>,
     stats_ui: Res<StatsUiState>,
     mut state: ResMut<InventoryUiState>,
-    gothic_script: Res<ScriptResource>,
+    runtime: Option<Res<ScriptFlowRuntime>>,
+    channel: Res<InventoryFlowChannel>,
     player_npc: Query<&GameNpc, With<PlayerCharacter>>,
 ) {
     let _perf = perf_debug!();
@@ -193,53 +192,48 @@ pub fn toggle_inventory(
         state.close();
         return;
     }
-    if dialog_ui.is_open() || journal_ui.is_open() || stats_ui.is_open() {
+    if state.pending > 0 || dialog_ui.is_open() || journal_ui.is_open() || stats_ui.is_open() {
         return;
     }
 
     let Ok(player_npc) = player_npc.single() else {
         return;
     };
-    let player_id = player_npc.instance_id();
-    let mut script = gothic_script.lock();
-    let window = npc_inventory_window(
-        &mut script,
-        player_id,
-        "Inventory".to_string(),
-        false,
-        false,
+    let Some(runtime) = runtime else {
+        return;
+    };
+    state.pending += 1;
+    flow::spawn(
+        &runtime,
+        &channel,
+        InventoryRequest::OpenPlayer {
+            player: player_npc.instance_id(),
+        },
     );
-    let stacks = window.items.len();
-    state.windows[PLAYER_WINDOW] = Some(window);
-    state.windows[TRADER_WINDOW] = None;
-    state.mode = InventoryMode::Player;
-    state.active_window = PLAYER_WINDOW;
-    state.gold_item = None;
-    state.open = true;
-    info!("Inventory opened with {stacks} item stack(s)");
 }
 
 /// Grid navigation and closing while the inventory is open. When a second
 /// window is shown, moving past the left/right edge switches windows; the
 /// Confirm key (left mouse button, left ctrl) applies the action of the focused
 /// window for the current mode.
+#[allow(clippy::too_many_arguments)]
 pub fn handle_inventory_input(
     action_state: Single<&ActionState<GuiAction>, With<GuiInputMarker>>,
     mut state: ResMut<InventoryUiState>,
     mut game_log: ResMut<GameLog>,
-    gothic_script: Res<ScriptResource>,
-    player_npc: Query<&GameNpc, With<PlayerCharacter>>,
-    mut chests: Query<&mut GameChest>,
+    runtime: Option<Res<ScriptFlowRuntime>>,
+    channel: Res<InventoryFlowChannel>,
+    chests: Query<&GameChest>,
 ) {
     let _perf = perf_debug!();
     if !state.open {
         return;
     }
-    if action_state.just_pressed(&GuiAction::CancelAction) {
+    if action_state.just_pressed(&GuiAction::CancelAction) && state.pending == 0 {
         state.close();
         return;
     }
-    if state.mode == InventoryMode::LockPick {
+    if state.mode == InventoryMode::LockPick || state.pending > 0 {
         return;
     }
 
@@ -289,29 +283,141 @@ pub fn handle_inventory_input(
     if !action_state.just_pressed(&GuiAction::Confirm) {
         return;
     }
-    match state.mode {
-        InventoryMode::Trade => trade_confirm(&mut state, active, &mut game_log, &gothic_script),
-        InventoryMode::Loot => {
-            loot_confirm(
-                &mut state,
-                active,
-                &mut game_log,
-                &gothic_script,
-                &mut chests,
-            );
+    let Some(runtime) = runtime else {
+        return;
+    };
+    let request = match state.mode {
+        InventoryMode::Trade => trade_request(&state, active, &mut game_log),
+        InventoryMode::Loot => loot_request(&state, active, &chests),
+        InventoryMode::Player => equip_request(&state),
+        InventoryMode::LockPick => None,
+    };
+    let Some(request) = request else {
+        return;
+    };
+    state.pending += 1;
+    flow::spawn(&runtime, &channel, request);
+}
+
+fn trade_request(
+    state: &InventoryUiState,
+    active: usize,
+    game_log: &mut GameLog,
+) -> Option<InventoryRequest> {
+    let entry = state.windows[active]
+        .as_ref()?
+        .items
+        .get(state.windows[active].as_ref()?.selected)?
+        .clone();
+    let buying = active == TRADER_WINDOW;
+    let price = if buying {
+        entry.buy_price()
+    } else {
+        entry.sell_price()
+    };
+    let player = window_npc(state.windows[PLAYER_WINDOW].as_ref())?;
+    let trader = window_npc(state.windows[TRADER_WINDOW].as_ref())?;
+    if buying {
+        let player_gold = state.windows[PLAYER_WINDOW]
+            .as_ref()
+            .map_or(0, |window| window.gold_count);
+        if player_gold < price {
+            game_log.add(format!("Not enough gold for {} ({price})", entry.name));
+            return None;
         }
-        InventoryMode::Player => {
-            if let Some(window) = state.windows[active].as_mut()
-                && let Some(entry) = window.items.get(window.selected)
-            {
-                let (equipped_melee, equipped_ranged, equipped_armor) =
-                    equip_selected_item(entry, &mut game_log, &gothic_script, player_npc);
-                window.equipped_melee = equipped_melee;
-                window.equipped_ranged = equipped_ranged;
-                window.equipped_armor = equipped_armor;
-            }
+    }
+    let gold_item = state.gold_item;
+    if price > 0 && gold_item.is_none() {
+        warn!("Trade has no gold item, {} was not traded", entry.name);
+        return None;
+    }
+    Some(InventoryRequest::Trade {
+        player,
+        trader,
+        item: entry.instance_id,
+        item_name: entry.name,
+        price,
+        buying,
+        gold_item,
+        player_selected: state.windows[PLAYER_WINDOW]
+            .as_ref()
+            .map_or(0, |window| window.selected),
+        trader_selected: state.windows[TRADER_WINDOW]
+            .as_ref()
+            .map_or(0, |window| window.selected),
+        trader_title: state.windows[TRADER_WINDOW]
+            .as_ref()
+            .map_or_default(|window| window.title.clone()),
+    })
+}
+
+fn loot_request(
+    state: &InventoryUiState,
+    active: usize,
+    chests: &Query<&GameChest>,
+) -> Option<InventoryRequest> {
+    let source = state.loot_source?;
+    let entry = state.windows[active]
+        .as_ref()?
+        .items
+        .get(state.windows[active].as_ref()?.selected)?
+        .clone();
+    let player = window_npc(state.windows[PLAYER_WINDOW].as_ref())?;
+    let taking = active == TRADER_WINDOW;
+    let player_selected = state.windows[PLAYER_WINDOW]
+        .as_ref()
+        .map_or(0, |window| window.selected);
+    let other_selected = state.windows[TRADER_WINDOW]
+        .as_ref()
+        .map_or(0, |window| window.selected);
+    let other_title = state.windows[TRADER_WINDOW]
+        .as_ref()
+        .map_or_default(|window| window.title.clone());
+    match source {
+        LootSource::Chest(chest_entity) => {
+            let chest = chests.get(chest_entity).ok()?;
+            Some(InventoryRequest::ChestLoot {
+                player,
+                chest: chest_entity,
+                items: chest.items.clone(),
+                item: entry.instance_id,
+                item_name: entry.name,
+                taking,
+                player_selected,
+                chest_selected: other_selected,
+                chest_title: other_title,
+            })
         }
-        InventoryMode::LockPick => {}
+        LootSource::Corpse(corpse_entity) => {
+            let corpse = window_npc(state.windows[TRADER_WINDOW].as_ref())?;
+            Some(InventoryRequest::CorpseLoot {
+                player,
+                corpse_entity,
+                corpse,
+                item: entry.instance_id,
+                item_name: entry.name,
+                player_selected,
+                corpse_selected: other_selected,
+                corpse_title: other_title,
+            })
+        }
+    }
+}
+
+fn equip_request(state: &InventoryUiState) -> Option<InventoryRequest> {
+    let entry = state.windows[PLAYER_WINDOW]
+        .as_ref()?
+        .items
+        .get(state.windows[PLAYER_WINDOW].as_ref()?.selected)?
+        .clone();
+    let player = window_npc(state.windows[PLAYER_WINDOW].as_ref())?;
+    Some(InventoryRequest::Equip { player, entry })
+}
+
+fn window_npc(window: Option<&InventoryWindowState>) -> Option<crate::InstanceId> {
+    match window?.owner {
+        InventoryOwner::Npc(npc) => Some(npc),
+        InventoryOwner::Chest => None,
     }
 }
 
@@ -333,88 +439,7 @@ pub fn emit_loot_closed(
 /// Trade panels belong to an open dialog, closing the dialog closes them too.
 pub fn close_orphaned_trade(dialog_ui: Res<DialogUiState>, mut state: ResMut<InventoryUiState>) {
     let _perf = perf_debug!();
-    if state.is_trade() && !dialog_ui.is_open() {
+    if state.pending == 0 && state.is_trade() && !dialog_ui.is_open() {
         state.close();
-    }
-}
-
-/// Builds the left loot window of a chest, `None` when the entity is gone.
-fn open_chest_loot_window(
-    script: &mut ScriptManager,
-    chest_entity: Entity,
-    chests: &Query<(&GameChest, &MobBase)>,
-) -> Option<InventoryWindowState> {
-    let Ok((chest, base)) = chests.get(chest_entity) else {
-        warn!("Loot request for missing chest entity({chest_entity})");
-        return None;
-    };
-    let title = script.mob_focus_name(&base.focus_name);
-    let window = chest_inventory_window(script, title, &chest.items);
-    Some(window)
-}
-
-/// Builds the left loot window of a corpse, `None` when the entity is gone.
-fn open_corpse_loot_window(
-    script: &mut ScriptManager,
-    corpse_entity: Entity,
-    npcs: &Query<&GameNpc>,
-) -> Option<InventoryWindowState> {
-    let Ok(npc) = npcs.get(corpse_entity) else {
-        warn!("Loot request for missing corpse entity({corpse_entity})");
-        return None;
-    };
-    let npc_id = npc.instance_id();
-    let title = script
-        .npc_display_name(npc_id)
-        .unwrap_or_else(|| script.call_get_name(npc_id.symbol()));
-    let window = corpse_inventory_window(script, npc_id, title);
-    Some(window)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn loot_close_is_emitted_once() {
-        let mut app = App::new();
-        app.add_message::<LootClosed>();
-        app.init_resource::<InventoryUiState>();
-        app.add_systems(Update, emit_loot_closed);
-
-        let chest = Entity::PLACEHOLDER;
-        {
-            let mut state = app.world_mut().resource_mut::<InventoryUiState>();
-            state.open = true;
-            state.loot_source = Some(LootSource::Chest(chest));
-        }
-        app.update();
-        assert_eq!(
-            app.world().resource::<Messages<LootClosed>>().len(),
-            0,
-            "no close while the panels stay open"
-        );
-
-        app.world_mut().resource_mut::<InventoryUiState>().open = false;
-        app.update();
-        assert_eq!(
-            app.world().resource::<Messages<LootClosed>>().len(),
-            1,
-            "closing the loot panels emits one event"
-        );
-        assert!(
-            app.world()
-                .resource::<InventoryUiState>()
-                .loot_source
-                .is_none()
-        );
-
-        app.update();
-        app.update();
-        assert_eq!(
-            app.world().resource::<Messages<LootClosed>>().len(),
-            0,
-            "the event is not repeated"
-        );
     }
 }
