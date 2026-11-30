@@ -1,6 +1,8 @@
 //! Combat damage: melee swing hits, shared damage application and npc death
 //! handling. The ranged counterpart lives in [`super::ranged`].
 
+use std::collections::HashSet;
+
 use bevy::prelude::*;
 
 use super::selection::{Selection, SelectionKind};
@@ -23,6 +25,7 @@ use crate::script::manager::AttackKind;
 use crate::script::state::DamageResolved;
 use crate::script::state::WeaponMode;
 use crate::script::symbol_id::InstanceId;
+use crate::script::worker::ScriptCallWorker;
 use crate::{GameNpc, NpcCorpseMarker, VisibilityRefresh};
 use crate::{NpcHitReaction, play_hit_reaction};
 use dev_util::perf_debug;
@@ -277,6 +280,7 @@ pub struct NpcDeathResolved {
 /// into the regular death flow.
 pub fn script_npc_deaths(
     gothic_script: Res<ScriptResource>,
+    worker: Res<ScriptCallWorker>,
     index: Res<InstanceIndex>,
     transforms: Query<&GlobalTransform>,
     mut deaths: MessageWriter<NpcDied>,
@@ -285,13 +289,7 @@ pub fn script_npc_deaths(
     let requests = gothic_script.lock().drain_npc_deaths();
     for (instance_id, killer) in requests {
         let Some(&entity) = index.npcs(instance_id).first() else {
-            let mut script = gothic_script.lock();
-            script.call_death_state(instance_id, killer);
-            let mut state = script.npc_state_mut(instance_id);
-            state.live.position = None;
-            state.equipment.melee = None;
-            state.equipment.ranged = None;
-            state.equipment.weapon_mode = None;
+            run_death_state(&worker, instance_id, killer);
             info!("Npc({}) died without an entity", instance_id.value());
             continue;
         };
@@ -312,11 +310,13 @@ pub fn handle_npc_death(
     mut resolved: MessageWriter<NpcDeathResolved>,
     mut visibility: MessageWriter<VisibilityRefresh>,
     mut selection: ResMut<Selection>,
-    gothic_scripts: Res<ScriptResource>,
+    worker: Res<ScriptCallWorker>,
     mut commands: Commands,
-    mut npcs: Query<NpcDeathQueryData, Without<PlayerCharacter>>,
+    mut handled: Local<HashSet<InstanceId>>,
+    mut npcs: Query<NpcDeathQueryData, (Without<PlayerCharacter>, Without<NpcCorpseMarker>)>,
 ) {
     let perf = perf_debug!();
+    handled.clear();
     for death in deaths.read() {
         perf.increment_tag("deaths", 1);
         let Ok((npc, equipped, weapon_mode, queue)) = npcs.get_mut(death.entity) else {
@@ -324,29 +324,16 @@ pub fn handle_npc_death(
             continue;
         };
         let npc_id = npc.map_or(death.instance_id, |npc| npc.instance_id());
-        // Several hits can land on the same frame; only the first death
-        // handling may run the state and move the inventory.
-        if gothic_scripts
-            .lock()
-            .npc_state(npc_id)
-            .is_some_and(|state| state.live.dead)
-        {
+        // Several hits can land on the same frame; the corpse marker skips npcs
+        // handled in an earlier frame and this set skips duplicates within the
+        // current message batch.
+        if !handled.insert(npc_id) {
             perf.increment_tag("already_dead", 1);
             continue;
         }
         // Run the script death state while the npc still has a position, then
         // clear it: script liveness checks read both flags.
-        {
-            let mut script = gothic_scripts.lock();
-            script.call_death_state(npc_id, death.killer);
-            let mut state = script.npc_state_mut(npc_id);
-            state.live.position = None;
-            // The corpse keeps its armor visual, but no weapon stays in its
-            // hand: the drawn one drops and the rest stays in the inventory.
-            state.equipment.melee = None;
-            state.equipment.ranged = None;
-            state.equipment.weapon_mode = None;
-        }
+        run_death_state(&worker, npc_id, death.killer);
         visibility.write(VisibilityRefresh);
         let position = death.position;
         // Only the drawn weapon drops on the ground; sheathed weapons stay in
@@ -388,6 +375,22 @@ pub fn handle_npc_death(
             selection.name.clear();
         }
     }
+}
+
+/// Runs the `zs_dead` state on the worker and clears the position and equipped
+/// weapons afterwards, in one operation so liveness checks never observe a
+/// half-dead npc.
+fn run_death_state(worker: &ScriptCallWorker, npc_id: InstanceId, killer: Option<InstanceId>) {
+    worker.run(move |script| {
+        script.call_death_state(npc_id, killer);
+        let mut state = script.npc_state_mut(npc_id);
+        state.live.position = None;
+        // The corpse keeps its armor visual, but no weapon stays in its hand:
+        // the drawn one drops and the rest stays in the inventory.
+        state.equipment.melee = None;
+        state.equipment.ranged = None;
+        state.equipment.weapon_mode = None;
+    });
 }
 
 /// Drops the drawn weapon of a dead npc on the ground.
