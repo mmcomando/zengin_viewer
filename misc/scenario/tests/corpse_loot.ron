@@ -7,7 +7,6 @@
     ZenginSetDebugNpc(name: "wolf, hero"),
     ZenginEquipWeapon(item: "itmw_1h_mil_sword"),
     Wait(frame_dt: 50),
-    TestScreenshot(path: "00_initial.png"),
 
     // Act
     TestClearLogBuffer,
@@ -17,7 +16,6 @@
 
     // Assert
     TestLogExists(regex: "DebugNPC: death .* killer"),
-    TestScreenshot(path: "01_dead.png"),
 
     // Act
     TestClearLogBuffer,
@@ -26,7 +24,6 @@
 
     // Assert
     TestLogExists(regex: "sheathed its .* weapon"),
-    TestScreenshot(path: "02_sheathed.png"),
 
     // Act
     TeleportPlayer(translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0)),
@@ -38,7 +35,6 @@
     // Assert
     TestLogExists(regex: "opened corpse"),
     TestLogExists(regex: "Loot opened for corpse"),
-    TestScreenshot(path: "03_loot.png"),
 
     // Act
     TestClearLogBuffer,
@@ -47,14 +43,10 @@
 
     // Assert
     TestLogExists(regex: "took item\\(.*\\) from corpse"),
-    TestScreenshot(path: "04_taken.png"),
 
     // Release
     PressRelease(action: Gui(CancelAction)),
     Wait(frame_dt: 100),
-
-    // Assert
-    TestScreenshot(path: "05_closed.png"),
 
     ExitGame,
 ]

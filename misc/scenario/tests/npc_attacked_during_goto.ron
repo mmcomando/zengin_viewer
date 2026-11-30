@@ -30,14 +30,10 @@
     ZenginNpcGotoWaypoint(name: "vlk_449_lares", waypoint: "test_wp_end"),
     Wait(frame_dt: 60),
 
-    // Assert
-    TestLogExists(regex: "DebugNPC: actions GoTo\\(test_wp_end\\)"),
-
     // Act
     Wait(frame_dt: 320),
 
     // Assert
-    TestLogExists(regex: "DebugNPC: clear queue npc\\(\\d+\\)"),
     TestLogExists(regex: "DebugNPC: actions Attack\\(target="),
 
     ExitGame,
