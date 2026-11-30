@@ -156,13 +156,11 @@ pub use crate::interaction::{NpcDied, grant_test_items, seed_test_journal};
 pub use crate::loaders::vdf::{ZenginVfs, create_zengin_asset_loader, create_zengin_vfs};
 pub use crate::mobs::NpcMobUse;
 pub use crate::movers::GameMover;
-pub use crate::npc_actions::NpcActionQueue;
-pub use crate::npc_actions::enqueue_npc_goto;
 pub use crate::npc_actions::{
     AttackAction, GoToNpcAction, GoToWaypointAction, MobUsePose, StandUpAction, UseItemStateAction,
     UseMobAction,
 };
-pub use crate::npc_flow::{NpcFlowRegistry, NpcFlowStateMarker};
+pub use crate::npc_flow::{NpcFlowRegistry, NpcFlowStateMarker, enqueue_npc_goto};
 pub use crate::npc_perception::NpcAutoTalkOptions;
 pub use crate::npc_routines::NpcEquippedWeapon;
 pub use crate::npc_routines::NpcHealth;
@@ -170,8 +168,8 @@ pub use crate::npc_routines::NpcOverlay;
 pub use crate::npc_routines::NpcWeaponMode;
 pub use crate::resources::{DYNAMIC_OBJECT, STATIC_OBJECT, ZenGinModelComponentLoaded};
 pub use crate::script::async_runtime::{
-    NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptFlowRuntime, ScriptInputAction,
-    ScriptRuntimeContext, ScriptTaskId,
+    ActionCommand, NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptFlowRuntime,
+    ScriptInputAction, ScriptRuntimeContext, ScriptTaskId,
 };
 pub use crate::script::component::ScriptResource;
 pub use crate::script::manager::ScriptManager;

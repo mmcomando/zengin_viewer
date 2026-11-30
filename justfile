@@ -49,7 +49,6 @@ all-test-scenarios:
     just test-scenario tests/npc_attacked_during_goto
     just test-scenario tests/npc_sleep_routine
 
-# Benchmark: fly over NEWWORLD and write frame times to the scenario workdir.
 benchmark-flight:
     cargo run --release -- --fixed-time --no-debug-gui --scenario benchmark/new_world_flythrough
 

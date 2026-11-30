@@ -12,9 +12,9 @@ use zengin_lib::AnimationController;
 use zengin_lib::PlayerCharacter;
 use zengin_lib::{
     AttackAction, ClearAiQueueChange, GameMob, GameNpc, GoToNpcAction, GoToWaypointAction,
-    InstanceId, MobBase, MobPose, MobUsePose, NpcActionQueue, NpcDied, NpcEntitiesChanged,
-    NpcEquippedWeapon, NpcHealth, NpcMobUse, NpcWeaponMode, ScriptManager, ScriptResource,
-    StandUpAction, UseItemStateAction, UseMobAction, WeaponMode,
+    InstanceId, MobBase, MobPose, MobUsePose, NpcDied, NpcEntitiesChanged, NpcEquippedWeapon,
+    NpcHealth, NpcMobUse, NpcWeaponMode, ScriptManager, ScriptResource, StandUpAction,
+    UseItemStateAction, UseMobAction, WeaponMode,
 };
 
 /// Adds the [`DebugNpc`] trace systems.
@@ -208,11 +208,10 @@ fn log_action_changes(
         Option<&UseMobAction>,
         Option<&UseItemStateAction>,
         Option<&StandUpAction>,
-        Option<&NpcActionQueue>,
     )>,
 ) {
     let _perf = perf_debug!();
-    for (mut trace, attack, go_to, go_to_npc, use_mob, use_item, stand_up, queue) in &mut npcs {
+    for (mut trace, attack, go_to, go_to_npc, use_mob, use_item, stand_up) in &mut npcs {
         let mut actions: Vec<String> = Vec::new();
         if let Some(action) = attack {
             actions.push(format!("Attack(target={})", action.target));
@@ -240,11 +239,6 @@ fn log_action_changes(
         }
         if stand_up.is_some() {
             actions.push("StandUp".to_string());
-        }
-        if let Some(queue) = queue
-            && !queue.is_empty()
-        {
-            actions.push("queued".to_string());
         }
         let signature = if actions.is_empty() {
             "idle".to_string()

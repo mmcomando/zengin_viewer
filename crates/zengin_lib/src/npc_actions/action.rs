@@ -7,7 +7,6 @@ use crate::npc_actions::goto_npc::GoToNpcAction;
 use crate::npc_actions::item_state::NpcItemUse;
 use crate::npc_actions::item_state::UseItemStateAction;
 use crate::npc_actions::stand_up::StandUpAction;
-use crate::npc_actions::start_state::StartStateAction;
 use crate::npc_actions::use_mob::UseMobAction;
 use crate::npc_actions::wait::WaitAction;
 use dev_util::perf_debug;
@@ -53,7 +52,6 @@ pub fn remove_actions_on_marker_removed(
                 UseItemStateAction,
                 WaitAction,
                 StandUpAction,
-                StartStateAction,
             )>();
         });
 }

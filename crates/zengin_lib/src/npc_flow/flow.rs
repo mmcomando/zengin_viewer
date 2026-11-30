@@ -1,16 +1,19 @@
-//! Per-instance npc state machine: routine states and their loop cadence.
+//! Per-instance npc state machine: routine states and their action queue.
 //!
-//! The flow owns the start/loop/end lifecycle. It never touches the ECS; it
-//! submits script calls to the worker and exchanges events with the bridge.
+//! The flow owns the start/loop/end lifecycle and the ordering of ai actions.
+//! It never touches the ECS; it submits script calls to the worker, exchanges
+//! events with the bridge and asks the ECS to execute one action at a time.
 
 use bevy::ecs::entity::Entity;
-use bevy::log::debug;
+use bevy::log::{debug, warn};
 
-use crate::script::async_runtime::{NpcEvent, NpcWake, ScriptRuntimeContext};
+use crate::script::async_runtime::{ActionCommand, NpcEvent, NpcWake, ScriptRuntimeContext};
 use crate::script::state::{NpcFlowCommand, RoutineEntry, RoutineFunctions};
 use crate::script::string_value::StringCanon;
-use crate::script::symbol_id::{FunctionId, InstanceId};
+use crate::script::symbol_id::{FunctionId, InstanceId, StringId};
 use crate::script::worker::ScriptCallError;
+
+use super::actions::{ActionQueue, QueuedAction};
 
 /// Engine loop cadence of a running routine state (`ZS_*_loop`), in seconds.
 const ROUTINE_LOOP_INTERVAL_SECS: f64 = 1.0;
@@ -30,10 +33,13 @@ pub(super) async fn npc_flow(
         entity,
         entry: None,
         running: None,
-        busy: false,
+        queue: ActionQueue::default(),
+        executing: None,
+        next_seq: 0,
         talking: false,
         awaiting_flush: None,
         next_flush: 0,
+        attack_after_flush: None,
         activated: false,
         last_now,
     }
@@ -57,10 +63,13 @@ struct NpcFlow {
     entity: Entity,
     entry: Option<RoutineEntry>,
     running: Option<RunningState>,
-    busy: bool,
+    queue: ActionQueue,
+    executing: Option<(u64, QueuedAction)>,
+    next_seq: u64,
     talking: bool,
     awaiting_flush: Option<u64>,
     next_flush: u64,
+    attack_after_flush: Option<InstanceId>,
     activated: bool,
     last_now: f64,
 }
@@ -69,11 +78,12 @@ impl NpcFlow {
     async fn run(&mut self, context: &ScriptRuntimeContext) -> Result<(), ScriptCallError> {
         loop {
             self.accumulate_state_time(context);
+            self.pump_actions(context).await?;
 
             if self.running.is_none()
                 && self.entry.is_none()
                 && self.activated
-                && !self.busy
+                && !self.busy()
                 && !self.talking
                 && self.awaiting_flush.is_none()
                 && self.try_bootstrap(context).await?
@@ -83,7 +93,7 @@ impl NpcFlow {
 
             let loop_at = match &self.running {
                 Some(running)
-                    if !self.busy
+                    if !self.busy()
                         && self.awaiting_flush.is_none()
                         && (!self.talking || running.ai_state) =>
                 {
@@ -126,6 +136,10 @@ impl NpcFlow {
         }
     }
 
+    fn busy(&self) -> bool {
+        !self.queue.is_empty() || self.executing.is_some()
+    }
+
     async fn handle_event(
         &mut self,
         context: &ScriptRuntimeContext,
@@ -140,6 +154,7 @@ impl NpcFlow {
             }
             NpcEvent::Deactivated(entity) => {
                 if entity == self.entity {
+                    self.clear_actions(context);
                     self.end_current(context).await?;
                     context
                         .messages()
@@ -151,32 +166,224 @@ impl NpcFlow {
                 }
             }
             NpcEvent::RoutineEntry(entry) => {
+                let previous_way_point = self.entry.as_ref().map(|entry| entry.way_point.clone());
                 self.entry = entry;
                 if !self.talking {
                     self.reconcile_entry(context).await?;
                 }
+                let way_point = self.entry.as_ref().map(|entry| entry.way_point.clone());
+                if way_point != previous_way_point {
+                    self.queue_routine_waypoint(context, way_point);
+                }
             }
             NpcEvent::Talk(talking) => {
                 self.talking = talking;
-                if !talking {
+                if talking {
+                    self.clear_actions(context);
+                } else {
                     self.reconcile_entry(context).await?;
                 }
             }
-            NpcEvent::Busy(busy) => self.busy = busy,
+            NpcEvent::Command(command) => {
+                self.enqueue_command(context, command).await?;
+            }
+            NpcEvent::ActionFinished { seq } => {
+                if self
+                    .executing
+                    .as_ref()
+                    .is_some_and(|(executing, _)| *executing == seq)
+                {
+                    self.executing = None;
+                }
+            }
             NpcEvent::ActionsFlushed { request } => {
                 if self.awaiting_flush == Some(request) {
                     self.awaiting_flush = None;
+                    if let Some(target) = self.attack_after_flush.take()
+                        && !self.queue.has_attack(target)
+                    {
+                        self.queue.push_attack(target);
+                    }
                 }
             }
-            NpcEvent::StartState { state, other } => {
-                self.start_ai_state(context, state, other).await?;
-            }
             NpcEvent::Died { killer } => {
+                self.clear_actions(context);
                 self.die(context, killer).await?;
                 return Ok(false);
             }
         }
         Ok(true)
+    }
+
+    async fn pump_actions(
+        &mut self,
+        context: &ScriptRuntimeContext,
+    ) -> Result<(), ScriptCallError> {
+        if self.awaiting_flush.is_some() || self.executing.is_some() {
+            return Ok(());
+        }
+        let Some(action) = self.queue.pop_front() else {
+            return Ok(());
+        };
+        if let QueuedAction::StartState {
+            state: start_state,
+            other: start_other,
+        } = &action
+        {
+            let attack =
+                start_other.is_some() && self.is_attack_state(context, *start_state).await?;
+            self.start_ai_state(context, *start_state, *start_other)
+                .await?;
+            if attack {
+                self.attack_after_flush = *start_other;
+            }
+            return Ok(());
+        }
+        let Some(command) = action_command(&action) else {
+            return Ok(());
+        };
+        let seq = self.next_seq;
+        self.next_seq += 1;
+        context
+            .messages()
+            .npc_flow
+            .send(NpcFlowCommand::BeginAction {
+                instance: self.instance,
+                seq,
+                action: command,
+            });
+        self.executing = Some((seq, action));
+        Ok(())
+    }
+
+    async fn is_attack_state(
+        &self,
+        context: &ScriptRuntimeContext,
+        state: FunctionId,
+    ) -> Result<bool, ScriptCallError> {
+        let symbol = state.symbol();
+        let name = context
+            .worker()
+            .submit(move |script| script.call_get_name(symbol))
+            .await?;
+        Ok(name.eq_ignore_ascii_case("zs_attack"))
+    }
+
+    async fn enqueue_command(
+        &mut self,
+        context: &ScriptRuntimeContext,
+        command: ActionCommand,
+    ) -> Result<(), ScriptCallError> {
+        match command {
+            ActionCommand::GotoRaw(id) => {
+                if id == 0 {
+                    return Ok(());
+                }
+                let Some(id) = StringId::new(id) else {
+                    warn!("AI_GoToWP with invalid waypoint string id({id})");
+                    return Ok(());
+                };
+                let name = context
+                    .worker()
+                    .submit(move |script| script.get_canon_string(id))
+                    .await?;
+                let Some(name) = name else {
+                    warn!("AI_GoToWP with unknown waypoint string id({})", id.value());
+                    return Ok(());
+                };
+                self.queue_goto(context, name);
+            }
+            ActionCommand::Goto(name) => self.queue_goto(context, name),
+            ActionCommand::GotoNpc(target) => {
+                self.queue.push_goto_npc(target);
+            }
+            ActionCommand::Attack(target) => {
+                self.queue.push_attack(target);
+            }
+            ActionCommand::UseMob { scheme, state } => {
+                self.queue.push_use_mob(scheme, state);
+            }
+            ActionCommand::UseItemState {
+                item,
+                scheme,
+                state,
+            } => {
+                self.queue.push_use_item_state(item, scheme, state);
+            }
+            ActionCommand::Wait { milliseconds } => {
+                if milliseconds > 0 {
+                    self.queue.push_wait(milliseconds as f32 / 1000.0);
+                }
+            }
+            ActionCommand::StandUp => {
+                self.queue.push_stand_up();
+            }
+            ActionCommand::AlignToWp => {
+                let way_point = self.entry.as_ref().map(|entry| entry.way_point.clone());
+                if let Some(way_point) =
+                    way_point.filter(|way_point| !way_point.as_str().is_empty())
+                {
+                    self.queue_goto(context, way_point);
+                }
+            }
+            ActionCommand::StartState { state, other } => {
+                self.queue.push_start_state(state, other);
+            }
+            ActionCommand::ClearQueue => self.clear_actions(context),
+        }
+        Ok(())
+    }
+
+    /// A new destination replaces a queued goto and cancels one that is running.
+    fn queue_goto(&mut self, context: &ScriptRuntimeContext, way_point: StringCanon) {
+        if self
+            .executing
+            .as_ref()
+            .is_some_and(|(_, action)| matches!(action, QueuedAction::GoTo(_)))
+        {
+            self.cancel_executing(context);
+        }
+        self.queue.push_goto(way_point);
+    }
+
+    fn queue_routine_waypoint(
+        &mut self,
+        context: &ScriptRuntimeContext,
+        way_point: Option<StringCanon>,
+    ) {
+        if self.talking || self.busy() {
+            return;
+        }
+        if self
+            .running
+            .as_ref()
+            .is_some_and(|running| running.ai_state)
+        {
+            return;
+        }
+        let Some(way_point) = way_point.filter(|way_point| !way_point.as_str().is_empty()) else {
+            return;
+        };
+        self.queue_goto(context, way_point);
+    }
+
+    fn clear_actions(&mut self, context: &ScriptRuntimeContext) {
+        self.queue.clear();
+        self.attack_after_flush = None;
+        self.cancel_executing(context);
+    }
+
+    fn cancel_executing(&mut self, context: &ScriptRuntimeContext) {
+        let Some((seq, _)) = self.executing.take() else {
+            return;
+        };
+        context
+            .messages()
+            .npc_flow
+            .send(NpcFlowCommand::CancelAction {
+                instance: self.instance,
+                seq,
+            });
     }
 
     async fn reconcile_entry(
@@ -388,6 +595,7 @@ impl NpcFlow {
             return Ok(());
         }
         running.next_loop_at = context.real_seconds() + ROUTINE_LOOP_INTERVAL_SECS;
+        self.flush_actions(context);
         Ok(())
     }
 
@@ -408,30 +616,6 @@ impl NpcFlow {
         self.send_state_ended(context);
         self.flush_actions(context);
         Ok(())
-    }
-
-    fn send_state_ended(&self, context: &ScriptRuntimeContext) {
-        context
-            .messages()
-            .npc_flow
-            .send(NpcFlowCommand::StateEnded {
-                instance: self.instance,
-            });
-    }
-
-    /// Asks the ECS to forward the requests produced by the last script call and
-    /// waits for the acknowledgement before the next decision.
-    fn flush_actions(&mut self, context: &ScriptRuntimeContext) {
-        self.next_flush += 1;
-        let request = self.next_flush;
-        self.awaiting_flush = Some(request);
-        context
-            .messages()
-            .npc_flow
-            .send(NpcFlowCommand::FlushActions {
-                instance: self.instance,
-                request,
-            });
     }
 
     async fn die(
@@ -459,6 +643,30 @@ impl NpcFlow {
         Ok(())
     }
 
+    fn send_state_ended(&self, context: &ScriptRuntimeContext) {
+        context
+            .messages()
+            .npc_flow
+            .send(NpcFlowCommand::StateEnded {
+                instance: self.instance,
+            });
+    }
+
+    /// Asks the ECS to forward the requests produced by the last script call and
+    /// waits for the acknowledgement before the next decision.
+    fn flush_actions(&mut self, context: &ScriptRuntimeContext) {
+        self.next_flush += 1;
+        let request = self.next_flush;
+        self.awaiting_flush = Some(request);
+        context
+            .messages()
+            .npc_flow
+            .send(NpcFlowCommand::FlushActions {
+                instance: self.instance,
+                request,
+            });
+    }
+
     fn after_start(&mut self, context: &ScriptRuntimeContext) {
         let Some(running) = &self.running else {
             return;
@@ -473,4 +681,30 @@ impl NpcFlow {
         });
         self.flush_actions(context);
     }
+}
+
+fn action_command(action: &QueuedAction) -> Option<ActionCommand> {
+    Some(match action {
+        QueuedAction::GoTo(way_point) => ActionCommand::Goto(way_point.clone()),
+        QueuedAction::GotoNpc(target) => ActionCommand::GotoNpc(*target),
+        QueuedAction::Attack(target) => ActionCommand::Attack(*target),
+        QueuedAction::UseMob { scheme, state } => ActionCommand::UseMob {
+            scheme: scheme.clone(),
+            state: *state,
+        },
+        QueuedAction::UseItemState {
+            item,
+            scheme,
+            state,
+        } => ActionCommand::UseItemState {
+            item: *item,
+            scheme: scheme.clone(),
+            state: *state,
+        },
+        QueuedAction::Wait { remaining } => ActionCommand::Wait {
+            milliseconds: (remaining * 1000.0) as i32,
+        },
+        QueuedAction::StandUp => ActionCommand::StandUp,
+        QueuedAction::StartState { .. } => return None,
+    })
 }

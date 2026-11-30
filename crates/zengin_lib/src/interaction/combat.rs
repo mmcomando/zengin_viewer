@@ -12,7 +12,7 @@ use crate::SpawnFromSavedObject;
 use crate::gameplay::objects::NpcModel;
 use crate::gui::GameLog;
 use crate::instance_index::InstanceIndex;
-use crate::npc_actions::{ExecutingActionMarker, NpcActionQueue};
+use crate::npc_actions::ExecutingActionMarker;
 use crate::npc_flow::NpcFlowRegistry;
 use crate::npc_routines::NpcPath;
 use crate::npc_routines::{
@@ -48,7 +48,6 @@ type NpcDeathQueryData = (
     Option<&'static GameNpc>,
     Option<&'static NpcEquippedWeapon>,
     Option<&'static NpcWeaponMode>,
-    Option<&'static mut NpcActionQueue>,
 );
 
 /// An npc died (hitpoints reached 0): its inventory stays on the corpse and the
@@ -322,7 +321,7 @@ pub fn handle_npc_death(
     handled.clear();
     for death in deaths.read() {
         perf.increment_tag("deaths", 1);
-        let Ok((npc, equipped, weapon_mode, queue)) = npcs.get_mut(death.entity) else {
+        let Ok((npc, equipped, weapon_mode)) = npcs.get_mut(death.entity) else {
             perf.increment_tag("missing_entity", 1);
             continue;
         };
@@ -366,9 +365,6 @@ pub fn handle_npc_death(
         // The corpse stays in the world and keeps a death animation, but its
         // AI must not resume. `ExecutingActionMarker` removal also drops the
         // action components through the observer.
-        if let Some(mut queue) = queue {
-            queue.clear();
-        }
         commands
             .entity(death.entity)
             .insert(NpcCorpseMarker)

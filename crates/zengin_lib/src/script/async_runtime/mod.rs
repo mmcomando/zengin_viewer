@@ -15,4 +15,6 @@ mod types;
 pub use context::{ScriptRuntimeContext, send_log_line};
 pub use futures::NpcWake;
 pub use runtime::ScriptFlowRuntime;
-pub use types::{NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction, ScriptTaskId};
+pub use types::{
+    ActionCommand, NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction, ScriptTaskId,
+};

@@ -767,7 +767,6 @@ pub(crate) fn spawn_npc_entities(
             Name::new(npc_name),
             Visibility::default(),
             GameNpc::new(script.handle.clone()),
-            NpcActionQueue::default(),
             ResidencyManagedMarker,
             ResidencyMovingMarker,
             //

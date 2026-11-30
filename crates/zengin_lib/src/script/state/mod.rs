@@ -25,13 +25,13 @@ pub use instances::{
     DialogChoice, DialogRoot, ItemRuntime, NpcCheckInfo, NpcRuntime, RoutineEntry, RoutineFunctions,
 };
 pub use messages::{
-    AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange,
-    DamageResolved, DialogClose, DialogClosed, DialogExecuted, DialogLine, DialogOpened,
-    DialogOptionsChanged, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged,
-    ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged, NpcFlowCommand, OverlayChange,
-    PassivePerception, PrintLine, ProcessInfosChange, RoutineExchange, ScreenMessage, ScriptSound,
-    SetGameTime, SpawnItem, SpawnNpc, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange,
-    UseItemStateChange, UseMobChange, VisibilityRequest, WaitChange,
+    ActionCommand, AlignToWpChange, AnimationChange, AttackChange, ChapterIntro,
+    ClearAiQueueChange, DamageResolved, DialogClose, DialogClosed, DialogExecuted, DialogLine,
+    DialogOpened, DialogOptionsChanged, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain,
+    ItemChanged, ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged, NpcFlowCommand,
+    OverlayChange, PassivePerception, PrintLine, ProcessInfosChange, RoutineExchange,
+    ScreenMessage, ScriptSound, SetGameTime, SpawnItem, SpawnNpc, StandUpChange, StartStateChange,
+    SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, VisibilityRequest, WaitChange,
 };
 pub use random::{CombatRandom, ScriptRandom};
 pub use weapons::{ITEM_MAINFLAG_ARMOR, OverlayRequest, WeaponClass, WeaponKind, WeaponMode};

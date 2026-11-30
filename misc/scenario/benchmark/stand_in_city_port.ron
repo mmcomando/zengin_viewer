@@ -1,0 +1,8 @@
+[
+    // Setup
+    GatherFrameTimes(name: "frame_times"),
+    SetCameraLocation(translation: (0,0,0), rotation: (0,0,0)),
+    ZenginSpawnWorld(world: "NEWWORLD/NEWWORLD"),
+    Wait(frame_dt: 2000),
+    ExitGame,
+]

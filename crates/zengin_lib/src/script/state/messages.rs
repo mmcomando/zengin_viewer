@@ -23,8 +23,39 @@ pub struct VisibilityRequest {
     pub instance: InstanceId,
 }
 
+/// An ai action request produced by the script bridge or forwarded to an ECS
+/// action by a flow.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ActionCommand {
+    /// `AI_GoToWP` with an unresolved waypoint string id.
+    GotoRaw(i32),
+    /// Walk to an already resolved waypoint or freepoint name.
+    Goto(StringCanon),
+    GotoNpc(InstanceId),
+    Attack(InstanceId),
+    UseMob {
+        scheme: StringCanon,
+        state: i32,
+    },
+    UseItemState {
+        item: InstanceId,
+        scheme: StringCanon,
+        state: i32,
+    },
+    Wait {
+        milliseconds: i32,
+    },
+    StandUp,
+    AlignToWp,
+    StartState {
+        state: FunctionId,
+        other: Option<InstanceId>,
+    },
+    ClearQueue,
+}
+
 /// Command from an npc flow to the ECS.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Message)]
+#[derive(Debug, Clone, PartialEq, Message)]
 pub enum NpcFlowCommand {
     /// The flow started a routine or AI state.
     StateStarted {
@@ -38,6 +69,14 @@ pub enum NpcFlowCommand {
     FlowStopped { instance: InstanceId },
     /// The start hook's script calls completed.
     FlushActions { instance: InstanceId, request: u64 },
+    /// Runs one action on the elected entity of `instance`.
+    BeginAction {
+        instance: InstanceId,
+        seq: u64,
+        action: ActionCommand,
+    },
+    /// Cancels the action with this sequence number.
+    CancelAction { instance: InstanceId, seq: u64 },
 }
 
 /// Signal that a script requested `Wld_SetTime`: move the world clock to the

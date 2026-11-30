@@ -1,38 +1,52 @@
 //! Bridges the per-instance npc flows with the ECS: spawns/cancels flows,
-//! forwards routine/action state and applies the flow's state commands.
+//! forwards script enqueues and routine state, and executes the flow's actions.
 
+mod actions;
 mod flow;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, VecDeque};
 
 use bevy::prelude::*;
 
-use crate::npc_actions::{ExecutingActionMarker, NpcActionQueue, flush_npc_action_queue};
-use crate::script::async_runtime::{NpcEvent, ScriptFlowRuntime};
-use crate::script::state::{NpcFlowCommand, RoutineEntry};
-use crate::script::symbol_id::InstanceId;
+use crate::instance_index::InstanceIndex;
+use crate::npc_actions::{
+    AttackAction, ExecutingActionMarker, GoToNpcAction, GoToWaypointAction, StandUpAction,
+    UseItemStateAction, UseMobAction, WaitAction,
+};
+use crate::script::async_runtime::{ActionCommand, NpcEvent, ScriptFlowRuntime};
+use crate::script::bridge::ScriptOutputFlush;
+use crate::script::state::{
+    AlignToWpChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange, GotoNpcChange,
+    NpcFlowCommand, RoutineEntry, StandUpChange, StartStateChange, UseItemStateChange,
+    UseMobChange, WaitChange,
+};
+use crate::script::string_value::StringCanon;
+use crate::script::symbol_id::{FunctionId, InstanceId};
 use crate::{AnimationController, DialogUiState, GameNpc, NpcCorpseMarker, PlayerCharacter};
 use dev_util::perf_debug;
 use flow::npc_flow;
+
+/// Upper bound of commands buffered while an instance has no flow.
+const MAX_PENDING_COMMANDS: usize = 8;
 
 /// ECS mirror of a running flow state, for systems that react to state
 /// changes (standing idle restore, freepoint release, owner election).
 #[derive(Component, Debug, Clone, Copy)]
 pub struct NpcFlowStateMarker {
     pub ai_state: bool,
-    pub state: crate::script::symbol_id::FunctionId,
+    pub state: FunctionId,
 }
 
 struct FlowEntry {
     entity: Entity,
-    busy: bool,
     talking: bool,
 }
 
-/// Running flows by script instance.
+/// Running flows by script instance and commands waiting for a flow.
 #[derive(Resource, Default)]
 pub struct NpcFlowRegistry {
     flows: HashMap<InstanceId, FlowEntry>,
+    pending: HashMap<InstanceId, VecDeque<ActionCommand>>,
 }
 
 impl NpcFlowRegistry {
@@ -40,13 +54,51 @@ impl NpcFlowRegistry {
     pub fn contains(&self, instance: InstanceId) -> bool {
         self.flows.contains_key(&instance)
     }
+
+    fn entity(&self, instance: InstanceId) -> Option<Entity> {
+        self.flows.get(&instance).map(|flow| flow.entity)
+    }
+
+    /// Delivers a command to the instance's flow, buffering it until one exists.
+    fn route(&mut self, runtime: &ScriptFlowRuntime, instance: InstanceId, command: ActionCommand) {
+        if self.flows.contains_key(&instance) {
+            runtime.send_npc_event(instance, NpcEvent::Command(command));
+            return;
+        }
+        let pending = self.pending.entry(instance).or_default();
+        if pending.len() < MAX_PENDING_COMMANDS {
+            pending.push_back(command);
+        }
+    }
+}
+
+/// Sequence number of the action each elected entity is executing.
+#[derive(Resource, Default)]
+struct NpcFlowActionTracker {
+    actions: HashMap<Entity, (InstanceId, u64)>,
 }
 
 pub struct NpcFlowPlugin;
 
+/// Queues a goto for the instance's flow, used by the replay command that names
+/// a waypoint directly.
+pub fn enqueue_npc_goto(world: &mut World, instance: InstanceId, waypoint: StringCanon) {
+    let Some(registry) = world.get_resource::<NpcFlowRegistry>() else {
+        return;
+    };
+    if !registry.contains(instance) {
+        return;
+    }
+    let Some(runtime) = world.get_resource::<ScriptFlowRuntime>() else {
+        return;
+    };
+    runtime.send_npc_event(instance, NpcEvent::Command(ActionCommand::Goto(waypoint)));
+}
+
 impl Plugin for NpcFlowPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<NpcFlowRegistry>();
+        app.init_resource::<NpcFlowActionTracker>();
         app.add_systems(
             Update,
             (
@@ -54,25 +106,16 @@ impl Plugin for NpcFlowPlugin {
                 spawn_npc_flows.after(cancel_npc_flows),
                 forward_routine_entries.after(spawn_npc_flows),
                 forward_talk.after(spawn_npc_flows),
-                forward_busy
-                    .after(spawn_npc_flows)
-                    .after(crate::npc_actions::enqueue_wait_actions)
-                    .before(flush_npc_action_queue),
+                forward_ai_commands.after(ScriptOutputFlush),
                 handle_npc_flow_commands
-                    .after(forward_busy)
-                    .before(flush_npc_action_queue),
+                    .after(forward_ai_commands)
+                    .after(ScriptOutputFlush),
+                forward_action_finished,
+                drop_flow_states_on_corpse,
             )
                 .run_if(in_state(crate::AppState::InGame))
                 .run_if(resource_exists::<ScriptFlowRuntime>)
                 .after(crate::script::bridge::ScriptChangesApplied),
-        );
-        // A flow may finish on death while its entity is still alive; a later
-        // activation spawns a replacement.
-        app.add_systems(
-            Update,
-            drop_flow_states_on_corpse
-                .run_if(in_state(crate::AppState::InGame))
-                .run_if(resource_exists::<ScriptFlowRuntime>),
         );
     }
 }
@@ -105,7 +148,6 @@ fn spawn_npc_flows(
             instance,
             FlowEntry {
                 entity,
-                busy: false,
                 talking: false,
             },
         );
@@ -116,6 +158,11 @@ fn spawn_npc_flows(
                 entry: entry.cloned(),
             },
         );
+        if let Some(pending) = registry.pending.remove(&instance) {
+            for command in pending {
+                runtime.send_npc_event(instance, NpcEvent::Command(command));
+            }
+        }
     }
 }
 
@@ -142,7 +189,7 @@ fn cancel_npc_flows(
         }
     }
     // Despawned entities cannot run their end hook, cancel immediately.
-    let despawned: HashSet<Entity> = despawned.read().collect();
+    let despawned: std::collections::HashSet<Entity> = despawned.read().collect();
     if despawned.is_empty() {
         return;
     }
@@ -154,6 +201,7 @@ fn cancel_npc_flows(
         .collect();
     for instance in cancelled {
         registry.flows.remove(&instance);
+        registry.pending.remove(&instance);
         runtime.cancel_npc_flow(instance);
     }
 }
@@ -171,7 +219,7 @@ fn forward_routine_entries(
     };
     for (entity, npc, entry) in &changed {
         let instance = npc.instance_id();
-        if registry.flows.get(&instance).map(|flow| flow.entity) == Some(entity) {
+        if registry.entity(instance) == Some(entity) {
             runtime.send_npc_event(instance, NpcEvent::RoutineEntry(Some(entry.clone())));
         }
     }
@@ -180,7 +228,7 @@ fn forward_routine_entries(
             continue;
         };
         let instance = npc.instance_id();
-        if registry.flows.get(&instance).map(|flow| flow.entity) == Some(entity) {
+        if registry.entity(instance) == Some(entity) {
             runtime.send_npc_event(instance, NpcEvent::RoutineEntry(None));
         }
     }
@@ -190,8 +238,6 @@ fn forward_talk(
     mut registry: ResMut<NpcFlowRegistry>,
     dialog: Res<DialogUiState>,
     runtime: Option<Res<ScriptFlowRuntime>>,
-    mut commands: Commands,
-    mut queues: Query<&mut NpcActionQueue>,
     entries: Query<&RoutineEntry>,
 ) {
     let _perf = perf_debug!();
@@ -214,36 +260,107 @@ fn forward_talk(
             continue;
         }
         runtime.send_npc_event(*instance, NpcEvent::Talk(true));
-        if let Ok(mut queue) = queues.get_mut(entry.entity) {
-            queue.clear();
-        }
-        // Removing the marker cancels the running action and its end system
-        // stops the locomotion.
-        commands
-            .entity(entry.entity)
-            .remove::<ExecutingActionMarker>();
     }
 }
 
-fn forward_busy(
+#[allow(clippy::too_many_arguments)]
+fn forward_ai_commands(
     mut registry: ResMut<NpcFlowRegistry>,
     runtime: Option<Res<ScriptFlowRuntime>>,
-    npcs: Query<(&NpcActionQueue, Has<ExecutingActionMarker>)>,
+    mut goto: MessageReader<GotoChange>,
+    mut goto_fp: MessageReader<GotoFpChange>,
+    mut goto_npc: MessageReader<GotoNpcChange>,
+    mut attack: MessageReader<AttackChange>,
+    mut use_mob: MessageReader<UseMobChange>,
+    mut use_item: MessageReader<UseItemStateChange>,
+    mut wait: MessageReader<WaitChange>,
+    mut stand_up: MessageReader<StandUpChange>,
+    mut align: MessageReader<AlignToWpChange>,
+    mut start_state: MessageReader<StartStateChange>,
+    mut clear: MessageReader<ClearAiQueueChange>,
 ) {
     let _perf = perf_debug!();
     let Some(runtime) = runtime else {
         return;
     };
-    for (instance, entry) in &mut registry.flows {
-        let Ok((queue, executing)) = npcs.get(entry.entity) else {
-            continue;
-        };
-        let busy = !queue.is_empty() || executing;
-        if entry.busy == busy {
-            continue;
-        }
-        entry.busy = busy;
-        runtime.send_npc_event(*instance, NpcEvent::Busy(busy));
+    // Keep the engine order: a clear drops everything before the enqueues of
+    // the same batch are queued.
+    for change in clear.read() {
+        registry.route(&runtime, change.instance_id, ActionCommand::ClearQueue);
+    }
+    for change in start_state.read() {
+        registry.route(
+            &runtime,
+            change.instance_id,
+            ActionCommand::StartState {
+                state: change.state,
+                other: change.other,
+            },
+        );
+    }
+    for change in stand_up.read() {
+        registry.route(&runtime, change.instance_id, ActionCommand::StandUp);
+    }
+    for change in goto.read() {
+        registry.route(
+            &runtime,
+            change.instance_id,
+            ActionCommand::GotoRaw(change.waypoint),
+        );
+    }
+    for change in goto_fp.read() {
+        registry.route(
+            &runtime,
+            change.instance_id,
+            ActionCommand::Goto(change.point_name.clone()),
+        );
+    }
+    for change in goto_npc.read() {
+        registry.route(
+            &runtime,
+            change.instance_id,
+            ActionCommand::GotoNpc(change.target),
+        );
+    }
+    for change in align.read() {
+        registry.route(&runtime, change.instance_id, ActionCommand::AlignToWp);
+    }
+    for change in attack.read() {
+        registry.route(
+            &runtime,
+            change.instance_id,
+            ActionCommand::Attack(change.target),
+        );
+    }
+    for change in use_mob.read() {
+        registry.route(
+            &runtime,
+            change.instance_id,
+            ActionCommand::UseMob {
+                scheme: change.mob_name.clone(),
+                state: change.state,
+            },
+        );
+    }
+    for change in use_item.read() {
+        registry.route(
+            &runtime,
+            change.instance_id,
+            ActionCommand::UseItemState {
+                item: change.item,
+                scheme: change.scheme.clone(),
+                state: change.state,
+            },
+        );
+    }
+    for change in wait.read() {
+        registry.route(
+            &runtime,
+            change.instance_id,
+            ActionCommand::Wait {
+                milliseconds: change.milliseconds,
+            },
+        );
     }
 }
 
@@ -251,6 +368,8 @@ fn handle_npc_flow_commands(
     mut commands: Commands,
     mut received: MessageReader<NpcFlowCommand>,
     mut registry: ResMut<NpcFlowRegistry>,
+    mut tracker: ResMut<NpcFlowActionTracker>,
+    index: Res<InstanceIndex>,
     runtime: Option<Res<ScriptFlowRuntime>>,
 ) {
     let _perf = perf_debug!();
@@ -258,30 +377,156 @@ fn handle_npc_flow_commands(
         return;
     };
     for command in received.read() {
-        match *command {
+        match command {
             NpcFlowCommand::StateStarted {
                 instance,
                 ai_state,
                 state,
             } => {
-                if let Some(entry) = registry.flows.get(&instance) {
-                    commands
-                        .entity(entry.entity)
-                        .insert(NpcFlowStateMarker { ai_state, state });
+                if let Some(entity) = registry.entity(*instance) {
+                    commands.entity(entity).insert(NpcFlowStateMarker {
+                        ai_state: *ai_state,
+                        state: *state,
+                    });
                 }
             }
             NpcFlowCommand::StateEnded { instance } => {
-                if let Some(entry) = registry.flows.get(&instance) {
-                    commands.entity(entry.entity).remove::<NpcFlowStateMarker>();
+                if let Some(entity) = registry.entity(*instance) {
+                    commands.entity(entity).remove::<NpcFlowStateMarker>();
                 }
             }
             NpcFlowCommand::FlowStopped { instance } => {
-                registry.flows.remove(&instance);
+                registry.flows.remove(instance);
             }
             NpcFlowCommand::FlushActions { instance, request } => {
-                runtime.send_npc_event(instance, NpcEvent::ActionsFlushed { request });
+                runtime.send_npc_event(*instance, NpcEvent::ActionsFlushed { request: *request });
+            }
+            NpcFlowCommand::BeginAction {
+                instance,
+                seq,
+                action,
+            } => {
+                begin_action(
+                    &mut commands,
+                    &mut tracker,
+                    &registry,
+                    &index,
+                    &runtime,
+                    *instance,
+                    *seq,
+                    action,
+                );
+            }
+            NpcFlowCommand::CancelAction { instance, .. } => {
+                if let Some(entity) = registry.entity(*instance) {
+                    commands.entity(entity).remove::<ExecutingActionMarker>();
+                }
             }
         }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn begin_action(
+    commands: &mut Commands,
+    tracker: &mut NpcFlowActionTracker,
+    registry: &NpcFlowRegistry,
+    index: &InstanceIndex,
+    runtime: &ScriptFlowRuntime,
+    instance: InstanceId,
+    seq: u64,
+    action: &ActionCommand,
+) {
+    let Some(entity) = registry.entity(instance) else {
+        runtime.send_npc_event(instance, NpcEvent::ActionFinished { seq });
+        return;
+    };
+    match action {
+        ActionCommand::Goto(way_point) => {
+            commands.entity(entity).insert((
+                GoToWaypointAction {
+                    waypoint: way_point.clone(),
+                },
+                ExecutingActionMarker,
+            ));
+        }
+        ActionCommand::GotoNpc(target) => {
+            let Some(&target) = index.npcs(*target).first() else {
+                runtime.send_npc_event(instance, NpcEvent::ActionFinished { seq });
+                return;
+            };
+            commands
+                .entity(entity)
+                .insert((GoToNpcAction { target }, ExecutingActionMarker));
+        }
+        ActionCommand::Attack(target) => {
+            let Some(&target) = index.npcs(*target).first() else {
+                runtime.send_npc_event(instance, NpcEvent::ActionFinished { seq });
+                return;
+            };
+            commands
+                .entity(entity)
+                .insert((AttackAction::new(target), ExecutingActionMarker));
+        }
+        ActionCommand::UseMob { scheme, state } => {
+            commands.entity(entity).insert((
+                UseMobAction::npc(scheme.clone(), *state),
+                ExecutingActionMarker,
+            ));
+        }
+        ActionCommand::UseItemState {
+            item,
+            scheme,
+            state,
+        } => {
+            commands.entity(entity).insert((
+                UseItemStateAction {
+                    item: *item,
+                    scheme: scheme.clone(),
+                    state: *state,
+                },
+                ExecutingActionMarker,
+            ));
+        }
+        ActionCommand::Wait { milliseconds } => {
+            commands.entity(entity).insert((
+                WaitAction {
+                    remaining: *milliseconds as f32 / 1000.0,
+                },
+                ExecutingActionMarker,
+            ));
+        }
+        ActionCommand::StandUp => {
+            commands
+                .entity(entity)
+                .insert((StandUpAction, ExecutingActionMarker));
+        }
+        ActionCommand::GotoRaw(_)
+        | ActionCommand::AlignToWp
+        | ActionCommand::StartState { .. }
+        | ActionCommand::ClearQueue => {
+            warn!("npc flow sent a non-executable action: {action:?}");
+            runtime.send_npc_event(instance, NpcEvent::ActionFinished { seq });
+            return;
+        }
+    }
+    tracker.actions.insert(entity, (instance, seq));
+}
+
+fn forward_action_finished(
+    mut removed: RemovedComponents<ExecutingActionMarker>,
+    mut tracker: ResMut<NpcFlowActionTracker>,
+    runtime: Option<Res<ScriptFlowRuntime>>,
+) {
+    let _perf = perf_debug!();
+    let Some(runtime) = runtime else {
+        return;
+    };
+    for entity in removed.read() {
+        let Some((instance, seq)) = tracker.actions.remove(&entity) else {
+            continue;
+        };
+        runtime.send_npc_event(instance, NpcEvent::ActionFinished { seq });
     }
 }
 

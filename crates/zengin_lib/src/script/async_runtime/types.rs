@@ -6,6 +6,8 @@ use crate::script::manager::AttackKind;
 use crate::script::state::RoutineEntry;
 use crate::script::symbol_id::{FunctionId, InstanceId};
 
+pub use crate::script::state::ActionCommand;
+
 /// Input action forwarded from the ECS to runtime futures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScriptInputAction {
@@ -76,15 +78,12 @@ pub enum NpcEvent {
     RoutineEntry(Option<RoutineEntry>),
     /// The npc started or stopped talking.
     Talk(bool),
-    /// Whether an action is executing or queued for the npc.
-    Busy(bool),
+    /// An ai action request from the script bridge.
+    Command(ActionCommand),
+    /// The ECS finished or cancelled the action with this sequence number.
+    ActionFinished { seq: u64 },
     /// The start hook's requests reached the ECS; the first loop may run.
     ActionsFlushed { request: u64 },
-    /// An `AI_StartState` request reached the front of the action queue.
-    StartState {
-        state: FunctionId,
-        other: Option<InstanceId>,
-    },
     /// The npc died; the flow runs the death state and stops.
     Died { killer: Option<InstanceId> },
     /// An entity of the instance gained a visual, with the entry active at that

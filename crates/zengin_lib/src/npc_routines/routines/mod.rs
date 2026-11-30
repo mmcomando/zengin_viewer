@@ -17,18 +17,15 @@ use std::sync::PoisonError;
 use bevy::prelude::*;
 
 use crate::AutoAnimSequencer;
-use crate::DialogUiState;
 use crate::GameNpc;
 use crate::NpcCorpseMarker;
 use crate::gameplay::game_time::GameTime;
-use crate::npc_actions::{ExecutingActionMarker, NpcActionQueue, NpcItemUse};
+use crate::npc_actions::NpcItemUse;
 use crate::npc_flow::NpcFlowStateMarker;
 use crate::script::component::ScriptResource;
 use crate::script::state::{RoutineEntry, ScriptFreePoint};
-use crate::script::string_value::StringCanon;
 use crate::waypoint_graph::Spots;
 use dev_util::perf_debug;
-use dev_util::warn_once;
 
 /// Waypoint transforms of the loaded world. Spots take precedence over way points,
 /// same lookup order as the initial npc placement.
@@ -39,18 +36,6 @@ pub struct WayPoints {
 
 /// Matches the body offset applied when npcs are placed at world load.
 pub const NPC_BODY_Y_OFFSET: f32 = -0.5;
-
-#[derive(Component)]
-pub struct NpcRoutineState {
-    /// Waypoint the npc was last assigned to by a routine check
-    assigned_waypoint: StringCanon,
-}
-
-impl NpcRoutineState {
-    pub fn assigned_waypoint(&self) -> &StringCanon {
-        &self.assigned_waypoint
-    }
-}
 
 #[derive(Resource, Default)]
 pub struct NpcRoutineCheckState {
@@ -87,106 +72,6 @@ pub fn update_npc_routine_entries(
             continue;
         }
         *entry = active;
-    }
-}
-
-/// Reacts to the [`RoutineEntry`] component of an npc being added or changed.
-/// When the active routine entry changes, a waypoint action is queued unless an
-/// AI state owns the npc or another action is pending.
-#[allow(clippy::type_complexity)]
-pub fn update_npc_routines(
-    mut commands: Commands,
-    dialog_ui: Res<DialogUiState>,
-    mut npcs: Query<
-        (
-            Entity,
-            &GameNpc,
-            &RoutineEntry,
-            Option<&mut NpcRoutineState>,
-            Option<&mut NpcActionQueue>,
-            Option<&NpcFlowStateMarker>,
-            Has<ExecutingActionMarker>,
-        ),
-        (Changed<RoutineEntry>, Without<ChildOf>),
-    >,
-    mut removed: RemovedComponents<RoutineEntry>,
-) {
-    let _perf = perf_debug!();
-    let talking_npc = dialog_ui.talking_npc();
-    for entity in removed.read() {
-        // Despawned entities are fine here (e.g. a killed npc), `try_remove`
-        // treats the command as a no-op for them.
-        commands.entity(entity).try_remove::<NpcRoutineState>();
-    }
-
-    for (entity, npc, entry, routine_state, mut queue, state_marker, executing) in &mut npcs {
-        let Some(mut state) = routine_state else {
-            // First assignment: npcs were already placed at the start hour by the
-            // world load, only record the current assignment.
-            commands.entity(entity).insert(NpcRoutineState {
-                assigned_waypoint: entry.way_point.clone(),
-            });
-            continue;
-        };
-        if state.assigned_waypoint == entry.way_point {
-            continue;
-        }
-        // An AI state keeps the npc until its end time, the routine schedule
-        // resumes from its start hook then.
-        let busy = queue.as_ref().is_some_and(|queue| !queue.is_empty())
-            || state_marker.is_some_and(|marker| marker.ai_state)
-            || executing;
-        state.assigned_waypoint = entry.way_point.clone();
-        queue_routine_waypoint(
-            npc,
-            entry,
-            queue.as_deref_mut(),
-            talking_npc == Some(npc.instance_id()),
-            busy,
-        );
-    }
-}
-
-/// Queues the waypoint of a changed routine entry, holding it while the npc is
-/// talking or has another action pending. The routine loop re-issues the
-/// movement once the npc is free.
-fn queue_routine_waypoint(
-    npc: &GameNpc,
-    entry: &RoutineEntry,
-    queue: Option<&mut NpcActionQueue>,
-    talking: bool,
-    busy: bool,
-) {
-    if talking {
-        debug!(
-            "talking routine npc({}) waypoint({}) not queued",
-            npc.instance_id(),
-            entry.way_point
-        );
-        return;
-    }
-    let Some(queue) = queue else {
-        warn_once!(
-            "routine npc({}) has no action queue, waypoint({})",
-            npc.instance_id(),
-            entry.way_point
-        );
-        return;
-    };
-    if busy {
-        debug!(
-            "routine npc({}) busy, waypoint({}) not queued",
-            npc.instance_id(),
-            entry.way_point
-        );
-        return;
-    }
-    if !queue.push_goto(entry.way_point.clone()) {
-        warn!(
-            "routine npc({}) action queue full, waypoint({}) not queued",
-            npc.instance_id(),
-            entry.way_point
-        );
     }
 }
 

@@ -17,11 +17,6 @@
         translation: (0.0, 0.0, -10.0),
         rotation: (0.0, 0.0, 0.0),
     ),
-    ZenginSpawnNpc(
-        name: "wolf",
-        translation: (0.0, 0.0, 0.0),
-        rotation: (0.0, 0.0, 0.0),
-    ),
     ZenginSetDebugNpc(name: "lares"),
     Wait(frame_dt: 60),
 
@@ -29,6 +24,11 @@
     TestClearLogBuffer,
     ZenginNpcGotoWaypoint(name: "vlk_449_lares", waypoint: "test_wp_end"),
     Wait(frame_dt: 60),
+    ZenginSpawnNpc(
+        name: "wolf",
+        translation: (0.0, 0.0, 0.0),
+        rotation: (0.0, 0.0, 0.0),
+    ),
 
     // Act
     Wait(frame_dt: 320),
