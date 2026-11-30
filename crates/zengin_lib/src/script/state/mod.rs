@@ -28,7 +28,7 @@ pub use messages::{
     ActionCommand, AlignToWpChange, AnimationChange, AttackChange, ChapterIntro,
     ClearAiQueueChange, DamageResolved, DialogClose, DialogClosed, DialogExecuted, DialogLine,
     DialogOpened, DialogOptionsChanged, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain,
-    ItemChanged, ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged, NpcFlowCommand,
+    ItemChanged, ItemEntitiesChanged, MobUseResult, NpcChanged, NpcEntitiesChanged, NpcFlowCommand,
     OverlayChange, PassivePerception, PrintLine, ProcessInfosChange, RoutineExchange,
     ScreenMessage, ScriptSound, SetGameTime, SpawnItem, SpawnNpc, StandUpChange, StartStateChange,
     SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, VisibilityRequest, WaitChange,
@@ -461,6 +461,8 @@ pub struct ScriptMessages {
     pub damage_resolved: ExternalMessageSender<DamageResolved>,
     /// Commands from the per-instance npc flows.
     pub npc_flow: ExternalMessageSender<NpcFlowCommand>,
+    /// Results of the player mob-use script checks.
+    pub mob_use: ExternalMessageSender<MobUseResult>,
 }
 
 impl ScriptMessages {
@@ -498,6 +500,7 @@ impl ScriptMessages {
         self.dialog_closed.clear();
         self.damage_resolved.clear();
         self.npc_flow.clear();
+        self.mob_use.clear();
     }
 }
 

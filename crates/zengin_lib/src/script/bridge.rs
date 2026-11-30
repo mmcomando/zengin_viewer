@@ -21,10 +21,11 @@ use crate::script::state::{
     AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange,
     DamageResolved, DialogClose, DialogClosed, DialogExecuted, DialogLine, DialogOpened,
     DialogOptionsChanged, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged,
-    ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged, NpcFlowCommand, OverlayChange,
-    OverlayRequest, PassivePerception, PrintLine, ProcessInfosChange, RoutineEntry, ScreenMessage,
-    ScriptMessages, ScriptSound, SetGameTime, StandUpChange, StartStateChange, SvmLine,
-    TurnToNpcChange, UseItemStateChange, UseMobChange, VisibilityRequest, WaitChange, WeaponMode,
+    ItemEntitiesChanged, MobUseResult, NpcChanged, NpcEntitiesChanged, NpcFlowCommand,
+    OverlayChange, OverlayRequest, PassivePerception, PrintLine, ProcessInfosChange, RoutineEntry,
+    ScreenMessage, ScriptMessages, ScriptSound, SetGameTime, StandUpChange, StartStateChange,
+    SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, VisibilityRequest, WaitChange,
+    WeaponMode,
 };
 use crate::script::worker::ScriptCallWorker;
 use crate::world_spawn::WorldSpawnMessages;
@@ -72,6 +73,7 @@ impl Plugin for ScriptBridgePlugin {
             dialog_closed: app.add_external_message::<DialogClosed>(),
             damage_resolved: app.add_external_message::<DamageResolved>(),
             npc_flow: app.add_external_message::<NpcFlowCommand>(),
+            mob_use: app.add_external_message::<MobUseResult>(),
         };
         app.insert_resource(messages);
 

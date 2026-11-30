@@ -43,6 +43,7 @@ impl Plugin for PlayerInteractionPlugin {
                 loot::open_lockpicked_chest,
                 player_mob::release_stale_player_mob_use,
                 player_mob::advance_player_mob_release,
+                player_mob_use::apply_mob_use_result,
                 player_mob::sync_player_mob_physics
                     .before(crate::gameplay::character::move_and_slide),
                 debug::debug_equipment_on_start,
