@@ -6,7 +6,7 @@ use std::sync::{Arc, PoisonError};
 use std::task::{Context, Poll, Waker};
 
 use super::shared::RuntimeShared;
-use super::types::{ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction};
+use super::types::{NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction};
 use crate::script::symbol_id::InstanceId;
 
 pub(super) struct EventQueue<T> {
@@ -168,6 +168,25 @@ impl Future for WaitDamageEvent {
             .damage
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+            .poll_match(cx, |_| true)
+    }
+}
+
+pub(super) struct WaitNpcEvent {
+    pub(super) shared: Arc<RuntimeShared>,
+    pub(super) instance: InstanceId,
+}
+
+impl Future for WaitNpcEvent {
+    type Output = NpcEvent;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<NpcEvent> {
+        self.shared
+            .npc_events
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(self.instance)
+            .or_default()
             .poll_match(cx, |_| true)
     }
 }

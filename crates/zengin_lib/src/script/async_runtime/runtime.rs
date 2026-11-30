@@ -10,7 +10,9 @@ use bevy::prelude::Resource;
 use super::context::ScriptRuntimeContext;
 use super::executor::{RuntimeCommand, run_runtime};
 use super::shared::RuntimeShared;
-use super::types::{ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction, ScriptTaskId};
+use super::types::{
+    NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction, ScriptTaskId,
+};
 use crate::script::state::ScriptMessages;
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::{ScriptCallError, ScriptWorkerHandle};
@@ -63,15 +65,43 @@ impl ScriptFlowRuntime {
         id
     }
 
+    /// Starts the flow of `instance`, replacing a previous one.
+    pub fn spawn_npc_flow<F>(&self, instance: InstanceId, future: F) -> ScriptTaskId
+    where
+        F: Future<Output = Result<(), ScriptCallError>> + Send + 'static,
+    {
+        let id = ScriptTaskId::new(self.next_task.fetch_add(1, Ordering::Relaxed));
+        self.send_command(RuntimeCommand::NpcSpawn(id, instance, Box::pin(future)));
+        id
+    }
+
+    /// Queues an event for `instance`'s flow and wakes it.
+    pub fn send_npc_event(&self, instance: InstanceId, event: NpcEvent) {
+        self.send_command(RuntimeCommand::NpcEvent(instance, event));
+    }
+
+    /// Cancels the flow of `instance` and drops its queued events.
+    pub fn cancel_npc_flow(&self, instance: InstanceId) {
+        self.send_command(RuntimeCommand::NpcCancel(instance));
+    }
+
     pub fn cancel_task(&self, id: ScriptTaskId) {
         self.send_command(RuntimeCommand::Cancel(id));
     }
 
     /// Advances the in-game and real-time clocks used by sleeps.
-    pub fn tick(&self, game_seconds: f64, real_seconds: f64) {
+    pub fn tick(
+        &self,
+        game_seconds: f64,
+        real_seconds: f64,
+        absolute_minutes: u32,
+        minutes_of_day: u32,
+    ) {
         self.send_command(RuntimeCommand::Tick {
             game_seconds,
             real_seconds,
+            absolute_minutes,
+            minutes_of_day,
         });
     }
 

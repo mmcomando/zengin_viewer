@@ -3,6 +3,7 @@ use bevy::math::Vec3;
 use input_core::{GameplayAction, GuiAction, SharedAction};
 
 use crate::script::manager::AttackKind;
+use crate::script::state::RoutineEntry;
 use crate::script::symbol_id::{FunctionId, InstanceId};
 
 /// Input action forwarded from the ECS to runtime futures.
@@ -66,4 +67,19 @@ pub struct ScriptDamageEvent {
     pub attack: AttackKind,
     pub is_player: bool,
     pub position: Vec3,
+}
+
+/// State change delivered to a per-instance npc flow.
+#[derive(Debug, Clone, PartialEq)]
+pub enum NpcEvent {
+    /// The active routine entry appeared, changed or disappeared.
+    RoutineEntry(Option<RoutineEntry>),
+    /// The npc started or stopped talking.
+    Talk(bool),
+    /// The npc died; the flow runs the death state and stops.
+    Died,
+    /// An entity of the instance gained a visual.
+    Activated(Entity),
+    /// An entity of the instance lost its visual.
+    Deactivated(Entity),
 }

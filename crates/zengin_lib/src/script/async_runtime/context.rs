@@ -3,10 +3,11 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 
 use super::futures::{
-    SleepClock, SleepFuture, WaitDamageEvent, WaitDialogEvent, WaitInput, WaitVisibility,
+    SleepClock, SleepFuture, WaitDamageEvent, WaitDialogEvent, WaitInput, WaitNpcEvent,
+    WaitVisibility,
 };
 use super::shared::RuntimeShared;
-use super::types::{ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction};
+use super::types::{NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction};
 use crate::script::state::{PrintLine, ScriptMessages, VisibilityRequest};
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::ScriptWorkerHandle;
@@ -69,6 +70,24 @@ impl ScriptRuntimeContext {
         WaitDamageEvent {
             shared: Arc::clone(&self.shared),
         }
+    }
+
+    /// Waits for the next event addressed to `instance`'s npc flow.
+    pub fn next_npc_event(&self, instance: InstanceId) -> impl Future<Output = NpcEvent> {
+        WaitNpcEvent {
+            shared: Arc::clone(&self.shared),
+            instance,
+        }
+    }
+
+    /// In-game minutes since day 1, 00:00.
+    pub fn absolute_minutes(&self) -> u32 {
+        self.shared.absolute_minutes.load(Ordering::Relaxed)
+    }
+
+    /// In-game minutes since midnight.
+    pub fn minutes_of_day(&self) -> u32 {
+        self.shared.minutes_of_day.load(Ordering::Relaxed)
     }
 
     /// Asks the ECS to rebuild the sight cache before the next perception scan.

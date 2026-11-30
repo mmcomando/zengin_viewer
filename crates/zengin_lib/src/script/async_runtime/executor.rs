@@ -11,7 +11,9 @@ use bevy::log::warn;
 
 use super::futures::SleepClock;
 use super::shared::RuntimeShared;
-use super::types::{ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction, ScriptTaskId};
+use super::types::{
+    NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction, ScriptTaskId,
+};
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::ScriptCallError;
 
@@ -20,15 +22,21 @@ pub(super) type FlowFuture =
 
 pub(super) enum RuntimeCommand {
     Spawn(ScriptTaskId, FlowFuture),
+    /// Starts the flow of `instance`, replacing any previous one.
+    NpcSpawn(ScriptTaskId, InstanceId, FlowFuture),
     Cancel(ScriptTaskId),
+    NpcCancel(InstanceId),
     Tick {
         game_seconds: f64,
         real_seconds: f64,
+        absolute_minutes: u32,
+        minutes_of_day: u32,
     },
     Input(ScriptInputAction),
     Dialog(ScriptDialogEvent),
     Damage(ScriptDamageEvent),
     VisibilityReady(InstanceId),
+    NpcEvent(InstanceId, NpcEvent),
 }
 
 struct TaskWaker {
@@ -61,14 +69,15 @@ pub(super) fn run_runtime(
     thread_slot.get_or_init(thread::current);
     let ready: Arc<Mutex<VecDeque<ScriptTaskId>>> = Arc::new(Mutex::new(VecDeque::new()));
     let mut tasks: HashMap<ScriptTaskId, FlowFuture> = HashMap::new();
+    let mut npc_tasks: HashMap<InstanceId, ScriptTaskId> = HashMap::new();
 
     loop {
-        poll_ready(&mut tasks, &ready, &thread_slot);
+        poll_ready(&mut tasks, &mut npc_tasks, &ready, &thread_slot);
         loop {
             match receiver.try_recv() {
                 Ok(command) => {
-                    handle_command(command, &shared, &ready, &mut tasks);
-                    poll_ready(&mut tasks, &ready, &thread_slot);
+                    handle_command(command, &shared, &ready, &mut tasks, &mut npc_tasks);
+                    poll_ready(&mut tasks, &mut npc_tasks, &ready, &thread_slot);
                 }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return,
@@ -80,6 +89,7 @@ pub(super) fn run_runtime(
 
 fn poll_ready(
     tasks: &mut HashMap<ScriptTaskId, FlowFuture>,
+    npc_tasks: &mut HashMap<InstanceId, ScriptTaskId>,
     ready: &Arc<Mutex<VecDeque<ScriptTaskId>>>,
     thread_slot: &Arc<OnceLock<Thread>>,
 ) {
@@ -103,10 +113,12 @@ fn poll_ready(
         match task.as_mut().poll(&mut context) {
             Poll::Ready(Ok(())) => {
                 tasks.remove(&id);
+                npc_tasks.retain(|_, task| *task != id);
             }
             Poll::Ready(Err(error)) => {
                 warn!("script flow failed: {error:?}");
                 tasks.remove(&id);
+                npc_tasks.retain(|_, task| *task != id);
             }
             Poll::Pending => {}
         }
@@ -118,6 +130,7 @@ fn handle_command(
     shared: &Arc<RuntimeShared>,
     ready: &Arc<Mutex<VecDeque<ScriptTaskId>>>,
     tasks: &mut HashMap<ScriptTaskId, FlowFuture>,
+    npc_tasks: &mut HashMap<InstanceId, ScriptTaskId>,
 ) {
     match command {
         RuntimeCommand::Spawn(id, future) => {
@@ -127,12 +140,41 @@ fn handle_command(
                 .unwrap_or_else(PoisonError::into_inner)
                 .push_back(id);
         }
+        RuntimeCommand::NpcSpawn(id, instance, future) => {
+            if let Some(previous) = npc_tasks.insert(instance, id) {
+                tasks.remove(&previous);
+                // Events queued for the replaced flow are stale.
+                shared
+                    .npc_events
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .remove(&instance);
+            }
+            tasks.insert(id, future);
+            ready
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push_back(id);
+        }
         RuntimeCommand::Cancel(id) => {
             tasks.remove(&id);
+            npc_tasks.retain(|_, task| *task != id);
+        }
+        RuntimeCommand::NpcCancel(instance) => {
+            if let Some(id) = npc_tasks.remove(&instance) {
+                tasks.remove(&id);
+            }
+            shared
+                .npc_events
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&instance);
         }
         RuntimeCommand::Tick {
             game_seconds,
             real_seconds,
+            absolute_minutes,
+            minutes_of_day,
         } => {
             shared
                 .clock_seconds
@@ -140,6 +182,12 @@ fn handle_command(
             shared
                 .real_clock_seconds
                 .store(real_seconds.to_bits(), Ordering::Relaxed);
+            shared
+                .absolute_minutes
+                .store(absolute_minutes, Ordering::Relaxed);
+            shared
+                .minutes_of_day
+                .store(minutes_of_day, Ordering::Relaxed);
             shared
                 .input
                 .lock()
@@ -187,6 +235,15 @@ fn handle_command(
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(instance);
+        }
+        RuntimeCommand::NpcEvent(instance, event) => {
+            shared
+                .npc_events
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .entry(instance)
+                .or_default()
+                .push(event);
         }
     }
 }

@@ -1,9 +1,9 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU64};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64};
 
 use super::futures::{EventQueue, TimerEntry};
-use super::types::{ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction};
+use super::types::{NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction};
 use crate::script::symbol_id::InstanceId;
 
 pub(super) struct RuntimeShared {
@@ -11,6 +11,10 @@ pub(super) struct RuntimeShared {
     pub(super) clock_seconds: AtomicU64,
     /// Real elapsed seconds, stored as `f64` bits.
     pub(super) real_clock_seconds: AtomicU64,
+    /// In-game minutes since day 1, 00:00.
+    pub(super) absolute_minutes: AtomicU32,
+    /// In-game minutes since midnight.
+    pub(super) minutes_of_day: AtomicU32,
     /// Player instance id, `0` when there is no player.
     pub(super) player: AtomicI32,
     pub(super) auto_talk: AtomicBool,
@@ -20,6 +24,8 @@ pub(super) struct RuntimeShared {
     pub(super) dialog: Mutex<EventQueue<ScriptDialogEvent>>,
     pub(super) damage: Mutex<EventQueue<ScriptDamageEvent>>,
     pub(super) visibility: Mutex<EventQueue<InstanceId>>,
+    /// Per-instance event mailboxes read by the npc flows.
+    pub(super) npc_events: Mutex<HashMap<InstanceId, EventQueue<NpcEvent>>>,
     pub(super) timers: Mutex<Vec<TimerEntry>>,
 }
 
@@ -28,6 +34,8 @@ impl Default for RuntimeShared {
         Self {
             clock_seconds: AtomicU64::new(0.0f64.to_bits()),
             real_clock_seconds: AtomicU64::new(0.0f64.to_bits()),
+            absolute_minutes: AtomicU32::new(0),
+            minutes_of_day: AtomicU32::new(0),
             player: AtomicI32::new(0),
             auto_talk: AtomicBool::new(false),
             live: Mutex::new(HashSet::new()),
@@ -36,6 +44,7 @@ impl Default for RuntimeShared {
             dialog: Mutex::new(EventQueue::default()),
             damage: Mutex::new(EventQueue::default()),
             visibility: Mutex::new(EventQueue::default()),
+            npc_events: Mutex::new(HashMap::new()),
             timers: Mutex::new(Vec::new()),
         }
     }

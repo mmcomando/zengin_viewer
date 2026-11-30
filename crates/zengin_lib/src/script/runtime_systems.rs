@@ -56,7 +56,12 @@ impl Plugin for ScriptRuntimePlugin {
 fn runtime_tick(time: Res<Time>, game_time: Res<GameTime>, worker: Res<ScriptFlowRuntime>) {
     let game_seconds = f64::from(game_time.day.saturating_sub(1)) * 86_400.0
         + f64::from(game_time.total_hours) * 3_600.0;
-    worker.tick(game_seconds, time.elapsed_secs_f64());
+    worker.tick(
+        game_seconds,
+        time.elapsed_secs_f64(),
+        game_time.absolute_minutes(),
+        game_time.minutes_of_day(),
+    );
 }
 
 fn forward_gameplay_input(
