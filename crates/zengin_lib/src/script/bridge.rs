@@ -26,6 +26,7 @@ use crate::script::state::{
     ScriptSound, SetGameTime, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange,
     UseItemStateChange, UseMobChange, VisibilityRequest, WaitChange, WeaponMode,
 };
+use crate::script::worker::ScriptCallWorker;
 use crate::world_spawn::WorldSpawnMessages;
 use dev_util::external_messages::{ExternalMessageAppExt, pump_external_messages};
 use dev_util::perf_debug;
@@ -156,19 +157,25 @@ fn sync_script_clock(
 /// dialog flips a flag and `Npc_ExchangeRoutine` has to call back into the vm.
 ///
 /// `Npc_ExchangeRoutine` cannot run its `Rtn_*` function from inside the host
-/// import (wasmtime traps on re-entrancy), so it is resolved here: the function
-/// refills the npc's routine entries.
+/// import (wasmtime traps on re-entrancy), so it is resolved on the worker: the
+/// function refills the npc's routine entries.
 fn apply_script_requests(
     mut dialog_close: MessageWriter<DialogClose>,
     gothic_script: Res<ScriptResource>,
+    worker: Res<ScriptCallWorker>,
 ) {
     let _perf = perf_debug!();
-    let mut script = gothic_script.lock();
-    if script.take_close_dialog() {
+    let (close, exchanges) = {
+        let mut script = gothic_script.lock();
+        (script.take_close_dialog(), script.drain_routine_exchanges())
+    };
+    if close {
         dialog_close.write(DialogClose);
     }
-    for exchange in script.drain_routine_exchanges() {
-        script.exchange_routine(exchange.instance_id, &exchange.routine_name);
+    for exchange in exchanges {
+        worker.run(move |script| {
+            script.exchange_routine(exchange.instance_id, &exchange.routine_name);
+        });
     }
 }
 
