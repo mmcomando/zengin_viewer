@@ -9,7 +9,8 @@ use crate::npc_actions::goto_npc::GoToNpcAction;
 use crate::npc_actions::item_state::UseItemStateAction;
 use crate::npc_actions::queue::NpcActionQueue;
 use crate::npc_actions::use_mob::UseMobAction;
-use crate::npc_routines::{NpcRoutineState, RoutineExecutor};
+use crate::npc_flow::NpcFlowStateMarker;
+use crate::npc_routines::NpcRoutineState;
 use crate::script::component::ScriptResource;
 use crate::script::state::{
     AlignToWpChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange, GotoNpcChange,
@@ -266,7 +267,7 @@ fn enqueue_goto_npc_for_entity(
 pub fn enqueue_start_state_actions(
     mut changes: MessageReader<StartStateChange>,
     index: Res<InstanceIndex>,
-    executors: Query<(), With<RoutineExecutor>>,
+    executors: Query<(), With<NpcFlowStateMarker>>,
     controllers: Query<(), With<AnimationController>>,
     mut action_queues: Query<&mut NpcActionQueue>,
 ) {

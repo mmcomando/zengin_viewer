@@ -40,7 +40,9 @@ impl<T> EventQueue<T> {
         {
             return Poll::Ready(value);
         }
-        self.waiters.push(cx.waker().clone());
+        let waker = cx.waker();
+        self.waiters.retain(|waiter| !waiter.will_wake(waker));
+        self.waiters.push(waker.clone());
         Poll::Pending
     }
 
@@ -73,6 +75,7 @@ pub(super) struct SleepFuture {
     shared: Arc<RuntimeShared>,
     deadline: f64,
     clock: SleepClock,
+    registered: bool,
 }
 
 impl SleepFuture {
@@ -81,6 +84,7 @@ impl SleepFuture {
             shared: Arc::clone(shared),
             deadline: clock_value(shared, clock) + seconds.max(0.0),
             clock,
+            registered: false,
         }
     }
 }
@@ -88,19 +92,24 @@ impl SleepFuture {
 impl Future for SleepFuture {
     type Output = ();
 
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
+    fn poll(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
         if clock_value(&self.shared, self.clock) >= self.deadline {
             return Poll::Ready(());
         }
-        self.shared
-            .timers
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(TimerEntry {
-                clock: self.clock,
-                deadline: self.deadline,
-                waker: cx.waker().clone(),
-            });
+        // A select may poll this future again after another branch woke the
+        // task; the task waker is stable, so one timer entry is enough.
+        if !self.registered {
+            self.registered = true;
+            self.shared
+                .timers
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push(TimerEntry {
+                    clock: self.clock,
+                    deadline: self.deadline,
+                    waker: cx.waker().clone(),
+                });
+        }
         Poll::Pending
     }
 }
@@ -188,5 +197,41 @@ impl Future for WaitNpcEvent {
             .entry(self.instance)
             .or_default()
             .poll_match(cx, |_| true)
+    }
+}
+
+/// Which branch of [`WaitNpcEventOrSleep`] completed.
+pub enum NpcWake {
+    Event(NpcEvent),
+    Timer,
+}
+
+/// Waits for an npc event or a real-time deadline, whichever is first.
+pub(super) struct WaitNpcEventOrSleep {
+    event: WaitNpcEvent,
+    sleep: SleepFuture,
+}
+
+impl WaitNpcEventOrSleep {
+    pub(super) fn new(shared: &Arc<RuntimeShared>, instance: InstanceId, seconds: f64) -> Self {
+        Self {
+            event: WaitNpcEvent {
+                shared: Arc::clone(shared),
+                instance,
+            },
+            sleep: SleepFuture::new(shared, SleepClock::Real, seconds),
+        }
+    }
+}
+
+impl Future for WaitNpcEventOrSleep {
+    type Output = NpcWake;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<NpcWake> {
+        let this = self.get_mut();
+        if let Poll::Ready(event) = Pin::new(&mut this.event).poll(cx) {
+            return Poll::Ready(NpcWake::Event(event));
+        }
+        Pin::new(&mut this.sleep).poll(cx).map(|()| NpcWake::Timer)
     }
 }

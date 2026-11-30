@@ -23,6 +23,23 @@ pub struct VisibilityRequest {
     pub instance: InstanceId,
 }
 
+/// Command from an npc flow to the ECS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Message)]
+pub enum NpcFlowCommand {
+    /// The flow started a routine or AI state.
+    StateStarted {
+        instance: InstanceId,
+        ai_state: bool,
+        state: FunctionId,
+    },
+    /// The flow ended its state and is now dormant.
+    StateEnded { instance: InstanceId },
+    /// The flow stopped entirely (death or cancelled).
+    FlowStopped { instance: InstanceId },
+    /// The start hook's script calls completed.
+    FlushActions { instance: InstanceId, request: u64 },
+}
+
 /// Signal that a script requested `Wld_SetTime`: move the world clock to the
 /// next occurrence of `hour:minute`. Hours past 24 are used by the scripts
 /// (`Wld_SetTime(24,0)` means the next midnight).

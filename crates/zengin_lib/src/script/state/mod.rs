@@ -28,9 +28,9 @@ pub use messages::{
     AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange,
     DamageResolved, DialogClose, DialogClosed, DialogExecuted, DialogLine, DialogOpened,
     DialogOptionsChanged, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged,
-    ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged, OverlayChange, PassivePerception,
-    PrintLine, ProcessInfosChange, RoutineExchange, ScreenMessage, ScriptSound, SetGameTime,
-    SpawnItem, SpawnNpc, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange,
+    ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged, NpcFlowCommand, OverlayChange,
+    PassivePerception, PrintLine, ProcessInfosChange, RoutineExchange, ScreenMessage, ScriptSound,
+    SetGameTime, SpawnItem, SpawnNpc, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange,
     UseItemStateChange, UseMobChange, VisibilityRequest, WaitChange,
 };
 pub use random::{CombatRandom, ScriptRandom};
@@ -459,6 +459,8 @@ pub struct ScriptMessages {
     pub dialog_closed: ExternalMessageSender<DialogClosed>,
     /// Results of hits whose script damage calculation ran on the worker.
     pub damage_resolved: ExternalMessageSender<DamageResolved>,
+    /// Commands from the per-instance npc flows.
+    pub npc_flow: ExternalMessageSender<NpcFlowCommand>,
 }
 
 impl ScriptMessages {
@@ -495,6 +497,7 @@ impl ScriptMessages {
         self.dialog_executed.clear();
         self.dialog_closed.clear();
         self.damage_resolved.clear();
+        self.npc_flow.clear();
     }
 }
 

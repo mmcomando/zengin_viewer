@@ -280,9 +280,9 @@ fn npc_details(
                 .unwrap_or_else(|| id.to_string())
         };
         let executor = details.npc_routine_executor;
-        let routine_function = executor.map(|executor| resolve(executor.functions().start.value()));
+        let routine_function = executor.map(|executor| resolve(executor.state.value()));
         let routine_function_source = executor.map(|executor| {
-            if executor.is_ai_state() {
+            if executor.ai_state {
                 "ai state".to_owned()
             } else {
                 "routine".to_owned()

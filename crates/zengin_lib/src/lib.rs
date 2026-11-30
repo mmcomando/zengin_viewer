@@ -127,6 +127,7 @@ mod mobs;
 mod movers;
 mod npc_actions;
 mod npc_data;
+mod npc_flow;
 mod npc_perception;
 mod npc_routines;
 mod npc_visual_spawn;
@@ -161,12 +162,12 @@ pub use crate::npc_actions::{
     AttackAction, GoToNpcAction, GoToWaypointAction, MobUsePose, StandUpAction, UseItemStateAction,
     UseMobAction,
 };
+pub use crate::npc_flow::{NpcFlowRegistry, NpcFlowStateMarker};
 pub use crate::npc_perception::NpcAutoTalkOptions;
 pub use crate::npc_routines::NpcEquippedWeapon;
 pub use crate::npc_routines::NpcHealth;
 pub use crate::npc_routines::NpcOverlay;
 pub use crate::npc_routines::NpcWeaponMode;
-pub use crate::npc_routines::RoutineExecutor;
 pub use crate::resources::{DYNAMIC_OBJECT, STATIC_OBJECT, ZenGinModelComponentLoaded};
 pub use crate::script::async_runtime::{
     NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptFlowRuntime, ScriptInputAction,
@@ -281,6 +282,7 @@ impl Plugin for ZenginPlugin {
         app.add_plugins(crate::movers::MoversPlugin);
         app.add_plugins(crate::change_level::ChangeLevelPlugin);
         app.add_plugins(crate::npc_routines::NpcRoutinesPlugin);
+        app.add_plugins(crate::npc_flow::NpcFlowPlugin);
         app.add_plugins(crate::npc_perception::NpcPerceptionPlugin);
         app.add_plugins(crate::interaction::selection::SelectionPlugin);
         app.add_plugins(crate::instance_index::InstanceIndexPlugin);

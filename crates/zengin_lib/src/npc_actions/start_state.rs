@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::GameNpc;
 use crate::npc_actions::action::ExecutingActionMarker;
-use crate::npc_routines::{RoutineExecutor, start_ai_state};
+use crate::script::async_runtime::{NpcEvent, ScriptFlowRuntime};
 use crate::script::component::ScriptResource;
 use crate::script::state::{AttackChange, ScriptMessages};
 use crate::script::symbol_id::{FunctionId, InstanceId};
@@ -18,42 +18,31 @@ pub struct StartStateAction {
 }
 
 pub fn start_start_state_action(
-    mut commands: Commands,
     gothic_script: Res<ScriptResource>,
+    runtime: Option<Res<ScriptFlowRuntime>>,
     messages: Res<ScriptMessages>,
-    mut npcs: Query<
-        (
-            Entity,
-            &GameNpc,
-            &StartStateAction,
-            Option<&mut RoutineExecutor>,
-        ),
-        Added<StartStateAction>,
-    >,
+    npcs: Query<(&GameNpc, &StartStateAction), Added<StartStateAction>>,
 ) {
     let _perf = perf_debug!();
-    let mut script = gothic_script.lock();
-    for (entity, npc, action, mut executor) in &mut npcs {
+    let Some(runtime) = runtime else {
+        return;
+    };
+    for (npc, action) in &npcs {
         let instance = npc.instance_id();
-        if script.npc_state(instance).is_some_and(|npc| npc.live.dead) {
-            commands.entity(entity).remove::<ExecutingActionMarker>();
-            continue;
-        }
-        if let Some(executor) = start_ai_state(
-            &mut script,
+        runtime.send_npc_event(
             instance,
-            executor.as_deref_mut(),
-            action.state,
-            action.other,
-        ) {
-            commands.entity(entity).insert(executor);
-        }
+            NpcEvent::StartState {
+                state: action.state,
+                other: action.other,
+            },
+        );
         // `zs_attack_loop` is the retail trigger for the fight, but it can end
         // before reaching `AI_Attack` when the ai variables are not initialised,
         // so starting the state also requests the attack. The request lands
         // behind the actions the start hook queued.
         if let Some(target) = action.other
-            && script
+            && gothic_script
+                .lock()
                 .call_get_name(action.state.symbol())
                 .eq_ignore_ascii_case("zs_attack")
         {

@@ -32,10 +32,9 @@ use crate::npc_actions::{
 };
 use armor::{materialize_armor_visuals, sync_npc_armor_visual};
 use routines::{
-    NpcRoutineCheckState, apply_look_at, apply_turn_to_npc, end_removed_routine_entries,
-    move_along_path, pause_talking_npc_routine, release_npc_freepoints, restore_routine_stand,
-    run_routine_loops, start_npc_start_ai_states, sync_script_freepoints,
-    update_npc_routine_entries, update_npc_routines, update_routine_executors,
+    NpcRoutineCheckState, apply_look_at, apply_turn_to_npc, move_along_path,
+    release_npc_freepoints, restore_routine_stand, sync_script_freepoints,
+    update_npc_routine_entries, update_npc_routines,
 };
 use script_animation::apply_scripted_animations;
 use weapons::{
@@ -47,9 +46,8 @@ pub use health::NpcHealth;
 pub use overlay::overlay_scheme;
 pub use overlay::{AnimationFiles, NpcOverlay, NpcTalentOverlay, talent_overlay_for};
 pub use routines::{
-    NPC_BODY_Y_OFFSET, NpcLookAt, NpcPath, NpcRoutineState, NpcWalkMode, RoutineExecutor,
-    WayPoints, has_animation, queue_named_animation, queue_root_motion_animation,
-    queue_stand_animation, start_ai_state,
+    NPC_BODY_Y_OFFSET, NpcLookAt, NpcPath, NpcRoutineState, NpcWalkMode, WayPoints, has_animation,
+    queue_named_animation, queue_root_motion_animation, queue_stand_animation,
 };
 pub use weapons::{NpcEquippedWeapon, NpcWeaponMode, NpcWeaponSlots};
 
@@ -61,16 +59,6 @@ impl Plugin for NpcRoutinesPlugin {
         app.init_resource::<AnimationFiles>();
         app.add_systems(Startup, overlay::load_animation_files);
         app.init_resource::<NpcRoutineCheckState>();
-        // State hooks queue their actions through the script bridge; flush those
-        // requests before the action enqueue systems so the busy predicate sees
-        // them in the update the state started.
-        app.configure_sets(
-            Update,
-            ScriptOutputFlush
-                .after(update_routine_executors)
-                .after(start_npc_start_ai_states)
-                .after(end_removed_routine_entries),
-        );
         app.add_observer(remove_actions_on_marker_removed);
         app.add_systems(
             Update,
@@ -90,22 +78,8 @@ impl Plugin for NpcRoutinesPlugin {
             (
                 (update_npc_routine_entries, update_npc_routines).chain(),
                 clear_npc_actions,
-                start_npc_start_ai_states.after(update_routine_executors),
-                end_removed_routine_entries.after(update_npc_routine_entries),
-                update_routine_executors.after(update_npc_routine_entries),
-                run_routine_loops
-                    .after(update_routine_executors)
-                    .after(end_removed_routine_entries)
-                    // The state start hook queues its first action through the
-                    // script bridge; run the loop after that action is queued so
-                    // the busy predicate sees it. Otherwise a state whose start
-                    // hook moves the npc (zs_mm_hunt) ends on its first loop.
-                    .after(enqueue_wait_actions),
                 apply_scripted_animations,
                 restore_routine_stand
-                    .after(update_routine_executors)
-                    .after(run_routine_loops)
-                    .after(end_removed_routine_entries)
                     .after(apply_scripted_animations)
                     // A stale item-pose restore must not win over the stand reset
                     // when the state (and the item use) ends.
@@ -123,7 +97,6 @@ impl Plugin for NpcRoutinesPlugin {
                         enqueue_use_mob_actions,
                         enqueue_use_item_state_actions,
                         enqueue_wait_actions,
-                        pause_talking_npc_routine,
                     )
                         .chain()
                         .after(clear_npc_actions),
@@ -183,8 +156,6 @@ impl Plugin for NpcRoutinesPlugin {
         app.add_systems(
             Update,
             release_npc_freepoints
-                .after(update_routine_executors)
-                .after(run_routine_loops)
                 .after(advance_game_time)
                 .after(ScriptChangesApplied)
                 .run_if(in_state(AppState::InGame)),

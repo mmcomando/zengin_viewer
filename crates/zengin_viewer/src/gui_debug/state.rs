@@ -5,7 +5,7 @@ use zengin_lib::PlayerCharacter;
 use zengin_lib::WorldEntityMarker;
 use zengin_lib::{
     GameChest, GameItem, GameMob, GameMover, GameNpc, MobBase, MobPose, NpcEquippedWeapon,
-    NpcHealth, NpcWeaponMode, RoutineExecutor,
+    NpcFlowStateMarker, NpcHealth, NpcWeaponMode,
 };
 use zengin_lib::{NpcBodyRootOffset, NpcModel};
 
@@ -121,7 +121,7 @@ pub(crate) type EntityQueryItem<'a> = (
         Option<&'a NpcHealth>,
         Option<&'a NpcWeaponMode>,
         Option<&'a NpcEquippedWeapon>,
-        Option<&'a RoutineExecutor>,
+        Option<&'a NpcFlowStateMarker>,
     ),
     (
         Option<&'a GameItem>,
@@ -163,7 +163,7 @@ pub(crate) struct DetailsData<'a> {
     pub(crate) npc_health: Option<&'a NpcHealth>,
     pub(crate) npc_weapon_mode: Option<&'a NpcWeaponMode>,
     pub(crate) npc_equipped_weapon: Option<&'a NpcEquippedWeapon>,
-    pub(crate) npc_routine_executor: Option<&'a RoutineExecutor>,
+    pub(crate) npc_routine_executor: Option<&'a NpcFlowStateMarker>,
     pub(crate) item: Option<&'a GameItem>,
     pub(crate) chest: Option<&'a GameChest>,
     pub(crate) mob: Option<&'a GameMob>,

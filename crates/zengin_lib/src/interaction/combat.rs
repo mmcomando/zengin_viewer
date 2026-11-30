@@ -13,13 +13,14 @@ use crate::gameplay::objects::NpcModel;
 use crate::gui::GameLog;
 use crate::instance_index::InstanceIndex;
 use crate::npc_actions::{ExecutingActionMarker, NpcActionQueue};
+use crate::npc_flow::NpcFlowRegistry;
 use crate::npc_routines::NpcPath;
 use crate::npc_routines::{
     AnimationFiles, NpcEquippedWeapon, NpcLookAt, NpcOverlay, NpcWeaponMode,
 };
 use crate::resources::CachedAssetHandles;
 use crate::save::format::SavedObjectBuilder;
-use crate::script::async_runtime::{ScriptDamageEvent, ScriptFlowRuntime};
+use crate::script::async_runtime::{NpcEvent, ScriptDamageEvent, ScriptFlowRuntime};
 use crate::script::component::ScriptResource;
 use crate::script::manager::AttackKind;
 use crate::script::state::DamageResolved;
@@ -289,7 +290,7 @@ pub fn script_npc_deaths(
     let requests = gothic_script.lock().drain_npc_deaths();
     for (instance_id, killer) in requests {
         let Some(&entity) = index.npcs(instance_id).first() else {
-            run_death_state(&worker, instance_id, killer);
+            run_death_state_without_flow(&worker, instance_id, killer);
             info!("Npc({}) died without an entity", instance_id.value());
             continue;
         };
@@ -311,6 +312,8 @@ pub fn handle_npc_death(
     mut visibility: MessageWriter<VisibilityRefresh>,
     mut selection: ResMut<Selection>,
     worker: Res<ScriptCallWorker>,
+    runtime: Option<Res<ScriptFlowRuntime>>,
+    flows: Option<Res<NpcFlowRegistry>>,
     mut commands: Commands,
     mut handled: Local<HashSet<InstanceId>>,
     mut npcs: Query<NpcDeathQueryData, (Without<PlayerCharacter>, Without<NpcCorpseMarker>)>,
@@ -333,7 +336,15 @@ pub fn handle_npc_death(
         }
         // Run the script death state while the npc still has a position, then
         // clear it: script liveness checks read both flags.
-        run_death_state(&worker, npc_id, death.killer);
+        let killer = death.killer;
+        if flows.as_ref().is_some_and(|flows| flows.contains(npc_id))
+            && let Some(runtime) = runtime.as_deref()
+        {
+            runtime.send_npc_event(npc_id, NpcEvent::Died { killer });
+        } else {
+            // No active visual to own the flow, run the state directly.
+            run_death_state_without_flow(&worker, npc_id, killer);
+        }
         visibility.write(VisibilityRefresh);
         let position = death.position;
         // Only the drawn weapon drops on the ground; sheathed weapons stay in
@@ -379,8 +390,12 @@ pub fn handle_npc_death(
 
 /// Runs the `zs_dead` state on the worker and clears the position and equipped
 /// weapons afterwards, in one operation so liveness checks never observe a
-/// half-dead npc.
-fn run_death_state(worker: &ScriptCallWorker, npc_id: InstanceId, killer: Option<InstanceId>) {
+/// half-dead npc. Used when no npc flow owns the instance.
+fn run_death_state_without_flow(
+    worker: &ScriptCallWorker,
+    npc_id: InstanceId,
+    killer: Option<InstanceId>,
+) {
     worker.run(move |script| {
         script.call_death_state(npc_id, killer);
         let mut state = script.npc_state_mut(npc_id);

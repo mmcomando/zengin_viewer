@@ -3,8 +3,8 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 
 use super::futures::{
-    SleepClock, SleepFuture, WaitDamageEvent, WaitDialogEvent, WaitInput, WaitNpcEvent,
-    WaitVisibility,
+    NpcWake, SleepClock, SleepFuture, WaitDamageEvent, WaitDialogEvent, WaitInput, WaitNpcEvent,
+    WaitNpcEventOrSleep, WaitVisibility,
 };
 use super::shared::RuntimeShared;
 use super::types::{NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction};
@@ -80,6 +80,16 @@ impl ScriptRuntimeContext {
         }
     }
 
+    /// Waits for the next npc event or `seconds` of real time, whichever comes
+    /// first.
+    pub fn wait_npc_event_or_sleep_real(
+        &self,
+        instance: InstanceId,
+        seconds: f64,
+    ) -> impl Future<Output = NpcWake> {
+        WaitNpcEventOrSleep::new(&self.shared, instance, seconds)
+    }
+
     /// In-game minutes since day 1, 00:00.
     pub fn absolute_minutes(&self) -> u32 {
         self.shared.absolute_minutes.load(Ordering::Relaxed)
@@ -88,6 +98,11 @@ impl ScriptRuntimeContext {
     /// In-game minutes since midnight.
     pub fn minutes_of_day(&self) -> u32 {
         self.shared.minutes_of_day.load(Ordering::Relaxed)
+    }
+
+    /// Real elapsed seconds since the runtime started.
+    pub fn real_seconds(&self) -> f64 {
+        f64::from_bits(self.shared.real_clock_seconds.load(Ordering::Relaxed))
     }
 
     /// Asks the ECS to rebuild the sight cache before the next perception scan.
