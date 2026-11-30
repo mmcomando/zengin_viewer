@@ -6,11 +6,9 @@ use bevy::prelude::*;
 
 use super::combat::NpcHitQueryData;
 use super::selection::{HitColliderOwner, Selection};
-use super::{DamageTargetData, NpcDied, deal_damage};
 use crate::GameNpc;
-use crate::gui::GameLog;
-use crate::npc_routines::AnimationFiles;
-use crate::resources::{ARROW, CachedAssetHandles, NPC_BODY, NamedModels, ZenGinModelComponent};
+use crate::resources::{ARROW, NPC_BODY, NamedModels, ZenGinModelComponent};
+use crate::script::async_runtime::{ScriptDamageEvent, ScriptFlowRuntime};
 use crate::script::component::ScriptResource;
 use crate::script::manager::AttackKind;
 use crate::script::symbol_id::InstanceId;
@@ -214,15 +212,13 @@ fn arrow_hits(
     arrows: Query<(&Arrow, &GlobalTransform)>,
     hit_colliders: Query<&HitColliderOwner>,
     mut npcs: Query<NpcHitQueryData>,
-    gothic_script: Res<ScriptResource>,
-    files: Res<AnimationFiles>,
-    mut handles: ResMut<CachedAssetHandles>,
-    asset_server: Res<AssetServer>,
-    mut game_log: ResMut<GameLog>,
-    mut npc_died: MessageWriter<NpcDied>,
+    runtime: Option<Res<ScriptFlowRuntime>>,
     mut commands: Commands,
 ) {
     let _perf = perf_debug!();
+    let Some(runtime) = runtime else {
+        return;
+    };
     for contact in contacts.read() {
         let (arrow_entity, hit_entity) = if arrows.contains(contact.collider1) {
             (contact.collider1, contact.collider2)
@@ -238,9 +234,7 @@ fn arrow_hits(
         let hit_entity = hit_colliders
             .get(hit_entity)
             .map_or(hit_entity, |collider| collider.owner);
-        let Ok((npc, global_tr, npc_model, overlay, controller, reaction, is_player)) =
-            npcs.get_mut(hit_entity)
-        else {
+        let Ok((npc, global_tr, .., is_player)) = npcs.get_mut(hit_entity) else {
             continue;
         };
         // Right after spawn the arrow overlaps the shooter's own hit volume,
@@ -248,28 +242,14 @@ fn arrow_hits(
         if arrow_tr.translation().distance(arrow.spawn_origin) < ARROW_MIN_HIT_DISTANCE {
             continue;
         }
-        let target_data = DamageTargetData {
-            npc,
-            global_tr,
-            model: npc_model,
-            overlay,
-            controller,
-            reaction,
+        runtime.forward_damage_event(ScriptDamageEvent {
+            target: hit_entity,
+            target_instance: npc.instance_id(),
+            shooter: arrow.shooter,
+            attack: AttackKind::Ranged(arrow.weapon),
             is_player,
-        };
-        deal_damage(
-            &mut commands,
-            hit_entity,
-            target_data,
-            AttackKind::Ranged(arrow.weapon),
-            arrow.shooter,
-            &gothic_script,
-            &files,
-            &mut handles,
-            &asset_server,
-            &mut game_log,
-            &mut npc_died,
-        );
+            position: global_tr.translation(),
+        });
         commands.entity(arrow_entity).despawn();
     }
 }

@@ -17,8 +17,10 @@ use crate::npc_routines::{
 };
 use crate::resources::CachedAssetHandles;
 use crate::save::format::SavedObjectBuilder;
+use crate::script::async_runtime::{ScriptDamageEvent, ScriptFlowRuntime};
 use crate::script::component::ScriptResource;
 use crate::script::manager::AttackKind;
+use crate::script::state::DamageResolved;
 use crate::script::state::WeaponMode;
 use crate::script::symbol_id::InstanceId;
 use crate::{GameNpc, NpcCorpseMarker, VisibilityRefresh};
@@ -75,19 +77,16 @@ pub struct MeleeHit {
 /// [`MeleeHit`] arrives. A swing without a selected npc hits nothing. The npc
 /// dies when its hitpoints reach 0.
 pub fn melee_swing_hit(
-    mut commands: Commands,
     mut hits: MessageReader<MeleeHit>,
     selection: Res<Selection>,
     mut npcs: Query<NpcHitQueryData, Without<PlayerCharacter>>,
     player_npc: Query<&GameNpc, With<PlayerCharacter>>,
-    gothic_script: Res<ScriptResource>,
-    files: Res<AnimationFiles>,
-    mut handles: ResMut<CachedAssetHandles>,
-    asset_server: Res<AssetServer>,
-    mut game_log: ResMut<GameLog>,
-    mut npc_died: MessageWriter<NpcDied>,
+    runtime: Option<Res<ScriptFlowRuntime>>,
 ) {
     let _perf = perf_debug!();
+    let Some(runtime) = runtime else {
+        return;
+    };
     for hit in hits.read() {
         // Npc swings are handled by `npc_melee_swing_hit`.
         if !player_npc.contains(hit.shooter) {
@@ -99,38 +98,20 @@ pub fn melee_swing_hit(
         let Some(target) = selection.target else {
             continue;
         };
-        let Ok((npc, global_tr, npc_model, overlay, controller, reaction, is_player)) =
-            npcs.get_mut(target)
-        else {
+        let Ok((npc, global_tr, .., is_player)) = npcs.get_mut(target) else {
             continue;
-        };
-        let target_data = DamageTargetData {
-            npc,
-            global_tr,
-            model: npc_model,
-            overlay,
-            controller,
-            reaction,
-            is_player,
         };
         let Ok(player_npc) = player_npc.single() else {
             continue;
         };
-        let player_id = player_npc.instance_id();
-
-        deal_damage(
-            &mut commands,
+        runtime.forward_damage_event(ScriptDamageEvent {
             target,
-            target_data,
-            AttackKind::Melee,
-            player_id,
-            &gothic_script,
-            &files,
-            &mut handles,
-            &asset_server,
-            &mut game_log,
-            &mut npc_died,
-        );
+            target_instance: npc.instance_id(),
+            shooter: player_npc.instance_id(),
+            attack: AttackKind::Melee,
+            is_player,
+            position: global_tr.translation(),
+        });
     }
 }
 
@@ -138,20 +119,18 @@ pub fn melee_swing_hit(
 /// hitpoints are floored at one, it never dies.
 #[allow(clippy::too_many_arguments, clippy::cognitive_complexity)]
 pub fn npc_melee_swing_hit(
-    mut commands: Commands,
     mut hits: MessageReader<MeleeHit>,
     index: Res<InstanceIndex>,
     shooters: Query<(&GameNpc, &GlobalTransform), Without<PlayerCharacter>>,
     mut targets: Query<NpcHitQueryData>,
     transforms: Query<&GlobalTransform>,
     gothic_script: Res<ScriptResource>,
-    files: Res<AnimationFiles>,
-    mut handles: ResMut<CachedAssetHandles>,
-    asset_server: Res<AssetServer>,
-    mut game_log: ResMut<GameLog>,
-    mut npc_died: MessageWriter<NpcDied>,
+    runtime: Option<Res<ScriptFlowRuntime>>,
 ) {
     let _perf = perf_debug!();
+    let Some(runtime) = runtime else {
+        return;
+    };
     for hit in hits.read() {
         let Ok((npc, npc_tr)) = shooters.get(hit.shooter) else {
             // Player swings are handled by `melee_swing_hit`.
@@ -194,133 +173,66 @@ pub fn npc_melee_swing_hit(
             continue;
         }
 
-        let Ok((target_npc, target_gt, model, overlay, controller, reaction, is_player)) =
-            targets.get_mut(target_entity)
-        else {
+        let Ok((target_npc, target_gt, .., is_player)) = targets.get_mut(target_entity) else {
             warn!(
                 "Npc({}) melee hit ignored: target({target_id}) is not a damageable entity",
                 attacker_id.value()
             );
             continue;
         };
-        let target_data = DamageTargetData {
-            npc: target_npc,
-            global_tr: target_gt,
-            model,
-            overlay,
-            controller,
-            reaction,
+        runtime.forward_damage_event(ScriptDamageEvent {
+            target: target_entity,
+            target_instance: target_npc.instance_id(),
+            shooter: attacker_id,
+            attack: AttackKind::Melee,
             is_player,
-        };
-        deal_damage(
-            &mut commands,
-            target_entity,
-            target_data,
-            AttackKind::Melee,
-            attacker_id,
-            &gothic_script,
-            &files,
-            &mut handles,
-            &asset_server,
-            &mut game_log,
-            &mut npc_died,
-        );
-    }
-}
-
-/// Damage application shared by every melee and ranged hit path, regardless
-/// of whether the victim is the player or an npc. Changes the hitpoints, logs,
-/// plays the `T_GOTHIT` hit reaction and emits `NpcDied` when an npc's
-/// hitpoints reach 0. The player's hitpoints are floored at one, it never dies.
-/// Logs a warn when the victim has no hitpoints data or either side has no
-/// combat stats.
-#[allow(clippy::too_many_arguments, clippy::cognitive_complexity)]
-pub fn deal_damage(
-    commands: &mut Commands,
-    target: Entity,
-    target_data: DamageTargetData,
-    attack: AttackKind,
-    shooter_id: InstanceId,
-    gothic_script: &Res<ScriptResource>,
-    files: &AnimationFiles,
-    handles: &mut CachedAssetHandles,
-    asset_server: &AssetServer,
-    game_log: &mut GameLog,
-    npc_died: &mut MessageWriter<NpcDied>,
-) {
-    let target_id = target_data.npc.instance_id();
-    let (damage, hitpoints, shooter_is_player) = {
-        let mut script = gothic_script.lock();
-        if !target_data.is_player && script.npc_state(target_id).is_some_and(|npc| npc.live.dead) {
-            return;
-        }
-        let shooter_is_player = script.player_instance() == Some(shooter_id);
-        let Some(damage) = script.combat_damage(shooter_id, target_id, attack) else {
-            warn!(
-                "Damage ignored: no combat stats for attacker({}) or target({target_id})",
-                shooter_id.value()
-            );
-            return;
-        };
-        let Some(hitpoints) = script.change_hitpoints(target_id, -damage) else {
-            warn!(
-                "Damage ignored: no hitpoints data for instance({})",
-                target_id.value()
-            );
-            return;
-        };
-        script.npc_state_mut(target_id).live.last_hitter = Some(shooter_id);
-        let hitpoints = if target_data.is_player && hitpoints < 1 {
-            // The player never dies: the damage is applied but the hitpoints
-            // floor at one.
-            script
-                .change_hitpoints(target_id, 1 - hitpoints)
-                .unwrap_or(hitpoints)
-        } else {
-            hitpoints
-        };
-        if !target_data.is_player && hitpoints > 0 {
-            script.run_damage_perception(target_id, shooter_id);
-        }
-        (damage, hitpoints, shooter_is_player)
-    };
-    if target_data.is_player {
-        game_log.add(format!("Took {damage} damage"));
-    } else if shooter_is_player {
-        game_log.add(format!("Dealt {damage} damage"));
-    }
-    play_hit_reaction(
-        commands,
-        target,
-        target_data.model,
-        target_data.overlay,
-        target_data.controller,
-        target_data.reaction,
-        files,
-        handles,
-        asset_server,
-    );
-    if !target_data.is_player && hitpoints <= 0 {
-        npc_died.write(NpcDied {
-            entity: target,
-            instance_id: target_id,
-            killer: Some(shooter_id),
-            position: target_data.global_tr.translation(),
+            position: target_gt.translation(),
         });
     }
 }
 
-/// The target data [`deal_damage`] needs, gathered from the target query by the
-/// caller (the query item is destructured into it). Carries `is_player` so the
-/// same function applies hits to the player and to npcs.
-pub struct DamageTargetData<'a> {
-    pub npc: &'a GameNpc,
-    pub global_tr: &'a GlobalTransform,
-    pub model: &'a NpcModel,
-    pub overlay: Option<&'a NpcOverlay>,
-    pub controller: Option<Mut<'a, AnimationController>>,
-    pub reaction: Option<&'a NpcHitReaction>,
-    pub is_player: bool,
+/// Applies the script damage result to the ECS: log, hit reaction and death.
+#[allow(clippy::too_many_arguments)]
+pub fn apply_damage_resolved(
+    mut resolved: MessageReader<DamageResolved>,
+    mut commands: Commands,
+    mut targets: Query<NpcHitQueryData>,
+    files: Res<AnimationFiles>,
+    mut handles: ResMut<CachedAssetHandles>,
+    asset_server: Res<AssetServer>,
+    mut game_log: ResMut<GameLog>,
+    mut npc_died: MessageWriter<NpcDied>,
+) {
+    let _perf = perf_debug!();
+    for message in resolved.read() {
+        if message.is_player {
+            game_log.add(format!("Took {} damage", message.damage));
+        } else if message.shooter_is_player {
+            game_log.add(format!("Dealt {} damage", message.damage));
+        }
+        if let Ok((_, _, model, overlay, controller, reaction, _)) = targets.get_mut(message.target)
+        {
+            play_hit_reaction(
+                &mut commands,
+                message.target,
+                model,
+                overlay,
+                controller,
+                reaction,
+                &files,
+                &mut handles,
+                &asset_server,
+            );
+        }
+        if !message.is_player && message.hitpoints <= 0 {
+            npc_died.write(NpcDied {
+                entity: message.target,
+                instance_id: message.target_instance,
+                killer: Some(message.shooter),
+                position: message.position,
+            });
+        }
+    }
 }
 
 /// Removes the drawn weapon from the dead npc's inventory and queues it on the

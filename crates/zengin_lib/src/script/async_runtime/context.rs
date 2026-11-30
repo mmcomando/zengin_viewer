@@ -2,9 +2,11 @@ use std::future::Future;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 
-use super::futures::{SleepClock, SleepFuture, WaitDialogEvent, WaitInput, WaitVisibility};
+use super::futures::{
+    SleepClock, SleepFuture, WaitDamageEvent, WaitDialogEvent, WaitInput, WaitVisibility,
+};
 use super::shared::RuntimeShared;
-use super::types::{ScriptDialogEvent, ScriptInputAction};
+use super::types::{ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction};
 use crate::script::state::{PrintLine, ScriptMessages, VisibilityRequest};
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::ScriptWorkerHandle;
@@ -58,6 +60,13 @@ impl ScriptRuntimeContext {
     /// Waits for the next dialog event forwarded by the ECS.
     pub fn next_dialog_event(&self) -> impl Future<Output = ScriptDialogEvent> {
         WaitDialogEvent {
+            shared: Arc::clone(&self.shared),
+        }
+    }
+
+    /// Waits for the next damage request forwarded by the ECS.
+    pub fn next_damage_event(&self) -> impl Future<Output = ScriptDamageEvent> {
+        WaitDamageEvent {
             shared: Arc::clone(&self.shared),
         }
     }

@@ -18,13 +18,13 @@ use crate::npc_routines::{
 use crate::script::component::ScriptResource;
 use crate::script::journal::{JournalAction, JournalChange, JournalSection, JournalStatus};
 use crate::script::state::{
-    AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
-    DialogClosed, DialogExecuted, DialogLine, DialogOpened, DialogOptionsChanged, GotoChange,
-    GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged, ItemEntitiesChanged, NpcChanged,
-    NpcEntitiesChanged, OverlayChange, OverlayRequest, PassivePerception, PrintLine,
-    ProcessInfosChange, RoutineEntry, ScreenMessage, ScriptMessages, ScriptSound, SetGameTime,
-    StandUpChange, StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange,
-    VisibilityRequest, WaitChange, WeaponMode,
+    AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange,
+    DamageResolved, DialogClose, DialogClosed, DialogExecuted, DialogLine, DialogOpened,
+    DialogOptionsChanged, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged,
+    ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged, OverlayChange, OverlayRequest,
+    PassivePerception, PrintLine, ProcessInfosChange, RoutineEntry, ScreenMessage, ScriptMessages,
+    ScriptSound, SetGameTime, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange,
+    UseItemStateChange, UseMobChange, VisibilityRequest, WaitChange, WeaponMode,
 };
 use crate::world_spawn::WorldSpawnMessages;
 use dev_util::external_messages::{ExternalMessageAppExt, pump_external_messages};
@@ -69,6 +69,7 @@ impl Plugin for ScriptBridgePlugin {
             dialog_options: app.add_external_message::<DialogOptionsChanged>(),
             dialog_executed: app.add_external_message::<DialogExecuted>(),
             dialog_closed: app.add_external_message::<DialogClosed>(),
+            damage_resolved: app.add_external_message::<DamageResolved>(),
         };
         app.insert_resource(messages);
 

@@ -25,13 +25,13 @@ pub use instances::{
     DialogChoice, DialogRoot, ItemRuntime, NpcCheckInfo, NpcRuntime, RoutineEntry, RoutineFunctions,
 };
 pub use messages::{
-    AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
-    DialogClosed, DialogExecuted, DialogLine, DialogOpened, DialogOptionsChanged, GotoChange,
-    GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged, ItemEntitiesChanged, NpcChanged,
-    NpcEntitiesChanged, OverlayChange, PassivePerception, PrintLine, ProcessInfosChange,
-    RoutineExchange, ScreenMessage, ScriptSound, SetGameTime, SpawnItem, SpawnNpc, StandUpChange,
-    StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange,
-    VisibilityRequest, WaitChange,
+    AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange,
+    DamageResolved, DialogClose, DialogClosed, DialogExecuted, DialogLine, DialogOpened,
+    DialogOptionsChanged, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged,
+    ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged, OverlayChange, PassivePerception,
+    PrintLine, ProcessInfosChange, RoutineExchange, ScreenMessage, ScriptSound, SetGameTime,
+    SpawnItem, SpawnNpc, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange,
+    UseItemStateChange, UseMobChange, VisibilityRequest, WaitChange,
 };
 pub use random::{CombatRandom, ScriptRandom};
 pub use weapons::{ITEM_MAINFLAG_ARMOR, OverlayRequest, WeaponClass, WeaponKind, WeaponMode};
@@ -457,6 +457,8 @@ pub struct ScriptMessages {
     pub dialog_executed: ExternalMessageSender<DialogExecuted>,
     /// The dialog flow closed the conversation.
     pub dialog_closed: ExternalMessageSender<DialogClosed>,
+    /// Results of hits whose script damage calculation ran on the worker.
+    pub damage_resolved: ExternalMessageSender<DamageResolved>,
 }
 
 impl ScriptMessages {
@@ -492,6 +494,7 @@ impl ScriptMessages {
         self.dialog_options.clear();
         self.dialog_executed.clear();
         self.dialog_closed.clear();
+        self.damage_resolved.clear();
     }
 }
 

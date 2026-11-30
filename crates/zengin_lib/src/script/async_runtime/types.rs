@@ -1,6 +1,8 @@
 use bevy::ecs::entity::Entity;
+use bevy::math::Vec3;
 use input_core::{GameplayAction, GuiAction, SharedAction};
 
+use crate::script::manager::AttackKind;
 use crate::script::symbol_id::{FunctionId, InstanceId};
 
 /// Input action forwarded from the ECS to runtime futures.
@@ -53,4 +55,15 @@ pub enum ScriptDialogEvent {
         trade: bool,
     },
     Closed,
+}
+
+/// A hit whose script damage calculation runs on the worker.
+#[derive(Debug, Clone, Copy)]
+pub struct ScriptDamageEvent {
+    pub target: Entity,
+    pub target_instance: InstanceId,
+    pub shooter: InstanceId,
+    pub attack: AttackKind,
+    pub is_player: bool,
+    pub position: Vec3,
 }

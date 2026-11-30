@@ -5,6 +5,7 @@ pub(crate) mod selection;
 
 pub(crate) mod actions;
 pub(crate) mod combat;
+pub(crate) mod damage_flow;
 pub(crate) mod debug;
 pub(crate) mod loot;
 pub(crate) mod player_mob;
@@ -12,7 +13,6 @@ pub(crate) mod player_mob_use;
 
 use bevy::prelude::*;
 
-pub use combat::{DamageTargetData, deal_damage};
 pub use combat::{MeleeHit, NpcDied};
 pub use debug::{grant_test_items, seed_test_journal};
 
@@ -31,7 +31,9 @@ impl Plugin for PlayerInteractionPlugin {
         app.add_systems(
             Update,
             (
+                damage_flow::seed_damage_flow,
                 combat::npc_melee_swing_hit,
+                combat::apply_damage_resolved,
                 crate::npc_hit_reaction_end,
                 combat::drop_npc_death_weapon,
                 player_mob::start_auto_end_release

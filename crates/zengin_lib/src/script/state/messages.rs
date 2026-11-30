@@ -335,3 +335,16 @@ pub struct DialogExecuted {
 /// The flow closed the conversation.
 #[derive(Debug, Clone, Copy, Message)]
 pub struct DialogClosed;
+
+/// Result of a hit whose script damage calculation ran on the worker.
+#[derive(Debug, Clone, Copy, Message)]
+pub struct DamageResolved {
+    pub target: Entity,
+    pub target_instance: InstanceId,
+    pub shooter: InstanceId,
+    pub damage: i32,
+    pub hitpoints: i32,
+    pub shooter_is_player: bool,
+    pub is_player: bool,
+    pub position: Vec3,
+}
