@@ -21,6 +21,7 @@ use crate::script::component::ScriptResource;
 use crate::script::state::BS_ITEMINTERACT;
 use crate::script::string_value::StringCanon;
 use crate::script::symbol_id::InstanceId;
+use crate::script::worker::ScriptCallWorker;
 use crate::{
     AnimationController, AnimationEnds, AnimationGraph, AutoAnimSequencer, animation_name_from_path,
 };
@@ -522,16 +523,15 @@ pub fn advance_item_use_animations(
 
 /// Mirrors the item pose onto the body state reported to the scripts.
 pub fn sync_npc_item_body_state(
-    gothic_script: Option<Res<ScriptResource>>,
+    worker: Option<Res<ScriptCallWorker>>,
     added: Query<(&GameNpc, &NpcItemUse), Added<NpcItemUse>>,
     mut removed: RemovedComponents<NpcItemUse>,
     npcs: Query<(&GameNpc, Option<&NpcMobUse>)>,
 ) {
     let _perf = perf_debug!();
-    let Some(gothic_script) = gothic_script else {
+    let Some(worker) = worker else {
         return;
     };
-    let mut script = gothic_script.lock();
     for entity in removed.read() {
         let Ok((npc, mob_use)) = npcs.get(entity) else {
             continue;
@@ -540,10 +540,12 @@ pub fn sync_npc_item_body_state(
         if mob_use.is_some() {
             continue;
         }
-        script.set_npc_body_state(npc.instance_id(), None);
+        let instance = npc.instance_id();
+        worker.run(move |script| script.set_npc_body_state(instance, None));
     }
     for (npc, _) in &added {
-        script.set_npc_body_state(npc.instance_id(), Some(BS_ITEMINTERACT));
+        let instance = npc.instance_id();
+        worker.run(move |script| script.set_npc_body_state(instance, Some(BS_ITEMINTERACT)));
         debug!(
             "npc({}) body state({BS_ITEMINTERACT}) for item use",
             npc.instance_id()

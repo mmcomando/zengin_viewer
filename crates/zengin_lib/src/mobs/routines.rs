@@ -1,17 +1,17 @@
 use super::*;
+use crate::script::worker::ScriptCallWorker;
 
 /// Mirrors the used mob onto the npc body state reported to the scripts.
 pub(super) fn sync_npc_body_state(
-    gothic_script: Option<Res<ScriptResource>>,
+    worker: Option<Res<ScriptCallWorker>>,
     added: Query<(&GameNpc, &NpcMobUse), Added<NpcMobUse>>,
     mut removed: RemovedComponents<NpcMobUse>,
     npcs: Query<(&GameNpc, Option<&NpcMobUse>, Option<&NpcItemUse>)>,
 ) {
     let perf = perf_debug!();
-    let Some(gothic_script) = gothic_script else {
+    let Some(worker) = worker else {
         return;
     };
-    let mut script = gothic_script.lock();
     for entity in removed.read() {
         perf.increment_tag("removed", 1);
         // Despawned npcs keep no script state, and a switched mob still has its
@@ -24,24 +24,28 @@ pub(super) fn sync_npc_body_state(
             perf.increment_tag("removed_switched", 1);
             continue;
         }
+        let instance = npc.instance_id();
         // An item pose keeps its body state; only a plain npc returns to stand.
         if item_use.is_some() {
             perf.increment_tag("removed_item_use", 1);
-            script.set_npc_body_state(npc.instance_id(), Some(BS_ITEMINTERACT));
+            worker.run(move |script| script.set_npc_body_state(instance, Some(BS_ITEMINTERACT)));
             continue;
         }
-        debug!("npc({}) body state cleared", npc.instance_id());
-        script.set_npc_body_state(npc.instance_id(), None);
+        debug!("npc({instance}) body state cleared");
+        worker.run(move |script| script.set_npc_body_state(instance, None));
     }
     for (npc, mob_use) in &added {
         perf.increment_tag("added", 1);
-        let body_state = script.scheme_body_state(mob_use.scheme.as_str());
-        debug!(
-            "npc({}) body state({body_state}) for mob({})",
-            npc.instance_id(),
-            mob_use.scheme
-        );
-        script.set_npc_body_state(npc.instance_id(), Some(body_state));
+        let instance = npc.instance_id();
+        let scheme = mob_use.scheme.clone();
+        worker.run(move |script| {
+            let body_state = script.scheme_body_state(scheme.as_str());
+            debug!(
+                "npc({instance}) body state({body_state}) for mob({})",
+                scheme.as_str()
+            );
+            script.set_npc_body_state(instance, Some(body_state));
+        });
     }
 }
 
