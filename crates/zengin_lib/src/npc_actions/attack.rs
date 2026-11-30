@@ -16,6 +16,7 @@ use crate::npc_routines::{NpcHealth, queue_root_motion_animation, queue_stand_an
 use crate::script::component::ScriptResource;
 use crate::script::state::WeaponMode;
 use crate::script::symbol_id::InstanceId;
+use crate::script::worker::ScriptCallWorker;
 use crate::{
     AnimationController, AnimationEnds, AutoAnimSequencer, DesiredAnimation, MeleeAttackKind,
     SetDesiredAnimation, is_melee_attack_animation,
@@ -56,6 +57,7 @@ impl AttackAction {
 pub fn start_attack_action(
     mut commands: Commands,
     gothic_script: Res<ScriptResource>,
+    worker: Res<ScriptCallWorker>,
     fight_ai: Res<FightAiResource>,
     targets: Query<(&GlobalTransform, Option<&NpcHealth>)>,
     mut npcs: Query<
@@ -75,7 +77,7 @@ pub fn start_attack_action(
             commands.entity(entity).remove::<ExecutingActionMarker>();
             continue;
         }
-        draw_melee_weapon(&gothic_script, npc.instance_id());
+        draw_melee_weapon(&worker, npc.instance_id());
         let fai_move = begin_attack_move(
             &mut action,
             npc.instance_id(),
@@ -329,21 +331,22 @@ fn random_side(rng: &mut Mt) -> MeleeAttackKind {
 
 /// Draws the melee weapon of an npc when it has one sheathed, unarmed npcs keep
 /// their fists.
-fn draw_melee_weapon(gothic_script: &ScriptResource, npc: InstanceId) {
-    let mut script = gothic_script.lock();
-    let (has_melee, mode) = script.npc_state(npc).map_or((false, None), |npc| {
-        (npc.equipment.melee.is_some(), npc.equipment.weapon_mode)
+fn draw_melee_weapon(worker: &ScriptCallWorker, npc: InstanceId) {
+    worker.run(move |script| {
+        let (has_melee, mode) = script.npc_state(npc).map_or((false, None), |npc| {
+            (npc.equipment.melee.is_some(), npc.equipment.weapon_mode)
+        });
+        if !has_melee {
+            debug!("npc({npc}) has no melee weapon, attacking unarmed");
+            return;
+        }
+        if mode == Some(WeaponMode::Melee) {
+            trace!("npc({npc}) melee weapon already drawn");
+            return;
+        }
+        info!("npc({npc}) drawing its melee weapon for the attack");
+        script.draw_weapon(npc, false);
     });
-    if !has_melee {
-        debug!("npc({npc}) has no melee weapon, attacking unarmed");
-        return;
-    }
-    if mode == Some(WeaponMode::Melee) {
-        trace!("npc({npc}) melee weapon already drawn");
-        return;
-    }
-    info!("npc({npc}) drawing its melee weapon for the attack");
-    script.draw_weapon(npc, false);
 }
 
 #[cfg(test)]
