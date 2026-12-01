@@ -79,6 +79,12 @@ pub struct JournalTopic {
     pub entries: Vec<String>,
 }
 
+/// Journal snapshot produced on the worker when the journal is opened.
+#[derive(Debug, Clone, Message)]
+pub struct RefreshJournalTopics {
+    pub topics: Vec<JournalTopic>,
+}
+
 /// All journal topics in creation order.
 #[derive(Debug, Default)]
 pub struct JournalManager {

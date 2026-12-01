@@ -23,11 +23,19 @@ impl Plugin for JournalUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<JournalMenuData>();
         app.init_resource::<JournalUiState>();
+        app.init_resource::<input::JournalTopicsPending>();
         app.add_systems(Startup, spawn::spawn_journal_root);
-        app.add_systems(OnEnter(AppState::InGame), load_journal_menu_data);
+        app.add_systems(
+            OnEnter(AppState::InGame),
+            (load_journal_menu_data, input::reset_journal_topics_pending),
+        );
         app.add_systems(
             Update,
-            (input::toggle_journal, input::handle_journal_input)
+            (
+                input::toggle_journal,
+                input::apply_journal_topics,
+                input::handle_journal_input,
+            )
                 .chain()
                 .run_if(in_state(AppState::InGame)),
         );

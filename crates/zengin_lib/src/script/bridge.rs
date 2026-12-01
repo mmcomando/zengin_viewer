@@ -17,7 +17,9 @@ use crate::npc_routines::{
     NpcWalkMode, NpcWeaponMode, overlay_scheme, talent_overlay_for,
 };
 use crate::script::component::ScriptResource;
-use crate::script::journal::{JournalAction, JournalChange, JournalSection, JournalStatus};
+use crate::script::journal::{
+    JournalAction, JournalChange, JournalSection, JournalStatus, RefreshJournalTopics,
+};
 use crate::script::state::{
     AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange,
     DamageResolved, DialogClose, DialogClosed, DialogExecuted, DialogLine, DialogOpened,
@@ -67,6 +69,7 @@ impl Plugin for ScriptBridgePlugin {
             svm: app.add_external_message::<SvmLine>(),
             passive_perception: app.add_external_message::<PassivePerception>(),
             journal_changes: app.add_external_message::<JournalChange>(),
+            refresh_journal_topics: app.add_external_message::<RefreshJournalTopics>(),
             game_time: app.add_external_message::<SetGameTime>(),
             visibility_requests: app.add_external_message::<VisibilityRequest>(),
             dialog_opened: app.add_external_message::<DialogOpened>(),

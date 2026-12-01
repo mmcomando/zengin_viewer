@@ -15,6 +15,7 @@ pub(crate) mod requests;
 pub(crate) mod strings;
 pub(crate) mod weapons;
 
+use crate::script::journal::RefreshJournalTopics;
 use crate::world_spawn::SpawnFromSavedObject;
 
 pub use body_state::{
@@ -435,6 +436,8 @@ pub struct ScriptMessages {
     pub passive_perception: ExternalMessageSender<PassivePerception>,
     /// Journal changes produced by the script (`Log_*` host functions).
     pub journal_changes: ExternalMessageSender<JournalChange>,
+    /// Journal snapshot produced on the worker when the journal opens.
+    pub refresh_journal_topics: ExternalMessageSender<RefreshJournalTopics>,
     /// `Wld_SetTime` requests produced by the script.
     pub game_time: ExternalMessageSender<SetGameTime>,
     /// Perception flows asking the ECS to rebuild an npc's sight cache.
@@ -482,6 +485,7 @@ impl ScriptMessages {
         self.svm.clear();
         self.passive_perception.clear();
         self.journal_changes.clear();
+        self.refresh_journal_topics.clear();
         self.game_time.clear();
         self.visibility_requests.clear();
         self.dialog_opened.clear();
