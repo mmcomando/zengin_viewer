@@ -628,12 +628,7 @@ impl NpcFlow {
         context
             .worker()
             .submit(move |script| {
-                script.call_death_state(instance, killer);
-                let mut state = script.npc_state_mut(instance);
-                state.live.position = None;
-                state.equipment.melee = None;
-                state.equipment.ranged = None;
-                state.equipment.weapon_mode = None;
+                script.finish_death(instance, killer);
             })
             .await?;
         self.running = None;

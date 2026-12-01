@@ -46,4 +46,17 @@ impl super::ScriptManager {
         // viewer despawns the npc, one step is enough for its one-time work.
         self.call_routine_loop(npc, functions);
     }
+
+    /// Runs the death state and clears the state the corpse no longer owns: its
+    /// position becomes invalid and the weapons leave its hands.
+    pub fn finish_death(&mut self, npc: InstanceId, killer: Option<InstanceId>) {
+        self.call_death_state(npc, killer);
+        let mut state = self.npc_state_mut(npc);
+        state.live.position = None;
+        // The corpse keeps its armor visual, but no weapon stays in its hand:
+        // the drawn one drops and the rest stays in the inventory.
+        state.equipment.melee = None;
+        state.equipment.ranged = None;
+        state.equipment.weapon_mode = None;
+    }
 }

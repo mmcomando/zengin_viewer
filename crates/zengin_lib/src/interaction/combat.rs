@@ -397,14 +397,7 @@ fn run_death_state_without_flow(
     killer: Option<InstanceId>,
 ) {
     worker.run(move |script| {
-        script.call_death_state(npc_id, killer);
-        let mut state = script.npc_state_mut(npc_id);
-        state.live.position = None;
-        // The corpse keeps its armor visual, but no weapon stays in its hand:
-        // the drawn one drops and the rest stays in the inventory.
-        state.equipment.melee = None;
-        state.equipment.ranged = None;
-        state.equipment.weapon_mode = None;
+        script.finish_death(npc_id, killer);
     });
 }
 
