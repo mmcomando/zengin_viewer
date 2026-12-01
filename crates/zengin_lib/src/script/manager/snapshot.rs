@@ -212,6 +212,7 @@ impl super::ScriptManager {
         // get their dialog roots; saved runtimes keep their own roots because
         // attaching only fills empty lists.
         self.load_dialogs_information();
+        self.load_svm_instances();
         // Entries are not saved, each npc's daily routine has to register its
         // `TA_Min` entries again.
         self.call_npc_routines();

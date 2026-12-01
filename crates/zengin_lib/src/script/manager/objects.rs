@@ -56,6 +56,28 @@ impl ScriptManager {
         ItemObjectId::from_instance(object)
     }
 
+    /// Creates and initializes the `C_SVM` definition objects ahead of first use.
+    ///
+    /// Instance bodies otherwise run lazily per object, and scripts never
+    /// reference these symbols, so their members would stay unavailable.
+    pub fn load_svm_instances(&mut self) {
+        let symbols: Vec<SymbolId> = {
+            let typed = &self.store.data().typed;
+            typed
+                .instance_symbols()
+                .filter(|symbol| {
+                    typed
+                        .class_name(*symbol)
+                        .is_some_and(|class| class.eq_ignore_ascii_case("c_svm"))
+                })
+                .filter_map(SymbolId::from_raw_u32)
+                .collect()
+        };
+        for symbol in symbols {
+            self.ensure_object(symbol);
+        }
+    }
+
     /// Read-only variant of [`Self::item_type_object`] for existing inventory
     /// entries; does not materialize a missing type object.
     pub fn item_type_handle(&self, item: InstanceId) -> Option<ItemObjectId> {

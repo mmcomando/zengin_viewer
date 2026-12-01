@@ -3,6 +3,7 @@
     GatherFrameTimes(name: "frame_times"),
     SetCameraLocation(translation: (0,0,0), rotation: (0,0,0)),
     ZenginSpawnWorld(world: "NEWWORLD/NEWWORLD"),
+    ZenginSpawnPlayerCharacter(translation: (0.0, 0.0, 0.0), rotation: (0.0, 0.0, 0.0)),
     Wait(frame_dt: 2000),
     ExitGame,
 ]

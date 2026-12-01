@@ -50,6 +50,7 @@ impl ScriptManager {
         self.load_item_instances();
         self.load_npc_instances();
         self.load_dialogs_information();
+        self.load_svm_instances();
         self.call_npc_routines();
         // Initial values are seeded on npc spawn, do not replay them as changes.
         self.clear_npc_changes();
@@ -113,6 +114,7 @@ impl ScriptManager {
         self.load_item_instances();
         self.load_npc_instances();
         self.load_dialogs_information();
+        self.load_svm_instances();
         true
     }
 

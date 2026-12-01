@@ -624,6 +624,14 @@ impl TypedRegistry {
         ClassKind::from_name(&self.symbols[usize::try_from(class_symbol).ok()?].name)
     }
 
+    /// Name of the class a symbol is declared from, `None` without a class
+    /// parent.
+    #[must_use]
+    pub fn class_name(&self, symbol: u32) -> Option<&str> {
+        let class_symbol = self.class_symbol_of(symbol)?;
+        self.name(class_symbol)
+    }
+
     /// Whether the class was validated and has typed objects in this registry.
     #[must_use]
     pub fn is_typed_class(&self, class: ClassKind) -> bool {
