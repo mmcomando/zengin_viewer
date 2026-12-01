@@ -4,10 +4,10 @@ use leafwing_input_manager::prelude::ActionState;
 
 use crate::PlayerCharacter;
 use crate::gui::{InventoryUiState, JournalUiState};
-use crate::{DialogUiState, GameNpc, ScriptResource};
+use crate::{DialogUiState, GameNpc};
 use input_core::{GuiAction, GuiInputMarker, SharedAction, SharedInputMarker};
 
-use super::data::StatsSnapshot;
+use super::data::{StatsMenuText, StatsSnapshot};
 use super::state::StatsUiState;
 use dev_util::perf_debug;
 
@@ -18,7 +18,7 @@ pub fn toggle_stats(
     inventory_ui: Res<InventoryUiState>,
     journal_ui: Res<JournalUiState>,
     mut state: ResMut<StatsUiState>,
-    gothic_script: Res<ScriptResource>,
+    text: Res<StatsMenuText>,
     player_npc: Query<&GameNpc, With<PlayerCharacter>>,
 ) {
     let _perf = perf_debug!();
@@ -37,7 +37,7 @@ pub fn toggle_stats(
         warn!("Stats menu: the player npc is not spawned");
         return;
     };
-    let snapshot = StatsSnapshot::from_npc(player_npc, &gothic_script);
+    let snapshot = StatsSnapshot::from_npc(player_npc, &text);
     info!(
         "Stats menu opened: guild({}), level({})",
         snapshot.guild(),

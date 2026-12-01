@@ -12,9 +12,9 @@ pub use state::StatsUiState;
 use bevy::prelude::*;
 
 use crate::AppState;
-use crate::ensure_menu_script;
+use crate::{ScriptResource, ensure_menu_script};
 
-use data::StatsMenuData;
+use data::{StatsMenuData, StatsMenuText};
 use dev_util::perf_debug;
 
 pub struct StatsUiPlugin;
@@ -23,6 +23,7 @@ impl Plugin for StatsUiPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<StatsUiState>();
         app.init_resource::<StatsMenuData>();
+        app.init_resource::<StatsMenuText>();
         app.add_systems(Startup, spawn::spawn_stats_ui);
         app.add_systems(OnEnter(AppState::InGame), load_stats_menu_data);
         app.add_systems(
@@ -59,4 +60,12 @@ fn load_stats_menu_data(world: &mut World) {
         data.definition().map_or(0, |menu| menu.items.len())
     );
     world.insert_resource(data);
+
+    let text = if let Some(script) = world.get_resource::<ScriptResource>() {
+        StatsMenuText::load(script)
+    } else {
+        error!("Status menu text unavailable: the game script is not loaded");
+        StatsMenuText::default()
+    };
+    world.insert_resource(text);
 }

@@ -16,6 +16,29 @@ impl StatsMenuData {
     }
 }
 
+/// Menu text arrays the status screen needs, cached from the game script when
+/// entering the game.
+#[derive(Resource, Default)]
+pub struct StatsMenuText {
+    pub guilds: Vec<String>,
+    pub talent_titles: Vec<String>,
+    pub talent_skills: Vec<String>,
+}
+
+impl StatsMenuText {
+    /// Reads the three text arrays from the game script.
+    pub fn load(script: &ScriptResource) -> Self {
+        let mut script = script.lock();
+        Self {
+            guilds: script.string_array("txt_guilds").unwrap_or_default(),
+            talent_titles: script.string_array("txt_talents").unwrap_or_default(),
+            talent_skills: script
+                .string_array("txt_talents_skills")
+                .unwrap_or_default(),
+        }
+    }
+}
+
 /// One row of the `UMIEJĘTNOŚCI` section.
 #[derive(Debug, Default, Clone)]
 struct TalentRow {
@@ -43,23 +66,12 @@ pub struct StatsSnapshot {
 }
 
 impl StatsSnapshot {
-    /// Reads the player stats and the menu text arrays they need. The script
-    /// lock is released before the npc data is read.
-    pub fn from_npc(npc: &GameNpc, script: &ScriptResource) -> Self {
-        let (guilds, talent_titles, talent_skills) = {
-            let mut script = script.lock();
-            (
-                script.string_array("txt_guilds").unwrap_or_default(),
-                script.string_array("txt_talents").unwrap_or_default(),
-                script
-                    .string_array("txt_talents_skills")
-                    .unwrap_or_default(),
-            )
-        };
-        if guilds.is_empty() {
+    /// Reads the player stats and the menu text arrays they need.
+    pub fn from_npc(npc: &GameNpc, text: &StatsMenuText) -> Self {
+        if text.guilds.is_empty() {
             warn!("TXT_GUILDS is unavailable, the guild shows the raw id");
         }
-        if talent_titles.is_empty() {
+        if text.talent_titles.is_empty() {
             warn!("TXT_TALENTS is unavailable, talent titles stay empty");
         }
 
@@ -74,7 +86,7 @@ impl StatsSnapshot {
             .read()
             .unwrap_or_else(PoisonError::into_inner);
 
-        let guild = array_item(&guilds, typed.guild).map_or_else(
+        let guild = array_item(&text.guilds, typed.guild).map_or_else(
             || {
                 warn!("Guild({}) has no TXT_GUILDS entry", typed.guild);
                 typed.guild.to_string()
@@ -84,10 +96,10 @@ impl StatsSnapshot {
         let talents = (0..TALENT_COUNT)
             .map(|talent| {
                 let skill_value = runtime.talents.skill(talent as i32);
-                let title = array_item(&talent_titles, talent as i32)
+                let title = array_item(&text.talent_titles, talent as i32)
                     .unwrap_or_default()
                     .to_owned();
-                let skill = array_item(&talent_skills, talent as i32)
+                let skill = array_item(&text.talent_skills, talent as i32)
                     .map_or_else(String::new, |encoded| str_enum(encoded, skill_value));
                 let value = typed.hitchance.get(talent).copied().unwrap_or_default();
                 TalentRow {
