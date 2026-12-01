@@ -34,26 +34,6 @@ struct StringReturnWrapper {
     name: String,
 }
 
-#[derive(Debug, Default, Clone, Copy)]
-/// Symbol indices of the well known daedalus instance variables which need
-/// compile time special handling, `None` when the script does not declare them.
-pub(crate) struct WellKnownSymbols {
-    pub(crate) self_id: Option<u32>,
-    /// Engine context instance variables (`self`, `other`, `victim`, `item`,
-    /// `hero`). The engine binds their instance at runtime, so the conversion
-    /// must read the symbol's reference slot instead of using the symbol index.
-    pub(crate) context_ids: [Option<u32>; 5],
-}
-
-impl WellKnownSymbols {
-    pub(crate) fn is_context_reference(self, symbol: u32) -> bool {
-        self.context_ids
-            .iter()
-            .flatten()
-            .any(|&context| context == symbol)
-    }
-}
-
 #[derive(Debug)]
 pub(crate) struct ImportedFunction {
     pub module: String,
@@ -110,8 +90,6 @@ pub struct BinaryBuilder {
     pub(crate) symbol_to_info: HashMap<u32, SymbolInformation>,
     // Daedalus function to wasm function mapping
     pub(crate) instr_offset_to_func_info: HashMap<u32, FunctionInformation>,
-    // Symbol indices of the well known instance variables
-    pub(crate) well_known: WellKnownSymbols,
 }
 
 impl BinaryBuilder {
@@ -175,11 +153,6 @@ impl BinaryBuilder {
         }
 
         self.symbols = symbols.to_vec();
-        self.well_known = WellKnownSymbols {
-            self_id: find_symbol(symbols, "self"),
-            context_ids: ["self", "other", "victim", "item", "hero"]
-                .map(|name| find_symbol(symbols, name)),
-        };
 
         // Buildin functions are defined in the base module (base_module.wat),
         // here only their indices in the final function index space are computed.
@@ -524,13 +497,4 @@ fn interface_module(func_name: &str) -> String {
         _ => "misc",
     };
     format!("mmcomando:zengine-scripts/{interface}-scripts@0.1.0")
-}
-
-/// Symbol index of a well known daedalus instance variable, matched by name
-/// like the globals patched in `create_wasm_binary`.
-fn find_symbol(symbols: &[daedalus::Symbol], name: &str) -> Option<u32> {
-    symbols
-        .iter()
-        .position(|symbol| symbol.name.eq_ignore_ascii_case(name))
-        .map(|index| index.to_u32())
 }

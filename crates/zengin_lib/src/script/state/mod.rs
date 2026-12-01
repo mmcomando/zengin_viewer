@@ -91,6 +91,9 @@ pub struct LoadedState {
     pub mob_routines: Vec<MobRoutineEntry>,
     /// Sub dialog choices keyed by the owning `C_INFO` instance.
     pub dialog_choices: HashMap<InstanceId, Vec<DialogChoice>>,
+    /// Dialog roots grouped by the npc's source symbol. Built when dialogs are
+    /// loaded, so npcs spawned later (dialogs, replay) still get their roots.
+    pub dialog_roots_by_source: HashMap<i32, Vec<DialogRoot>>,
 }
 
 /// Kind of every loaded symbol, keyed by symbol id. Used to verify typed
@@ -126,9 +129,6 @@ pub struct SymbolTable {
     /// Symbol ids by lowercased name, for host functions which receive a
     /// symbol name as a script string argument.
     names: HashMap<String, i32>,
-    /// Runtime instance copies created for duplicated spawns, copy id -> source
-    /// symbol id. Copy ids live above the whole string id range.
-    copies: HashMap<i32, i32>,
 }
 
 /// Number of `DYN_STRINGS` ring slots, must match the guest (`base_module.wat`)
@@ -150,24 +150,7 @@ impl SymbolTable {
             dynamic_strings: Vec::new(),
             dynamic_strings_recorded: 0,
             names,
-            copies: HashMap::new(),
         }
-    }
-
-    /// First instance copy id. Copies must not collide with symbol ids, static
-    /// string literals or the dynamic string ring.
-    pub fn copy_instance_base(&self) -> i32 {
-        self.dynamic_strings_base + DYN_STRINGS_SLOTS_NUM as i32 + 1
-    }
-
-    /// Marks `copy` as a runtime copy of the instance symbol `source`.
-    pub fn register_instance_copy(&mut self, copy: i32, source: i32) {
-        self.copies.insert(copy, source);
-    }
-
-    /// Drops every runtime instance copy registration.
-    pub fn clear_copies(&mut self) {
-        self.copies.clear();
     }
 
     fn verified(&self, raw: i32, expected: SymbolKind) -> Option<SymbolId> {
@@ -177,12 +160,23 @@ impl SymbolTable {
         }
     }
 
+    /// Resolves a raw script value to a script handle. Object ids are returned
+    /// as-is; instance symbol ids are returned as their raw symbol value so the
+    /// caller can resolve the bound object through the registry.
     pub fn instance(&self, raw: i32) -> Option<InstanceId> {
-        if self.copies.contains_key(&raw) {
+        if InstanceId::is_object(raw) {
             return InstanceId::new(raw);
         }
+        let symbol = self.verified(raw, SymbolKind::Instance)?;
+        InstanceId::new(symbol.value())
+    }
+
+    /// Verifies that a raw value is an instance symbol id (not an object id).
+    pub fn instance_symbol(&self, raw: i32) -> Option<SymbolId> {
+        if InstanceId::is_object(raw) {
+            return None;
+        }
         self.verified(raw, SymbolKind::Instance)
-            .map(InstanceId::from_symbol)
     }
 
     /// Daedalus callables are not only `function` symbols: instance and
@@ -201,9 +195,6 @@ impl SymbolTable {
     /// when the id is out of range. Reads the preloaded string table, so it is
     /// safe to call from import handlers (no guest re-entry).
     pub fn symbol_name(&self, raw: i32) -> Option<String> {
-        if let Some(source) = self.copies.get(&raw) {
-            return self.symbol_name(*source);
-        }
         if raw < 0 || raw >= self.symbols_count {
             return None;
         }
@@ -323,12 +314,9 @@ pub struct ImportCallState {
     /// Perception ranges in engine units (`Perc_SetRange`), set once by the
     /// script `initperceptions` at world load.
     pub perc_ranges: HashMap<i32, i32>,
-    /// Spawned object ids per instance symbol. `Wld_InsertNpc` may spawn the
-    /// same instance several times, later spawns become runtime copies with
-    /// their own typed record and runtime state.
-    pub spawned_npcs: HashMap<InstanceId, Vec<InstanceId>>,
-    /// Next runtime copy instance id, `None` until the first copy is allocated.
-    pub next_copy_instance_id: Option<i32>,
+    /// Objects whose instance init body still has to run. Created inside a guest
+    /// import, executed at the next safe host-side point.
+    pub pending_instance_inits: Vec<InstanceId>,
     /// Cached `Npc_CheckInfo` answers per npc. Refreshed before script calls
     /// which consult it.
     pub check_info: HashMap<InstanceId, NpcCheckInfo>,
@@ -505,6 +493,17 @@ impl ScriptMessages {
 }
 
 impl ImportCallState {
+    /// Stable key of a dialog info's `Info_AddChoice` list: its source symbol,
+    /// so script calls (symbol) and dialog roots (object) share one list.
+    pub(crate) fn info_choice_key(&self, info: InstanceId) -> Option<InstanceId> {
+        let raw = info.raw_u32();
+        let source = self
+            .typed
+            .source_of(raw)
+            .or_else(|| self.typed.is_instance_symbol(raw).then_some(raw))?;
+        InstanceId::from_raw_u32(source)
+    }
+
     /// Lowercased name of the way point nearest to the npc position, `None`
     /// when the npc has no known position or the way net has no waypoints
     pub fn nearest_way_point(&self, npc: i32) -> Option<String> {
@@ -673,7 +672,14 @@ mod tests {
             Some(matching)
         );
         assert_eq!(
-            state.nearest_npc(source, 10.0, Some(closest), None, None, false),
+            state.nearest_npc(
+                source,
+                10.0,
+                Some(closest.value() as u32),
+                None,
+                None,
+                false
+            ),
             Some(closest)
         );
         assert_eq!(

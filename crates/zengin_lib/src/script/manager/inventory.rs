@@ -5,12 +5,18 @@ use super::super::symbol_id::InstanceId;
 
 impl super::ScriptManager {
     pub fn add_inventory(&mut self, npc: InstanceId, item: InstanceId, count: i32) {
+        let Some(item) = self.item_type_object(item) else {
+            return;
+        };
         self.npc_state_mut(npc).inventory.create(item, count);
     }
 
     /// Removes up to `count` of `item` from an npc's inventory, returns how
     /// many were actually removed.
     pub fn remove_inventory(&mut self, npc: InstanceId, item: InstanceId, count: i32) -> i32 {
+        let Some(item) = self.item_type_object(item) else {
+            return 0;
+        };
         self.npc_state_mut(npc).inventory.remove(item, count)
     }
 
@@ -18,6 +24,9 @@ impl super::ScriptManager {
     /// the item data (`EquipItem` semantics). Equipping the same slot again
     /// replaces the item.
     pub fn equip_item(&mut self, npc: InstanceId, item: InstanceId) {
+        let Some(item) = self.item_type_object(item) else {
+            return;
+        };
         let mainflag = self
             .item_data(item.value() as u32)
             .map_or(0, |data| data.mainflag);
@@ -26,8 +35,7 @@ impl super::ScriptManager {
             return;
         }
         let kind = self
-            .symbol_table()
-            .symbol_name(item.value())
+            .instance_symbol_name(item)
             .as_deref()
             .and_then(WeaponKind::from_symbol_name);
         let Some(kind) = kind else {
@@ -49,6 +57,9 @@ impl super::ScriptManager {
 
     /// Whether the item is armor (`C_Item.mainflag` armor category).
     pub fn item_is_armor(&self, item: InstanceId) -> bool {
+        let Some(item) = self.item_type_handle(item) else {
+            return false;
+        };
         self.item_data(item.value() as u32)
             .is_some_and(|data| data.mainflag & ITEM_MAINFLAG_ARMOR != 0)
     }
@@ -56,6 +67,7 @@ impl super::ScriptManager {
     /// Melee weapon class of an item (`C_Item.flags`), `None` for a non-melee
     /// item.
     pub fn item_melee_class(&self, item: InstanceId) -> Option<WeaponClass> {
+        let item = self.item_type_handle(item)?;
         let data = self.item_data(item.value() as u32)?;
         WeaponClass::from_item_flags(data.flags)
     }

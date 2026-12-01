@@ -213,10 +213,7 @@ fn item_use_held_items(
                 if event.item.is_empty() {
                     continue;
                 }
-                let Some(item) = script
-                    .try_get_symbol_id(&event.item.to_lowercase())
-                    .and_then(|symbol| InstanceId::new(symbol.value()))
-                else {
+                let Some(item) = script.symbol_object(&event.item.to_lowercase()) else {
                     warn!(
                         "item use item({}) is not declared in the scripts",
                         event.item
@@ -266,14 +263,11 @@ fn sync_mob_use_items(
                 );
                 continue;
             };
-            let Some(symbol) = script.try_get_symbol_id(&request.item.to_lowercase()) else {
+            let Some(item) = script.symbol_object(&request.item.to_lowercase()) else {
                 warn!(
-                    "mob use item({}) is not declared in the scripts",
+                    "item use item({}) is not declared in the scripts",
                     request.item
                 );
-                continue;
-            };
-            let Some(item) = InstanceId::new(symbol.value()) else {
                 continue;
             };
             desired.push((item, slot));

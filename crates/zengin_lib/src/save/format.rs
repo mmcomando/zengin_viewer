@@ -121,6 +121,8 @@ impl SaveGame {
 pub struct ScriptSnapshot {
     pub globals: Vec<SavedValues>,
     pub instances: Vec<SavedValues>,
+    /// Instance symbol name -> bound object id.
+    pub bindings: Vec<SavedBinding>,
     /// The routine field of `NpcRuntime` is skipped by serde and rebuilt on
     /// load, so only mutable non-routine state is persisted.
     pub npc_runtimes: Vec<(InstanceId, NpcRuntime)>,
@@ -130,12 +132,20 @@ pub struct ScriptSnapshot {
     pub mob_routines: Vec<MobRoutineEntry>,
 }
 
-/// Raw words of one global symbol or one instance record.
+/// Raw words of one global symbol or one runtime object.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SavedValues {
     pub id: i32,
     pub name: String,
     pub values: Vec<i32>,
+}
+
+/// Binding of an instance symbol to a runtime object, persisted by symbol and
+/// object id.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SavedBinding {
+    pub symbol: String,
+    pub object: i32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -383,6 +393,7 @@ pub struct GlobalsSave {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InstancesSave {
     pub instances: Vec<SavedValues>,
+    pub bindings: Vec<SavedBinding>,
 }
 
 /// Payload of `guilds.ron`.

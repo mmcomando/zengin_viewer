@@ -48,7 +48,7 @@ use crate::npc_routines::WayPoints;
 use crate::resources::NamedModels;
 use crate::save::format::{SaveGame, SavedChest, SavedNpc, SavedObjectBuilder};
 use crate::script::manager::ScriptManager;
-use crate::script::state::{LoadedState, RoutineEntry, SpawnNpc};
+use crate::script::state::{RoutineEntry, SpawnNpc};
 use crate::script::string_value::StringCanon;
 use crate::visual::world::load_zengin_world_data;
 use crate::waypoint_graph::{Spots, spawn_waypoint_entities};

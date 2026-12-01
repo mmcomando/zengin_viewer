@@ -8,7 +8,6 @@ impl ImportCallState {
         state.write().unwrap_or_else(PoisonError::into_inner)
     }
 
-
     /// Runtime state of an npc, `None` when the instance has none.
     pub fn npc_state(&self, instance: InstanceId) -> Option<RwLockReadGuard<'_, NpcRuntime>> {
         Some(
@@ -20,16 +19,17 @@ impl ImportCallState {
         )
     }
 
-
     /// Adds one `item` to the npc inventory when it has none, like the engine's
     /// `addItem` before an equip.
     pub fn ensure_npc_item(&mut self, npc: InstanceId, item: InstanceId) {
+        let Some(item) = self.resolve_item(item.value()) else {
+            return;
+        };
         let mut state = self.npc_state_mut(npc);
         if state.inventory.count(item) == 0 {
             state.inventory.create(item, 1);
         }
     }
-
 
     /// Mutable runtime state of an item, records the instance as changed.
     pub fn item_state_mut(&mut self, instance: InstanceId) -> RwLockWriteGuard<'_, ItemRuntime> {
@@ -41,7 +41,6 @@ impl ImportCallState {
             .or_default();
         state.write().unwrap_or_else(PoisonError::into_inner)
     }
-
 
     /// Runtime state of an item, `None` when the instance has none.
     #[allow(dead_code)] // no item consumers yet
@@ -55,7 +54,6 @@ impl ImportCallState {
         )
     }
 
-
     /// Nearest live npc other than `npc` within `radius` (world units) matching
     /// the filters, `None` when the filters match nothing. A `None` filter
     /// matches every value; ties are resolved by the lower instance id.
@@ -64,7 +62,7 @@ impl ImportCallState {
         &self,
         npc: InstanceId,
         radius: f32,
-        instance: Option<InstanceId>,
+        instance_symbol: Option<u32>,
         state: Option<FunctionId>,
         guild: Option<i32>,
         exclude_player: bool,
@@ -80,7 +78,11 @@ impl ImportCallState {
             if candidate == npc {
                 continue;
             }
-            if instance.is_some_and(|filter| filter != candidate) {
+            let candidate_source = self
+                .typed
+                .source_of(u32::try_from(candidate.value()).unwrap_or_default())
+                .unwrap_or_else(|| u32::try_from(candidate.value()).unwrap_or_default());
+            if instance_symbol.is_some_and(|filter| candidate_source != filter) {
                 continue;
             }
             if exclude_player && Some(candidate) == player {
@@ -123,81 +125,87 @@ impl ImportCallState {
         best.map(|(instance, _)| instance)
     }
 
-
-    /// Allocates the script object id for one `Wld_InsertNpc` call. The first
-    /// spawn of an instance keeps the symbol id, later spawns get an independent
-    /// runtime copy with its own typed `C_Npc` record and runtime state.
-    pub fn allocate_npc_object(&mut self, source: InstanceId) -> InstanceId {
-        let already_spawned = self
-            .spawned_npcs
-            .get(&source)
-            .is_some_and(|spawned| !spawned.is_empty());
-        if !already_spawned {
-            self.spawned_npcs.entry(source).or_default().push(source);
-            return source;
-        }
-        let next = self
-            .next_copy_instance_id
-            .unwrap_or_else(|| self.symbol_table.copy_instance_base());
-        let Some(copy) = InstanceId::new(next) else {
-            warn!(
-                "Cannot allocate a copy of npc({}) at id({next}), spawning the shared instance",
-                source.value()
-            );
-            return source;
+    /// Allocates a fresh script object for one script creation call and queues
+    /// its instance init function. The object is bound to `source` immediately,
+    /// so scripts which read the symbol right after the call see the new object.
+    pub fn allocate_instance_object(&mut self, source: InstanceId) -> Option<InstanceId> {
+        let Ok(symbol) = u32::try_from(source.value()) else {
+            return None;
         };
-        self.next_copy_instance_id = Some(copy.value() + 1);
-        let mut runtime = self.npc_state(source).map_or_default(|npc| npc.clone());
-        // The copy has no entity yet, its sight must not inherit the source's.
-        runtime.perception.seen = None;
-        if !self
-            .typed
-            .copy_instance(source.value() as u32, copy.value() as u32)
-        {
+        if !self.typed.is_instance_symbol(symbol) {
             warn!(
-                "No typed C_Npc data for npc({}), spawning the shared instance",
+                "Cannot create an object from non-instance({})",
                 source.value()
             );
-            return source;
+            return None;
         }
-        self.symbol_table
-            .register_instance_copy(copy.value(), source.value());
-        *self.npc_state_mut(copy) = runtime;
-        self.spawned_npcs.entry(source).or_default().push(copy);
-        // bevy::log::info!(
-        //     "Wld_InsertNpc npc({}) spawned again as copy({})",
-        //     source.value(),
-        //     copy.value()
-        // );
-        copy
+        let object = self.typed.init_object(symbol)?;
+        let object = InstanceId::new(object as i32)?;
+        if self.typed.has_function(symbol) && !self.pending_instance_inits.contains(&object) {
+            self.pending_instance_inits.push(object);
+        }
+        Some(object)
     }
 
+    /// Allocates a fresh, detached item object for `Wld_InsertItem`. World items
+    /// do not rebind the item symbol; the symbol keeps its stable type object
+    /// which inventory and equipment use.
+    pub fn allocate_world_item_object(&mut self, source: InstanceId) -> Option<InstanceId> {
+        let Ok(symbol) = u32::try_from(source.value()) else {
+            return None;
+        };
+        if !self.typed.is_instance_symbol(symbol) {
+            warn!(
+                "Cannot create an item object from non-instance({})",
+                source.value()
+            );
+            return None;
+        }
+        let object = self.typed.allocate_object(symbol)?;
+        let object = InstanceId::new(i32::try_from(object).ok()?)?;
+        if self.typed.has_function(symbol) && !self.pending_instance_inits.contains(&object) {
+            self.pending_instance_inits.push(object);
+        }
+        Some(object)
+    }
 
-    /// Drops every duplicated-spawn registration, runtime instance copy and the
-    /// copy runtime state.
-    pub fn reset_npc_copies(&mut self) {
-        let copies: Vec<InstanceId> = self
+    /// Resolves a raw script value to a live object. Object ids pass through;
+    /// an instance symbol without a binding gets a fresh object created from its
+    /// template and its init body is queued.
+    pub fn resolve_object(&mut self, raw: i32) -> Option<InstanceId> {
+        let raw_u32 = u32::try_from(raw).ok()?;
+        if let Some(object) = self.typed.resolve_object(raw_u32) {
+            return InstanceId::new(object as i32);
+        }
+        if !self.typed.is_instance_symbol(raw_u32) {
+            return None;
+        }
+        self.allocate_instance_object(InstanceId::new(raw)?)
+    }
+
+    /// Drops every runtime script object and binding, keeping symbol metadata.
+    pub fn clear_script_objects(&mut self) {
+        self.pending_instance_inits.clear();
+        self.typed.clear_objects();
+    }
+
+    /// Resolves an item argument to its type object. Inventory and equipment
+    /// are keyed by that object, exactly like npc handles; a world item object
+    /// is normalized to the type object of the symbol it was created from.
+    pub fn resolve_item(&mut self, raw: i32) -> Option<InstanceId> {
+        let raw_u32 = u32::try_from(raw).ok()?;
+        let source = self
             .typed
-            .copy_ids()
-            .filter_map(|id| i32::try_from(id).ok())
-            .filter_map(InstanceId::new)
-            .collect();
-        for copy in copies {
-            self.loaded_state.npc_instances.remove(&copy);
-        }
-        self.spawned_npcs.clear();
-        self.next_copy_instance_id = None;
-        self.symbol_table.clear_copies();
-        self.typed.clear_copies();
+            .source_of(raw_u32)
+            .or_else(|| self.typed.is_instance_symbol(raw_u32).then_some(raw_u32))?;
+        self.resolve_object(i32::try_from(source).ok()?)
     }
 
-
-    /// Resolves both ids as npc/item instance symbols, `None` when either is
-    /// not valid.
-    pub fn npc_item_pair(&self, npc: i32, item: i32) -> Option<(InstanceId, InstanceId)> {
-        let npc = self.symbol_table.instance(npc)?;
-        let item = self.symbol_table.instance(item)?;
+    /// Resolves both ids as npc/item objects, `None` when either is not valid.
+    /// The item id is the item type symbol id inventory is keyed by.
+    pub fn npc_item_pair(&mut self, npc: i32, item: i32) -> Option<(InstanceId, InstanceId)> {
+        let npc = self.resolve_object(npc)?;
+        let item = self.resolve_item(item)?;
         Some((npc, item))
     }
-
 }

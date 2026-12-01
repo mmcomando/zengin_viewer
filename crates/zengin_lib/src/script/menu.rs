@@ -12,7 +12,7 @@ use bevy::prelude::{Resource, World};
 
 use super::manager::{ScriptManager, wasm_cache_path};
 use super::state::ScriptMessages;
-use super::symbol_id::{FunctionId, StringId, SymbolId};
+use super::symbol_id::{FunctionId, InstanceId, StringId};
 use crate::common::gothic2_dir;
 use daedalus_typed::{
     MENU_ITEM_FLAG_ONLY_IN_GAME, MENU_ITEM_FLAG_ONLY_OUT_GAME, MENU_ITEM_FLAG_SELECTABLE, Menu,
@@ -112,7 +112,6 @@ impl MenuScriptResource {
         let mut script =
             ScriptManager::from_file_cached(&path, &cache_path, ScriptMessages::default());
         script.load_symbol_table();
-        script.initialize_instances();
         info!("Loaded menu script {}", path.display());
         Some(Self {
             script: Arc::new(Mutex::new(script)),
@@ -151,7 +150,7 @@ pub fn ensure_menu_script(world: &mut World) -> Option<MenuScriptResource> {
     reason = "Menu loading is a single understandable projection pass"
 )]
 fn load_menu(script: &mut ScriptManager, section_name: &str) -> Option<MenuDefinition> {
-    let Some(section) = script.symbol_instance(section_name) else {
+    let Some(section) = script.symbol_object(section_name) else {
         error!("Menu section {section_name} not found in MENU.DAT");
         return None;
     };
@@ -173,7 +172,7 @@ fn load_menu(script: &mut ScriptManager, section_name: &str) -> Option<MenuDefin
         default_out_game,
         default_in_game,
         ..
-    }) = script.get_menu_info(section.symbol())
+    }) = script.get_menu_info(section)
     else {
         error!("Menu section {section_name} has no typed c_menu data");
         return None;
@@ -187,7 +186,7 @@ fn load_menu(script: &mut ScriptManager, section_name: &str) -> Option<MenuDefin
             if name.is_empty() {
                 return None;
             }
-            let Some(instance) = script.symbol_instance(&name.to_lowercase()) else {
+            let Some(instance) = script.symbol_object(&name.to_lowercase()) else {
                 warn!("Menu item {name} not found in MENU.DAT");
                 return None;
             };
@@ -195,7 +194,7 @@ fn load_menu(script: &mut ScriptManager, section_name: &str) -> Option<MenuDefin
                 warn!("Menu item {name} is not a c_menu_item instance");
                 return None;
             }
-            let Some(info) = script.get_menu_item_info(instance.symbol()) else {
+            let Some(info) = script.get_menu_item_info(instance) else {
                 warn!("Menu item {name} has no typed c_menu_item data");
                 return None;
             };
@@ -306,14 +305,14 @@ fn slot(value: i32) -> usize {
 }
 
 impl ScriptManager {
-    /// Projects the `C_MENU` fields of a menu section instance.
-    pub fn get_menu_info(&mut self, symbol: SymbolId) -> Option<Menu> {
-        self.store.data().typed.menu(symbol.value() as u32)
+    /// Projects the `C_MENU` fields of a menu section object.
+    pub fn get_menu_info(&mut self, instance: InstanceId) -> Option<Menu> {
+        self.store.data().typed.menu(instance.value() as u32)
     }
 
-    /// Projects the `C_MENU_ITEM` fields of a menu item instance.
-    pub fn get_menu_item_info(&mut self, symbol: SymbolId) -> Option<MenuItem> {
-        self.store.data().typed.menu_item(symbol.value() as u32)
+    /// Projects the `C_MENU_ITEM` fields of a menu item object.
+    pub fn get_menu_item_info(&mut self, instance: InstanceId) -> Option<MenuItem> {
+        self.store.data().typed.menu_item(instance.value() as u32)
     }
 }
 

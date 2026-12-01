@@ -11,6 +11,7 @@ pub(crate) mod inventory;
 pub(crate) mod locks;
 pub(crate) mod mobs;
 pub(crate) mod npc;
+pub(crate) mod objects;
 pub(crate) mod perception;
 pub(crate) mod snapshot;
 pub(crate) mod strings;
@@ -207,38 +208,5 @@ impl ScriptManager {
     #[cfg(feature = "debug_perf")]
     pub fn flush_call_stats(&mut self) {
         self.call_stats.flush(&self.store.data().symbol_table);
-    }
-
-    /// Runs every daedalus instance initializer in symbol order, binding the
-    /// instance as `self` and as the current instance context first. This used
-    /// to be a guest builtin, it lives here because the symbol values are host
-    /// owned now.
-    pub fn initialize_instances(&mut self) {
-        let self_symbol = self.store.data().well_known_symbols.self_symbol;
-        let instances = {
-            let typed = &self.store.data().typed;
-            typed
-                .instance_symbols()
-                .map(|index| (index, typed.has_function(index)))
-                .collect::<Vec<_>>()
-        };
-        for (index, has_function) in instances {
-            if let Some(self_symbol) = self_symbol {
-                self.store
-                    .data_mut()
-                    .typed
-                    .write_symbol(self_symbol as u32, 0, index as i32);
-            }
-            let guest = self.instance.mmcomando_zengine_scripts_manage();
-            guest
-                .call_set_instance(&mut self.store, index as i32)
-                .unwrap();
-            guest.call_set_self(&mut self.store, index as i32).unwrap();
-            if has_function {
-                guest
-                    .call_call_function_discard(&mut self.store, index as i32)
-                    .unwrap();
-            }
-        }
     }
 }

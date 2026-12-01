@@ -150,7 +150,7 @@ async fn chest_access_flow(
             let pick_present = !pick_string.trim().is_empty();
             let has_key = key_present
                 && script
-                    .symbol_instance(&key.trim().to_lowercase())
+                    .symbol_object(&key.trim().to_lowercase())
                     .is_some_and(|item| script.item_count(player, item) > 0);
             let can_pick = pick_present
                 && script.talent_skill(player, TALENT_PICKLOCK) != 0

@@ -26,7 +26,7 @@ impl ScriptManager {
             data.journal = JournalManager::default();
             data.guild_attitudes.clear();
             data.perc_ranges.clear();
-            data.reset_npc_copies();
+            data.clear_script_objects();
             data.check_info.clear();
             data.way_points.clear();
             data.rng = ScriptRandom::default();
@@ -35,13 +35,6 @@ impl ScriptManager {
         // `startup_global` writes globals which were just reset, it has to run
         // again on the next world load.
         self.global_startup_done = false;
-
-        self.initialize_instances();
-        self.load_item_instances();
-        self.load_npc_instances();
-        self.load_dialogs_information();
-        self.clear_npc_changes();
-        self.clear_item_changes();
     }
 
     /// Runs the script entry points of a world load. `clean_spawn` is a fresh
@@ -51,6 +44,12 @@ impl ScriptManager {
         if !self.run_world_entry_points(world_name, clean_spawn) {
             return;
         }
+        // Instance bodies of objects created by the entry points run outside
+        // the guest; only then are their visuals and dialog data meaningful.
+        self.drain_instance_inits();
+        self.load_item_instances();
+        self.load_npc_instances();
+        self.load_dialogs_information();
         self.call_npc_routines();
         // Initial values are seeded on npc spawn, do not replay them as changes.
         self.clear_npc_changes();
@@ -92,7 +91,7 @@ impl ScriptManager {
         data.loaded_state.mob_routines.clear();
         data.guild_attitudes.clear();
         data.perc_ranges.clear();
-        data.reset_npc_copies();
+        data.clear_script_objects();
         data.check_info.clear();
         for npc in data.loaded_state.npc_instances.values() {
             npc.write()
@@ -104,8 +103,17 @@ impl ScriptManager {
     }
 
     /// Runs the world script entry points without loading the world itself.
+    /// Replay/test worlds use this; finish the same post-entry-point setup the
+    /// normal world loader performs.
     pub fn run_world_scripts(&mut self, world_name: &str, clean_world: bool) -> bool {
-        self.run_world_entry_points(world_name, clean_world)
+        if !self.run_world_entry_points(world_name, clean_world) {
+            return false;
+        }
+        self.drain_instance_inits();
+        self.load_item_instances();
+        self.load_npc_instances();
+        self.load_dialogs_information();
+        true
     }
 
     fn call_optional_function(&mut self, name: &str) {

@@ -156,9 +156,7 @@ fn mark_debug_npc(
         if !rescan && (traced || !spawned.contains(entity)) {
             continue;
         }
-        let name = scripts
-            .symbol_table()
-            .symbol_name(npc.instance_id().value());
+        let name = scripts.instance_symbol_name(npc.instance_id());
         let matches = name.as_deref().is_some_and(|name| debug_npc.matches(name));
         match (matches, traced) {
             (true, false) => {
@@ -496,7 +494,6 @@ fn item_name(script: &mut ScriptManager, item: InstanceId) -> String {
         return name;
     }
     script
-        .symbol_table()
-        .symbol_name(item.value())
+        .instance_symbol_name(item)
         .unwrap_or_else(|| item.to_string())
 }

@@ -38,7 +38,7 @@ const PLARCEHOLDER_MESH: &str = "/_WORK/DATA/MESHES/_COMPILED/SPHERE.MRM";
 pub fn load_zengin_world_data(
     vfs: &Vfs,
     world_path: &str,
-    vm_state: &crate::script::state::LoadedState,
+    item_ids: &HashMap<String, InstanceId>,
     spawns: &WorldSpawnMessages,
     spawn_mesh: bool,
 ) -> ZenGinWorldData {
@@ -60,20 +60,8 @@ pub fn load_zengin_world_data(
         });
     }
 
-    // Item instance name -> instance id, resolves world vob and armor item names
-    let item_ids: HashMap<String, InstanceId> = vm_state
-        .items_instances
-        .iter()
-        .map(|(id, item)| {
-            let item = item
-                .read()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            (item.name.to_lowercase(), *id)
-        })
-        .collect();
-
     for obj in world.root_objects() {
-        load_objects(vfs, &mut data, &item_ids, &obj);
+        load_objects(vfs, &mut data, item_ids, &obj);
     }
     info!(
         "Loaded {} music zones (default: {:?})",

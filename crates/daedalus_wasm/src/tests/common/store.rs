@@ -198,6 +198,12 @@ impl SymbolStore {
     /// Reads element `element` of a global/variable symbol value.
     #[must_use]
     pub fn read_symbol(&self, symbol: u32, element: u32) -> Option<i32> {
+        // Declared instance symbols hold object bindings, not record data. The
+        // test store has no separate object table, so an instance symbol
+        // always resolves to its own id here.
+        if element == 0 && self.meta(symbol).is_some_and(|meta| meta.has_function) {
+            return Some(symbol as i32);
+        }
         let slot = self.value_slot(symbol, element)?;
         self.words.get(slot).copied()
     }

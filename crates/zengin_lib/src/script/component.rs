@@ -200,15 +200,8 @@ fn load_gothic_script_manager(messages: ScriptMessages) -> ScriptManager {
     info!("Load script symbol table");
     script.load_symbol_table();
 
-    info!("Call script initialize instances");
-    script.initialize_instances();
-    info!("Call script load item instances");
-    script.load_item_instances();
-    info!("Call script load npc instances");
-    script.load_npc_instances();
-    info!("Call script load dialog options");
-    script.load_dialogs_information();
-
+    // Instance objects and their init bodies are created lazily by the world
+    // entry points and the first script use of a definition symbol.
     // Initial values are seeded on npc spawn, do not replay them as changes.
     script.clear_npc_changes();
     script.clear_item_changes();

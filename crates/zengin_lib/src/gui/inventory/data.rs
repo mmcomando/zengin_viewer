@@ -166,7 +166,7 @@ pub fn resolve_gold_item(
     player: InstanceId,
     trader: InstanceId,
 ) -> Option<InstanceId> {
-    if let Some(gold) = script.symbol_instance("itmi_gold") {
+    if let Some(gold) = script.symbol_object("itmi_gold") {
         return Some(gold);
     }
     let stacks = script
@@ -174,7 +174,7 @@ pub fn resolve_gold_item(
         .into_iter()
         .chain(script.inventory(trader));
     for (item, _count) in stacks {
-        let name = script.get_name_by_id(item.value()).unwrap_or_default();
+        let name = script.instance_symbol_name(item).unwrap_or_default();
         if name.to_lowercase().contains("gold") {
             return Some(item);
         }

@@ -8,14 +8,14 @@ impl crate::script::manager::ScriptManager {
         self.string_by_id(name.map(StringId::value))
     }
 
-
     /// Display name of an item from its `C_ITEM` `name` member, `None` when
-    /// the instance has no data or the name string is unset.
+    /// the instance has no data or the name string is unset. Item symbols and
+    /// world item objects resolve to the item type object first.
     pub fn item_display_name(&mut self, item: InstanceId) -> Option<String> {
+        let item = self.item_type_object(item).unwrap_or(item);
         let name = self.item_data(item.value() as u32)?.name;
         self.string_by_id(name.map(StringId::value))
     }
-
 
     /// Name of an item for the game log: localized `C_ITEM.name`, warn and the
     /// raw instance id when the item has no name data.
@@ -30,9 +30,10 @@ impl crate::script::manager::ScriptManager {
         item.value().to_string()
     }
 
-
-    /// Display stats of an item instance for the inventory info panel.
+    /// Display stats of an item instance for the inventory info panel. Item
+    /// symbols and world item objects resolve to the item type object first.
     pub fn item_display_data(&mut self, item: InstanceId) -> ItemDisplayData {
+        let item = self.item_type_object(item).unwrap_or(item);
         let Some(info) = self.item_data(item.value() as u32) else {
             return ItemDisplayData::default();
         };
@@ -63,11 +64,9 @@ impl crate::script::manager::ScriptManager {
         }
     }
 
-
     /// `C_Npc.fight_tactic`, the `FAI_*` fighter tactic table index. `None` when
     /// the instance has no typed `C_Npc` data.
     pub fn npc_fight_tactic(&self, npc: InstanceId) -> Option<i32> {
         Some(self.npc_data(npc.value() as u32)?.fight_tactic)
     }
-
 }

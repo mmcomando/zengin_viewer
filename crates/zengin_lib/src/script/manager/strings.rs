@@ -43,9 +43,15 @@ impl super::ScriptManager {
         Some(StringCanon::new(string))
     }
 
-    /// Resolves the name of a raw symbol id, `None` when it is not a valid id.
+    /// Resolves the name of a raw script id (symbol or object), `None` when it
+    /// is not a valid id. Object ids are followed to their source symbol.
     pub fn get_name_by_id(&mut self, raw: i32) -> Option<String> {
-        let symbol = SymbolId::new(raw)?;
+        let raw = u32::try_from(raw).ok()?;
+        let symbol = {
+            let typed = &self.store.data().typed;
+            typed.source_of(raw).unwrap_or(raw)
+        };
+        let symbol = SymbolId::from_raw_u32(symbol)?;
         Some(self.call_get_name(symbol))
     }
 
@@ -106,12 +112,15 @@ impl super::ScriptManager {
         self.symbol_table().function(symbol.value())
     }
 
-    /// Whether the instance symbol descends from the named class.
+    /// Whether the instance descends from the named class.
     pub fn is_instance_of_class(&mut self, instance: InstanceId, class_name: &str) -> bool {
         let Some(class) = self.try_get_symbol_id(class_name) else {
             return false;
         };
-        let info = self.get_symbol_info(instance.symbol());
+        let Some(symbol) = self.instance_symbol(instance) else {
+            return false;
+        };
+        let info = self.get_symbol_info(symbol);
         self.has_ancestor(&info, class)
     }
 
@@ -119,11 +128,18 @@ impl super::ScriptManager {
         &self.store.data().symbol_table
     }
 
-    /// Resolves an instance symbol by name, `None` when the symbol does not
-    /// exist or is not an instance.
+    /// Resolves an instance symbol by name to its symbol id. Used for item
+    /// types and class checks; NPC entities use [`Self::symbol_object`].
     pub fn symbol_instance(&mut self, symbol_name: &str) -> Option<InstanceId> {
         let symbol = self.try_get_symbol_id(symbol_name)?;
         self.symbol_table().instance(symbol.value())
+    }
+
+    /// Resolves an instance symbol by name and materializes its object, creating
+    /// and initializing it on first use.
+    pub fn symbol_object(&mut self, symbol_name: &str) -> Option<InstanceId> {
+        let symbol = self.try_get_symbol_id(symbol_name)?;
+        self.ensure_object(symbol)
     }
 
     /// Loads the kind of every symbol into the symbol table used to verify
@@ -230,9 +246,9 @@ impl super::ScriptManager {
         }
 
         info!(
-            "Symbol registry: {} typed instances ({} symbols)",
-            typed.typed_count(),
-            symbols_count
+            "Symbol registry: {} symbols ({} instance symbols)",
+            symbols_count,
+            typed.instance_symbols().count()
         );
 
         (typed, kinds, symbols_count, strings)

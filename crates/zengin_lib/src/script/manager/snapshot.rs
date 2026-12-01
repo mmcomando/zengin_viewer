@@ -9,9 +9,8 @@ use std::collections::HashSet;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use bevy::log::info;
-use daedalus_typed::SymbolKind;
 
-use crate::save::format::{SavedGuildAttitude, SavedValues, ScriptSnapshot};
+use crate::save::format::{SavedBinding, SavedGuildAttitude, SavedValues, ScriptSnapshot};
 use crate::{ItemHandle, NpcHandle};
 
 use super::super::journal::JournalManager;
@@ -36,12 +35,12 @@ impl super::ScriptManager {
             if typed.is_class_member(symbol) || typed.is_const(symbol) {
                 continue;
             }
+            if typed.is_instance_symbol(symbol) {
+                continue;
+            }
             if !typed.has_value_slot(symbol) {
                 continue;
             }
-            let Some(kind) = typed.kind(symbol) else {
-                continue;
-            };
             let Some(mut values) = typed.snapshot_values(symbol) else {
                 continue;
             };
@@ -70,31 +69,54 @@ impl super::ScriptManager {
                 name: typed.name(symbol).unwrap_or_default().to_string(),
                 values,
             };
-            if kind == SymbolKind::Instance {
-                instances.push(saved);
-            } else {
-                globals.push(saved);
+            globals.push(saved);
+        }
+
+        // Runtime objects are saved by id and source symbol name. Instance
+        // symbols themselves only hold bindings.
+        let mut object_ids: Vec<u32> = typed.object_ids().collect();
+        object_ids.sort_unstable();
+        for object in object_ids {
+            let Some(mut values) = typed.snapshot_object(object) else {
+                continue;
+            };
+            let Some(source) = typed.source_of(object) else {
+                continue;
+            };
+            for index in typed.string_word_indices(source) {
+                let Ok(index) = usize::try_from(index) else {
+                    continue;
+                };
+                let Some(value) = values.get_mut(index) else {
+                    continue;
+                };
+                if data.symbol_table.is_dynamic_string_id(*value) {
+                    *value = 0;
+                    sanitized_dynamic_strings += 1;
+                }
             }
+            let name = typed.name(source).unwrap_or_default().to_string();
+            let Ok(id) = i32::try_from(object) else {
+                continue;
+            };
+            instances.push(SavedValues { id, name, values });
         }
         if sanitized_dynamic_strings > 0 {
             info!("Save sanitized {sanitized_dynamic_strings} dynamic string ids to empty strings");
         }
-
-        // Runtime copies of duplicated spawns live outside the symbol id range;
-        // their source symbol name is kept so the copy can be recreated on load.
-        for copy in typed.copy_ids() {
-            let Some(values) = typed.snapshot_copy(copy) else {
-                continue;
-            };
-            let Ok(id) = i32::try_from(copy) else {
-                continue;
-            };
-            let name = typed
-                .copy_source(copy)
-                .and_then(|source| typed.name(source).map(|name| name.to_string()))
-                .unwrap_or_default();
-            instances.push(SavedValues { id, name, values });
-        }
+        let bindings = typed
+            .instance_symbols()
+            .filter_map(|symbol| {
+                let object = typed.binding(symbol);
+                if object <= 0 {
+                    return None;
+                }
+                Some(SavedBinding {
+                    symbol: typed.name(symbol)?.to_string(),
+                    object,
+                })
+            })
+            .collect();
 
         let mut npc_runtimes: Vec<(InstanceId, NpcRuntime)> = data
             .loaded_state
@@ -132,6 +154,7 @@ impl super::ScriptManager {
         ScriptSnapshot {
             globals,
             instances,
+            bindings,
             npc_runtimes,
             item_runtimes,
             journal: data.journal.topics().to_vec(),
@@ -160,7 +183,7 @@ impl super::ScriptManager {
             data.journal = JournalManager::default();
             data.guild_attitudes.clear();
             data.perc_ranges.clear();
-            data.reset_npc_copies();
+            data.clear_script_objects();
             data.check_info.clear();
             // Waypoints were published by the world spawn before this call and
             // must stay available to the world entry points.
@@ -168,20 +191,27 @@ impl super::ScriptManager {
             data.combat_rng = CombatRandom::default();
         }
 
+        // Object ids in the save are referenced by the saved world entities, so
+        // they have to exist before the entry points run.
+        self.insert_saved_objects(&save.instances);
         self.apply_globals(&save.globals);
-        self.initialize_instances();
         if !self.run_world_entry_points(world_name, false) {
             info!("No world entry points ran while restoring save state");
         }
+        self.drain_instance_inits();
         // Symbols omitted from the save are at their defaults at save time, so
         // undo any writes performed by initialization/`init_*`.
         self.reset_unsaved_symbols(save);
         // Saved state wins over initialization and `init_*` writes.
         self.apply_globals(&save.globals);
-        self.restore_npc_copies(&save.instances);
-        self.apply_instances(&save.instances);
+        self.restore_saved_object_values(&save.instances);
+        self.restore_bindings(&save.bindings);
         self.restore_npc_runtimes(&save.npc_runtimes);
         self.restore_item_runtimes(&save.item_runtimes);
+        // Rebuild the info source index so npcs spawned after the restore still
+        // get their dialog roots; saved runtimes keep their own roots because
+        // attaching only fills empty lists.
+        self.load_dialogs_information();
         // Entries are not saved, each npc's daily routine has to register its
         // `TA_Min` entries again.
         self.call_npc_routines();
@@ -223,6 +253,7 @@ impl super::ScriptManager {
             };
             if saved.contains(&saved_id)
                 || !data.typed.has_value_slot(symbol)
+                || data.typed.is_instance_symbol(symbol)
                 || data.typed.is_class_member(symbol)
                 || data.typed.is_const(symbol)
             {
@@ -238,76 +269,78 @@ impl super::ScriptManager {
                 continue;
             };
             let data = self.store.data_mut();
-            if data.typed.is_const(symbol) {
+            if data.typed.is_const(symbol) || data.typed.is_instance_symbol(symbol) {
                 continue;
             }
             data.typed.restore_values(symbol, &saved.values);
         }
     }
 
-    fn apply_instances(&mut self, values: &[SavedValues]) {
-        for saved in values {
-            let Ok(symbol) = u32::try_from(saved.id) else {
-                continue;
-            };
-            let data = self.store.data_mut();
-            if data.typed.is_const(symbol) {
-                continue;
-            }
-            if data.typed.is_copy(symbol) {
-                data.typed.restore_copy(symbol, &saved.values);
-                continue;
-            }
-            data.typed.restore_values(symbol, &saved.values);
-        }
-    }
-
-    /// Recreates the runtime copies of duplicated spawns recorded in a save. The
-    /// saved entry name is the source instance symbol.
-    pub(in crate::script) fn restore_npc_copies(&mut self, values: &[SavedValues]) {
+    /// Creates the runtime objects recorded in a save with their saved ids.
+    pub(crate) fn insert_saved_objects(&mut self, values: &[SavedValues]) {
         let data = self.store.data_mut();
-        let copy_base = data.symbol_table.copy_instance_base();
         for saved in values {
-            if saved.id < copy_base {
-                continue;
-            }
             let Ok(id) = u32::try_from(saved.id) else {
                 continue;
             };
-            if data.typed.is_copy(id) {
-                continue;
-            }
-            let Some(source_symbol) = data.symbol_table.symbol_id_by_name(&saved.name) else {
+            let Some(source) = data
+                .symbol_table
+                .symbol_id_by_name(&saved.name.to_lowercase())
+            else {
                 info!(
-                    "Save npc copy({}) references unknown symbol({}), skipped",
+                    "Save object({}) references unknown symbol({}), skipped",
                     saved.id, saved.name
                 );
                 continue;
             };
-            let Ok(source) = u32::try_from(source_symbol) else {
+            let Ok(source) = u32::try_from(source) else {
                 continue;
             };
-            if !data.typed.copy_instance(source, id) {
+            if !data.typed.insert_object(id, source) {
                 info!(
-                    "Save npc copy({}) source({source_symbol}) has no typed record, skipped",
+                    "Save object({}) source({source}) could not be created, skipped",
                     saved.id
                 );
+            }
+        }
+    }
+
+    /// Restores the field values of saved objects. Run after the entry points so
+    /// saved state wins over `init_*` writes.
+    pub(crate) fn restore_saved_object_values(&mut self, values: &[SavedValues]) {
+        let data = self.store.data_mut();
+        for saved in values {
+            let Ok(object) = u32::try_from(saved.id) else {
+                continue;
+            };
+            data.typed.restore_object(object, &saved.values);
+        }
+    }
+
+    /// Restores instance symbol bindings, replacing any binding created by the
+    /// world entry points.
+    pub(crate) fn restore_bindings(&mut self, bindings: &[SavedBinding]) {
+        let data = self.store.data_mut();
+        for binding in bindings {
+            let Some(symbol) = data
+                .symbol_table
+                .symbol_id_by_name(&binding.symbol.to_lowercase())
+            else {
+                continue;
+            };
+            let Ok(symbol) = u32::try_from(symbol) else {
+                continue;
+            };
+            let Ok(object) = u32::try_from(binding.object) else {
+                continue;
+            };
+            if !data.typed.is_instance_symbol(symbol) {
                 continue;
             }
-            data.symbol_table
-                .register_instance_copy(saved.id, source_symbol);
-            data.next_copy_instance_id = Some(
-                data.next_copy_instance_id
-                    .map_or(saved.id + 1, |next| next.max(saved.id + 1)),
-            );
-            if let Some(source_id) = InstanceId::new(source_symbol)
-                && let Some(copy_id) = InstanceId::new(saved.id)
-            {
-                data.spawned_npcs
-                    .entry(source_id)
-                    .or_insert_with(|| vec![source_id])
-                    .push(copy_id);
+            if data.typed.resolve_object(object).is_none() {
+                continue;
             }
+            data.typed.bind(symbol, object);
         }
     }
 

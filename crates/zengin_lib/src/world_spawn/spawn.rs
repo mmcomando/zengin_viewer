@@ -158,12 +158,12 @@ fn spawn_world_data(
     let _span = info_span!("spawn_world").entered();
     println!("\n-----SCRIPTS VM-----\n");
     let mut gothic_script = gothic_script.lock();
-    let loaded_state = gothic_script.loaded_state();
+    let item_ids = gothic_script.item_symbol_ids();
     println!("\n-----LOAD WORLD ZEN DATA-----\n");
     let world_path = format!("/_WORK/DATA/WORLDS/{world_name}.ZEN");
     let mut world_data = {
         let vfs = vfs.0.lock().unwrap();
-        load_zengin_world_data(&vfs, &world_path, loaded_state, spawns, true)
+        load_zengin_world_data(&vfs, &world_path, &item_ids, spawns, true)
     };
     // Every spawnable vob was resolved while the ZEN was parsed. Loaded state
     // replaces the world-definition data of the same vob, then the initial
@@ -243,7 +243,7 @@ fn spawn_world_data(
     // loaded scripts. `None` models are skipped at use time.
     init_named_models(
         named_models,
-        gothic_script.loaded_state(),
+        &mut gothic_script,
         vfs,
         asset_server,
         handles_map,
@@ -301,9 +301,10 @@ pub fn load_world_prototypes(world: &mut World, world_name: &str) {
             warn!("World prototype load requested before the game script or vfs is ready");
             return;
         };
-        let mut scripts = scripts.lock();
+        let scripts = scripts.lock();
+        let item_ids = scripts.item_symbol_ids();
         let vfs = vfs.0.lock().unwrap();
-        load_zengin_world_data(&vfs, &world_path, scripts.loaded_state(), spawns, false)
+        load_zengin_world_data(&vfs, &world_path, &item_ids, spawns, false)
     };
     world.insert_resource(VobPrototypes::new(data.prototypes, data.names));
     info!("Loaded the world prototypes of {world_name}");
@@ -498,27 +499,23 @@ pub(super) fn send_saved_prototype(
 /// load after the scripts are loaded. `None` models are skipped at use time.
 fn init_named_models(
     named_models: &mut NamedModels,
-    loaded_state: &LoadedState,
+    script: &mut ScriptManager,
     vfs: &ZenginVfs,
     asset_server: &Res<AssetServer>,
     handles: &mut CachedAssetHandles,
 ) {
-    named_models.item_arrow = loaded_state
-        .items_instances
-        .iter()
-        .find(|(_, instance)| {
-            instance
-                .read()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .name
-                .eq_ignore_ascii_case("ITRW_ARROW")
-        })
-        .and_then(|(_, instance)| {
+    let visual = script
+        .symbol_instance("itrw_arrow")
+        .and_then(|item| script.ensure_object_raw(item.value()))
+        .and_then(|object| {
+            let instance = script.get_loaded_state().items_instances.get(&object)?;
             let instance = instance
                 .read()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            mesh_model_path(vfs, instance.chosen_visual())
-        })
+            Some(instance.chosen_visual().to_string())
+        });
+    named_models.item_arrow = visual
+        .and_then(|visual| mesh_model_path(vfs, &visual))
         .map(|path| handles.get_model_handle(asset_server, &path, None));
     if named_models.item_arrow.is_none() {
         warn!("No ITRW_ARROW item instance found, arrows will have no visual");
@@ -537,7 +534,7 @@ fn spawn_player(
     player_transform: Option<Transform>,
 ) {
     let player_instance = gothic_script
-        .symbol_instance("pc_hero")
+        .symbol_object("pc_hero")
         .expect("player instance pc_hero should be a valid instance symbol");
     gothic_script.set_player_instance(player_instance);
     let Some(handle) = gothic_script.npc_handle(player_instance) else {
@@ -620,9 +617,9 @@ fn npc_spawn_script_data(
     minutes_of_day: u32,
 ) -> Option<NpcSpawnScript> {
     let mut script = scripts.lock();
+    script.ensure_object_initialized(spawn.instance_id);
     let symbol_name = script
-        .symbol_table()
-        .symbol_name(spawn.instance_id.value())
+        .instance_symbol_name(spawn.instance_id)
         .unwrap_or_default();
     let display_name = script.npc_display_name(spawn.instance_id);
     let location_name = spawn.location_name.as_deref().map(StringCanon::new);
@@ -813,14 +810,20 @@ pub(crate) fn spawn_item_entities(
 ) {
     let _perf = perf_debug!();
     for spawn in spawns.read() {
-        let Some((handle, name)) = ({
+        let Some((object, handle, name)) = ({
             let mut script = gothic_scripts.lock();
-            script.item_handle(spawn.instance_id).map(|handle| {
+            let Some(object) = script.ensure_object_raw(spawn.instance_id.value()) else {
+                warn!(
+                    "No item object for item({}) spawn",
+                    spawn.instance_id.value()
+                );
+                continue;
+            };
+            script.item_handle(object).map(|handle| {
                 let name = script
-                    .symbol_table()
-                    .symbol_name(spawn.instance_id.value())
+                    .instance_symbol_name(object)
                     .unwrap_or_else(|| spawn.instance_id.to_string());
-                (handle, name)
+                (object, handle, name)
             })
         }) else {
             warn!(
@@ -830,7 +833,7 @@ pub(crate) fn spawn_item_entities(
             continue;
         };
         instance_index.insert_item_handle(handle.clone());
-        let Some(model) = item_model_path(&gothic_scripts, &vfs, spawn.instance_id) else {
+        let Some(model) = item_model_path(&gothic_scripts, &vfs, object) else {
             warn_once!("No mesh path for item({})", spawn.instance_id);
             continue;
         };

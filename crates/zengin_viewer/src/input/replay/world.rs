@@ -62,20 +62,7 @@ pub(super) fn equip_player_weapon(
 
     let mut script = gothic_script.lock();
     let lowered = item.to_lowercase();
-    let Some(item_id) = script
-        .get_loaded_state()
-        .items_instances
-        .iter()
-        .find(|(_, instance)| {
-            instance
-                .read()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .name
-                .to_lowercase()
-                == lowered
-        })
-        .map(|(id, _)| *id)
-    else {
+    let Some(item_id) = script.symbol_object(&lowered) else {
         warn!("Replay equip failed: no item instance named {item}");
         return;
     };
@@ -103,20 +90,7 @@ pub(super) fn toggle_player_armor(
 
     let mut script = gothic_script.lock();
     let lowered = item.to_lowercase();
-    let Some(item_id) = script
-        .get_loaded_state()
-        .items_instances
-        .iter()
-        .find(|(_, instance)| {
-            instance
-                .read()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .name
-                .to_lowercase()
-                == lowered
-        })
-        .map(|(id, _)| *id)
-    else {
+    let Some(item_id) = script.symbol_object(&lowered) else {
         warn!("Replay armor toggle failed: no item instance named {item}");
         return;
     };
@@ -139,7 +113,7 @@ pub(super) fn toggle_player_armor(
 
 pub(super) fn kill_npc(gothic_script: &ScriptResource, name: &str) {
     let mut script = gothic_script.lock();
-    let Some(instance) = script.symbol_instance(name) else {
+    let Some(instance) = script.symbol_object(name) else {
         warn!("Replay kill failed: no npc instance named {name}");
         return;
     };

@@ -1,7 +1,9 @@
-//! Script-domain symbol ids.
+//! Script-domain ids.
 //!
-//! Valid ids are greater than 0 and lower than [`SymbolId::MAX`], so a valid id
-//! can be safely converted to both `i32` and `u32`.
+//! Symbol ids address daedalus metadata and value slots. Object ids address
+//! runtime script objects (the engine's `DaedalusInstance`); they live in a
+//! separate range above [`SymbolId::MAX`], so a raw script value can be
+//! classified as a symbol id or an object id without ambiguity.
 
 /// Id of a daedalus script symbol.
 #[derive(
@@ -27,6 +29,18 @@ impl SymbolId {
     #[must_use]
     pub fn value(self) -> i32 {
         self.0
+    }
+
+    /// Script id from the guest's unsigned symbol metadata.
+    #[must_use]
+    pub fn from_raw_u32(value: u32) -> Option<Self> {
+        Self::new(i32::try_from(value).ok()?)
+    }
+
+    /// Raw id as the unsigned value used by the guest metadata and registry.
+    #[must_use]
+    pub fn raw_u32(self) -> u32 {
+        u32::try_from(self.0).unwrap_or_default()
     }
 }
 
@@ -91,13 +105,83 @@ macro_rules! typed_symbol_id {
 }
 
 typed_symbol_id!(
-    /// Id of a daedalus script instance symbol (`C_NPC`, `C_INFO`, ...).
-    InstanceId
-);
-typed_symbol_id!(
     /// Id of a daedalus script function symbol.
     FunctionId
 );
+
+/// Id of a runtime script object.
+///
+/// Every allocated object gets a fresh id from [`InstanceId::FIRST`] upwards.
+/// The id is independent of symbol and string ids; [`SymbolId::MAX`] is the
+/// boundary between the two ranges.
+///
+/// Inventory and equipment keep item *type* ids, which are item symbol ids;
+/// such values stay below the boundary and are resolved to their bound object
+/// through the registry.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+)]
+#[serde(transparent)]
+pub struct InstanceId(i32);
+
+impl InstanceId {
+    /// First object id. Symbol ids are strictly below this value.
+    pub const FIRST: i32 = SymbolId::MAX;
+
+    /// Creates an instance id from its raw value.
+    ///
+    /// The value may be an object id or an item type symbol id; both are
+    /// opaque script handles. Id `0` means "unset".
+    #[must_use]
+    pub fn new(value: i32) -> Option<Self> {
+        if value > 0 && value < i32::MAX {
+            return Some(Self(value));
+        }
+        None
+    }
+
+    /// First object id.
+    #[must_use]
+    pub fn first() -> Self {
+        Self(Self::FIRST)
+    }
+
+    /// Raw id value.
+    #[must_use]
+    pub fn value(self) -> i32 {
+        self.0
+    }
+
+    /// Object id from the registry's unsigned object table.
+    #[must_use]
+    pub fn from_raw_u32(value: u32) -> Option<Self> {
+        Self::new(i32::try_from(value).ok()?)
+    }
+
+    /// Raw id as the unsigned value used by the registry object table.
+    #[must_use]
+    pub fn raw_u32(self) -> u32 {
+        u32::try_from(self.0).unwrap_or_default()
+    }
+
+    /// Whether a raw value is in the object id range.
+    #[must_use]
+    pub fn is_object(value: i32) -> bool {
+        value >= Self::FIRST
+    }
+
+    /// Next object id, `None` on overflow.
+    #[must_use]
+    pub fn next(self) -> Option<Self> {
+        self.0.checked_add(1).and_then(Self::new)
+    }
+}
+
+impl std::fmt::Display for InstanceId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.fmt(f)
+    }
+}
 
 /// Id of a daedalus script string literal. String literals are not symbols,
 /// their ids are indices into the static strings table, so this type is

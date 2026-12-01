@@ -54,13 +54,13 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
             .map_or(0, |npc| npc.inventory.count(item))
     }
     fn npc_giveitem(&mut self, npc: i32, item: i32, to: i32) {
-        let Some(from) = self.symbol_table.instance(npc) else {
+        let Some(from) = self.resolve_object(npc) else {
             return;
         };
-        let Some(item) = self.symbol_table.instance(item) else {
+        let Some(item) = self.resolve_item(item) else {
             return;
         };
-        let Some(to) = self.symbol_table.instance(to) else {
+        let Some(to) = self.resolve_object(to) else {
             return;
         };
         let count = self.npc_state_mut(from).inventory.take(item);

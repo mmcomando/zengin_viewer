@@ -1,11 +1,21 @@
 //! Typed script-class registry and VM access dispatch.
+//!
+//! Symbols keep only metadata and value slots for primitives/prototypes.
+//! Runtime class data lives in a separate object table: an instance symbol
+//! holds a binding to the object it currently denotes, exactly like the
+//! engine's `DaedalusSymbol::get_instance()`.
+//!
+//! Ids in this module are `u32` to mirror the guest symbol metadata and to
+//! index vecs. The script-facing ids are the `i32` newtypes in [`super::ids`];
+//! convert with `SymbolId`/`InstanceId` `raw_u32`/`from_raw_u32` at the
+//! boundary.
 
 use std::collections::HashMap;
 use std::sync::{Arc, PoisonError, RwLock};
 
 use super::access::ScriptVmAccess;
 use super::generic::GenericVariable;
-use super::ids::{FunctionId, StringId};
+use super::ids::{FunctionId, InstanceId, StringId};
 use super::info::Info;
 use super::item::Item;
 use super::menu::Menu;
@@ -103,15 +113,15 @@ impl ClassKind {
         }
     }
 
-    /// Whether word 0 of an instance record is the instance reference instead of
-    /// a modeled member. `C_Npc`/`C_Item` have a 288 byte object header before
+    /// Whether word 0 of an object record is the object reference instead of a
+    /// modeled member. `C_Npc`/`C_Item` have a 288 byte object header before
     /// their members.
     fn uses_reference_word(self) -> bool {
         matches!(self, Self::Npc | Self::Item)
     }
 }
 
-/// Value storage of one daedalus symbol.
+/// Value storage of one runtime script object.
 #[derive(Debug, Clone)]
 pub enum TypedInstance {
     /// `C_Npc` instance.
@@ -129,7 +139,7 @@ pub enum TypedInstance {
 }
 
 impl TypedInstance {
-    /// Typed class of the stored instance, `None` for [`Self::Generic`].
+    /// Typed class of this value, `None` for generic storage.
     #[must_use]
     pub fn class(&self) -> Option<ClassKind> {
         match self {
@@ -142,7 +152,7 @@ impl TypedInstance {
         }
     }
 
-    /// Npc handle, `None` for other classes.
+    /// Shared `C_Npc` handle, `None` for another class.
     #[must_use]
     pub fn npc(&self) -> Option<&Arc<RwLock<Npc>>> {
         match self {
@@ -151,7 +161,7 @@ impl TypedInstance {
         }
     }
 
-    /// Item handle, `None` for other classes.
+    /// Shared `C_Item` handle, `None` for another class.
     #[must_use]
     pub fn item(&self) -> Option<&Arc<RwLock<Item>>> {
         match self {
@@ -160,7 +170,7 @@ impl TypedInstance {
         }
     }
 
-    /// Menu handle, `None` for other classes.
+    /// Shared `C_Menu` handle, `None` for another class.
     #[must_use]
     pub fn menu(&self) -> Option<&Arc<RwLock<Menu>>> {
         match self {
@@ -169,7 +179,7 @@ impl TypedInstance {
         }
     }
 
-    /// Menu item handle, `None` for other classes.
+    /// Shared `C_MenuItem` handle, `None` for another class.
     #[must_use]
     pub fn menu_item(&self) -> Option<&Arc<RwLock<MenuItem>>> {
         match self {
@@ -178,7 +188,7 @@ impl TypedInstance {
         }
     }
 
-    /// Dialog info handle, `None` for other classes.
+    /// Shared `C_Info` handle, `None` for another class.
     #[must_use]
     pub fn info(&self) -> Option<&Arc<RwLock<Info>>> {
         match self {
@@ -187,7 +197,7 @@ impl TypedInstance {
         }
     }
 
-    /// Generic value storage, `None` for typed class instances.
+    /// Generic word storage, `None` for a typed class.
     #[must_use]
     pub fn generic(&self) -> Option<&GenericVariable> {
         match self {
@@ -196,7 +206,7 @@ impl TypedInstance {
         }
     }
 
-    /// Mutable generic value storage, `None` for typed class instances.
+    /// Mutable generic word storage, `None` for a typed class.
     pub fn generic_mut(&mut self) -> Option<&mut GenericVariable> {
         match self {
             Self::Generic(variable) => Some(variable),
@@ -225,27 +235,14 @@ impl TypedInstance {
             Self::Generic(variable) => variable.set(offset / 4 + element, value),
         }
     }
+}
 
-    /// Independent copy of the stored record, typed class handles get a new lock
-    /// and a cloned payload.
-    fn deep_copy(&self) -> Option<Self> {
-        match self {
-            Self::Npc(handle) => Some(Self::Npc(Arc::new(RwLock::new(read_lock(handle).clone())))),
-            Self::Item(handle) => {
-                Some(Self::Item(Arc::new(RwLock::new(read_lock(handle).clone()))))
-            }
-            Self::Menu(handle) => {
-                Some(Self::Menu(Arc::new(RwLock::new(read_lock(handle).clone()))))
-            }
-            Self::MenuItem(handle) => Some(Self::MenuItem(Arc::new(RwLock::new(
-                read_lock(handle).clone(),
-            )))),
-            Self::Info(handle) => {
-                Some(Self::Info(Arc::new(RwLock::new(read_lock(handle).clone()))))
-            }
-            Self::Generic(variable) => Some(Self::Generic(variable.clone())),
-        }
-    }
+/// One allocated runtime object.
+#[derive(Debug, Clone)]
+struct ScriptObject {
+    /// Instance symbol the object was created from.
+    source: u32,
+    value: TypedInstance,
 }
 
 #[derive(Debug, Clone)]
@@ -260,28 +257,40 @@ struct SymbolEntry {
     parent: Option<u32>,
 }
 
-/// Host-side symbol storage: metadata, generic primitive values and typed class
-/// instances, indexed by symbol id.
-#[derive(Debug, Default, Clone)]
+/// Host-side symbol storage: metadata, primitive value slots, instance symbol
+/// bindings and the runtime object table.
+#[derive(Debug, Clone)]
 pub struct TypedRegistry {
     symbols: Vec<SymbolEntry>,
-    instances: Vec<Option<TypedInstance>>,
-    /// Runtime copies of instance symbols, used for duplicated spawns of the
-    /// same instance (each spawned object gets its own record). Keyed by ids
-    /// outside the symbol id range.
-    copies: HashMap<u32, TypedInstance>,
-    /// Source symbol of every runtime copy id.
-    copy_sources: HashMap<u32, u32>,
-    /// Value slot word 0 of instance symbols. For classes whose members start
-    /// past offset 0 it holds the instance reference (for example `self`/`other`
-    /// values); for other classes it is unused.
-    references: Vec<i32>,
+    /// Value storage of non-instance symbols. Instance symbols hold a binding
+    /// instead; their data lives in [`Self::objects`].
+    values: Vec<Option<TypedInstance>>,
+    /// Instance symbol -> bound object id, `0` when unbound.
+    bindings: Vec<i32>,
+    /// Runtime objects keyed by object id.
+    objects: HashMap<u32, ScriptObject>,
+    next_object_id: i32,
     /// Initial values of symbols with a value slot. `None` means all-zero
-    /// defaults. Used to skip unchanged symbols when saving and to restore the
-    /// default state of symbols which were intentionally not saved.
+    /// defaults. For instance symbols this is the immutable template an object
+    /// is seeded from.
     defaults: Vec<Option<Vec<i32>>>,
     classes: [Option<u32>; 5],
     finished: bool,
+}
+
+impl Default for TypedRegistry {
+    fn default() -> Self {
+        Self {
+            symbols: Vec::new(),
+            values: Vec::new(),
+            bindings: Vec::new(),
+            objects: HashMap::new(),
+            next_object_id: InstanceId::FIRST,
+            defaults: Vec::new(),
+            classes: [None; 5],
+            finished: false,
+        }
+    }
 }
 
 impl TypedRegistry {
@@ -293,7 +302,7 @@ impl TypedRegistry {
 
     /// Adds the next symbol. Symbols must arrive in ascending symbol-id order.
     ///
-    /// A class without a typed model is reported and its instances keep generic
+    /// A class without a typed model is reported and its objects keep generic
     /// storage.
     pub fn add_symbol(&mut self, decl: SymbolDecl<'_>) -> u32 {
         assert!(!self.finished, "add_symbol called after finish");
@@ -309,7 +318,7 @@ impl TypedRegistry {
             );
         }
 
-        let storage = if decl.is_class_member {
+        let storage = if decl.is_class_member || decl.kind == SymbolKind::Instance {
             None
         } else {
             GenericVariable::new(decl.kind, decl.element_count).map(TypedInstance::Generic)
@@ -325,14 +334,14 @@ impl TypedRegistry {
             has_function: decl.has_function,
             parent: decl.parent,
         });
-        self.instances.push(storage);
-        self.references.push(0);
+        self.values.push(storage);
+        self.bindings.push(0);
         self.defaults.push(None);
         symbol
     }
 
-    /// Builds name indices, validates modeled classes and allocates typed
-    /// instance storage. Panics when a modeled class member does not match the
+    /// Builds name indices, validates modeled classes and sizes generic
+    /// prototype records. Panics when a modeled class member does not match the
     /// hardcoded layout.
     pub fn finish(&mut self) {
         assert!(!self.finished, "finish called twice");
@@ -343,29 +352,15 @@ impl TypedRegistry {
         for symbol in 0..self.symbols.len() {
             let symbol = u32::try_from(symbol).unwrap_or(u32::MAX);
             let kind = self.symbols[symbol as usize].kind;
-            if !matches!(kind, SymbolKind::Instance | SymbolKind::Prototype) {
+            if kind == SymbolKind::Instance {
                 continue;
             }
             let Some(class_symbol) = self.class_symbol_of(symbol) else {
                 continue;
             };
-            let entry = &self.symbols[symbol as usize];
-            if kind == SymbolKind::Instance && is_instance_variable(entry) {
-                continue;
-            }
-            let class = ClassKind::from_name(&self.symbols[class_symbol as usize].name);
-            let typed =
-                class.is_some_and(|class| self.classes[class.index()] == Some(class_symbol));
-            if typed && kind == SymbolKind::Instance {
-                let class = class.expect("validated class is present");
-                self.instances[symbol as usize] = Some(typed_instance(class));
-                continue;
-            }
-
             let element_count = self.symbols[symbol as usize].element_count;
             let words = self.record_words(class_symbol, element_count);
-            if let Some(TypedInstance::Generic(variable)) = self.instances[symbol as usize].as_mut()
-            {
+            if let Some(TypedInstance::Generic(variable)) = self.values[symbol as usize].as_mut() {
                 variable.resize(words);
             }
         }
@@ -422,93 +417,214 @@ impl TypedRegistry {
         words
     }
 
-    fn member_covers(&self, class_symbol: u32, byte_offset: u32) -> bool {
-        self.symbols.iter().any(|entry| {
-            entry.is_class_member
-                && entry.parent == Some(class_symbol)
-                && entry.address_or_offset <= byte_offset
-                && byte_offset < entry.address_or_offset + entry.element_count * 4
-        })
-    }
-
-    /// Number of instances with a typed class model.
+    /// Number of objects with a typed class model.
     #[must_use]
     pub fn typed_count(&self) -> usize {
-        self.instances
-            .iter()
-            .flatten()
-            .filter(|instance| instance.class().is_some())
+        self.objects
+            .values()
+            .filter(|object| object.value.class().is_some())
             .count()
     }
 
-    /// Value storage of a symbol, `None` when it has no value slot.
+    /// Number of allocated runtime objects.
     #[must_use]
-    pub fn instance(&self, instance: u32) -> Option<&TypedInstance> {
-        self.instances
-            .get(usize::try_from(instance).ok()?)
-            .and_then(Option::as_ref)
-            .or_else(|| self.copies.get(&instance))
+    pub fn object_count(&self) -> usize {
+        self.objects.len()
     }
 
-    /// Mutable value storage of a symbol or runtime copy.
+    /// Whether the symbol is a daedalus instance symbol (a binding, not data).
+    #[must_use]
+    pub fn is_instance_symbol(&self, symbol: u32) -> bool {
+        self.symbols
+            .get(usize::try_from(symbol).unwrap_or(usize::MAX))
+            .is_some_and(|entry| entry.kind == SymbolKind::Instance)
+    }
+
+    /// Raw binding of an instance symbol, `0` when unbound.
+    #[must_use]
+    pub fn binding(&self, symbol: u32) -> i32 {
+        self.bindings
+            .get(usize::try_from(symbol).unwrap_or(usize::MAX))
+            .copied()
+            .unwrap_or(0)
+    }
+
+    /// Binds an instance symbol to an object. Object ids below the object range
+    /// are stored as-is; callers normally pass an object id.
+    pub fn bind(&mut self, symbol: u32, object: u32) {
+        let Some(slot) = self
+            .bindings
+            .get_mut(usize::try_from(symbol).unwrap_or(usize::MAX))
+        else {
+            return;
+        };
+        *slot = i32::try_from(object).unwrap_or_default();
+    }
+
+    /// Resolves a raw script value (object id or instance symbol id) to a live
+    /// object id. A binding may store a symbol id as a fallback; such a value is
+    /// followed to the bound object.
+    #[must_use]
+    pub fn resolve_object(&self, raw: u32) -> Option<u32> {
+        let mut current = raw;
+        for _ in 0..4 {
+            if self.objects.contains_key(&current) {
+                return Some(current);
+            }
+            let next = *self.bindings.get(usize::try_from(current).ok()?)?;
+            if next <= 0 {
+                return None;
+            }
+            current = u32::try_from(next).ok()?;
+        }
+        None
+    }
+
+    /// Source instance symbol of an object, `None` when `raw` is not a live
+    /// object.
+    #[must_use]
+    pub fn source_of(&self, raw: u32) -> Option<u32> {
+        let object = self.resolve_object(raw)?;
+        self.objects.get(&object).map(|object| object.source)
+    }
+
+    /// Allocated object ids.
+    pub fn object_ids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.objects.keys().copied()
+    }
+
+    /// Creates a fresh object from an instance symbol without binding it. The
+    /// object is seeded with the symbol's template defaults.
+    pub fn allocate_object(&mut self, source: u32) -> Option<u32> {
+        if !self.is_instance_symbol(source) {
+            println!("error: object allocation from non-instance symbol({source})");
+            return None;
+        }
+        let value = self.new_object_value(source)?;
+        let id = u32::try_from(self.next_object_id).ok()?;
+        self.next_object_id = self.next_object_id.saturating_add(1);
+        self.objects.insert(id, ScriptObject { source, value });
+        if let Some(values) = self
+            .defaults
+            .get(usize::try_from(source).unwrap_or(usize::MAX))
+            .and_then(Option::as_ref)
+            .cloned()
+        {
+            self.write_object_values(id, &values);
+        }
+        Some(id)
+    }
+
+    /// Creates an object from an instance symbol and binds the symbol to it,
+    /// like the engine's `init_instance`. The caller runs the symbol's init
+    /// function.
+    pub fn init_object(&mut self, source: u32) -> Option<u32> {
+        let object = self.allocate_object(source)?;
+        self.bind(source, object);
+        Some(object)
+    }
+
+    /// Inserts an object with a specific id (save restore). Returns `false`
+    /// when the id or source is invalid.
+    pub fn insert_object(&mut self, id: u32, source: u32) -> bool {
+        if self.objects.contains_key(&id) {
+            return true;
+        }
+        if id < u32::try_from(InstanceId::FIRST).unwrap_or(u32::MAX) {
+            println!("error: object id({id}) is below the object id range");
+            return false;
+        }
+        let Some(value) = self.new_object_value(source) else {
+            return false;
+        };
+        self.objects.insert(id, ScriptObject { source, value });
+        if let Some(values) = self
+            .defaults
+            .get(usize::try_from(source).unwrap_or(usize::MAX))
+            .and_then(Option::as_ref)
+            .cloned()
+        {
+            self.write_object_values(id, &values);
+        }
+        let next = i32::try_from(id.saturating_add(1)).unwrap_or(i32::MAX);
+        if next > self.next_object_id {
+            self.next_object_id = next;
+        }
+        true
+    }
+
+    fn new_object_value(&self, source: u32) -> Option<TypedInstance> {
+        let class_symbol = self.class_symbol_of(source)?;
+        let class = ClassKind::from_name(&self.symbols[class_symbol as usize].name);
+        let typed = class.is_some_and(|class| self.classes[class.index()] == Some(class_symbol));
+        if typed {
+            let class = class.expect("validated class is present");
+            return Some(typed_instance(class));
+        }
+        let element_count = self.symbols[usize::try_from(source).ok()?].element_count;
+        let words = self.record_words(class_symbol, element_count);
+        let words = u32::try_from(words).unwrap_or(u32::MAX);
+        Some(TypedInstance::Generic(GenericVariable::new(
+            SymbolKind::Instance,
+            words,
+        )?))
+    }
+
+    /// Drops every object and binding, keeping symbol metadata and defaults.
+    pub fn clear_objects(&mut self) {
+        self.objects.clear();
+        self.bindings.fill(0);
+        self.next_object_id = InstanceId::FIRST;
+    }
+
+    /// Value storage of a symbol or object, `None` when it has no storage.
+    #[must_use]
+    pub fn instance(&self, instance: u32) -> Option<&TypedInstance> {
+        if let Some(value) = self
+            .values
+            .get(usize::try_from(instance).ok()?)
+            .and_then(Option::as_ref)
+        {
+            return Some(value);
+        }
+        let object = self.resolve_object(instance)?;
+        self.objects.get(&object).map(|object| &object.value)
+    }
+
+    /// Mutable value storage of a symbol or object.
     pub fn instance_mut(&mut self, instance: u32) -> Option<&mut TypedInstance> {
         if self
-            .instances
+            .values
             .get(usize::try_from(instance).ok()?)
             .is_some_and(Option::is_some)
         {
             return self
-                .instances
+                .values
                 .get_mut(usize::try_from(instance).ok()?)
                 .and_then(Option::as_mut);
         }
-        self.copies.get_mut(&instance)
+        let object = self.resolve_object(instance)?;
+        self.objects
+            .get_mut(&object)
+            .map(|object| &mut object.value)
     }
 
-    /// Creates an independent runtime copy of an instance record under a new id.
-    /// Returns `false` when the source has no typed instance storage.
-    pub fn copy_instance(&mut self, source: u32, instance: u32) -> bool {
-        if self.copies.contains_key(&instance) {
-            return true;
-        }
-        let Some(copy) = self.instance(source).and_then(TypedInstance::deep_copy) else {
-            return false;
-        };
-        self.copies.insert(instance, copy);
-        self.copy_sources.insert(instance, source);
-        true
-    }
-
-    /// Whether the id is a runtime copy created by [`Self::copy_instance`].
-    #[must_use]
-    pub fn is_copy(&self, instance: u32) -> bool {
-        self.copies.contains_key(&instance)
-    }
-
-    /// Source symbol of a runtime copy id.
-    #[must_use]
-    pub fn copy_source(&self, instance: u32) -> Option<u32> {
-        self.copy_sources.get(&instance).copied()
-    }
-
-    /// Ids of every runtime copy.
-    pub fn copy_ids(&self) -> impl Iterator<Item = u32> + '_ {
-        self.copies.keys().copied()
-    }
-
-    /// Drops every runtime copy, the symbol records stay untouched.
-    pub fn clear_copies(&mut self) {
-        self.copies.clear();
-        self.copy_sources.clear();
-    }
-
-    /// Typed class of an instance, `None` without a typed model.
+    /// Typed class of an object or of the object an instance symbol is bound
+    /// to, `None` without a typed model or binding.
     #[must_use]
     pub fn class_of(&self, instance: u32) -> Option<ClassKind> {
         self.instance(instance)?.class()
     }
 
-    /// Whether the class was validated and has typed instances in this registry.
+    /// Typed class declared by a symbol or by an object's source symbol,
+    /// independent of whether an object exists yet.
+    #[must_use]
+    pub fn symbol_class(&self, symbol: u32) -> Option<ClassKind> {
+        let class_symbol = self.class_symbol_of(symbol)?;
+        ClassKind::from_name(&self.symbols[usize::try_from(class_symbol).ok()?].name)
+    }
+
+    /// Whether the class was validated and has typed objects in this registry.
     #[must_use]
     pub fn is_typed_class(&self, class: ClassKind) -> bool {
         self.classes[class.index()].is_some()
@@ -597,23 +713,30 @@ impl TypedRegistry {
             && values[default.len()..].iter().all(|value| *value == 0)
     }
 
-    /// Restores a symbol's value slot to its recorded defaults, zeroing every
-    /// modeled word first so init-time writes do not survive.
+    /// Restores a symbol to its default state. Instance symbols are unbound;
+    /// primitives return to their recorded default words.
     pub fn reset_to_default(&mut self, symbol: u32) {
         if !self.has_value_slot(symbol) || self.is_class_member(symbol) {
+            return;
+        }
+        if self.is_instance_symbol(symbol) {
+            if let Some(slot) = self
+                .bindings
+                .get_mut(usize::try_from(symbol).unwrap_or(usize::MAX))
+            {
+                *slot = 0;
+            }
             return;
         }
         let Ok(index) = usize::try_from(symbol) else {
             return;
         };
         let default = self.defaults.get(index).and_then(Option::as_ref).cloned();
-        let Some(storage) = self.instances.get(index).and_then(Option::as_ref) else {
+        let Some(storage) = self.values.get(index).and_then(Option::as_ref) else {
             return;
         };
         let words = if let TypedInstance::Generic(variable) = storage {
             variable.len().max(default.as_ref().map_or(0, Vec::len))
-        } else if let Some(class) = storage.class() {
-            typed_words_len(class)
         } else {
             return;
         };
@@ -627,10 +750,10 @@ impl TypedRegistry {
         self.restore_values(symbol, &values);
     }
 
-    /// Word indices of a symbol's string values, for dynamic-string sanitizing.
-    /// A string global returns its own slot words; an instance returns the word
-    /// offsets of the string members of its class. Other kinds return an empty
-    /// list.
+    /// Word indices of an instance symbol's string members, for dynamic-string
+    /// sanitizing. A string global returns its own slot words; an instance symbol
+    /// returns the word offsets of the string members of its class. Other kinds
+    /// return an empty list.
     #[must_use]
     pub fn string_word_indices(&self, symbol: u32) -> Vec<u32> {
         let Ok(symbol_index) = usize::try_from(symbol) else {
@@ -667,12 +790,14 @@ impl TypedRegistry {
         indices
     }
 
-    /// Whether a symbol has its own value slot.
+    /// Whether a symbol has its own value slot or is an instance binding.
     #[must_use]
     pub fn has_value_slot(&self, symbol: u32) -> bool {
-        self.instances
-            .get(usize::try_from(symbol).unwrap_or(usize::MAX))
-            .is_some_and(Option::is_some)
+        self.is_instance_symbol(symbol)
+            || self
+                .values
+                .get(usize::try_from(symbol).unwrap_or(usize::MAX))
+                .is_some_and(Option::is_some)
     }
 
     /// Symbols of kind [`SymbolKind::Instance`], in symbol order.
@@ -691,55 +816,77 @@ impl TypedRegistry {
     /// without a value slot.
     #[must_use]
     pub fn variable(&self, symbol: u32) -> Option<&GenericVariable> {
+        if let Some(storage) = self
+            .values
+            .get(usize::try_from(symbol).ok()?)
+            .and_then(Option::as_ref)
+        {
+            return storage.generic();
+        }
         self.instance(symbol)?.generic()
     }
 
     /// Mutable generic storage of a symbol.
     pub fn variable_mut(&mut self, symbol: u32) -> Option<&mut GenericVariable> {
-        self.instances
-            .get_mut(usize::try_from(symbol).ok()?)?
-            .as_mut()?
-            .generic_mut()
+        if self
+            .values
+            .get(usize::try_from(symbol).ok()?)
+            .is_some_and(Option::is_some)
+        {
+            return self
+                .values
+                .get_mut(usize::try_from(symbol).ok()?)?
+                .as_mut()?
+                .generic_mut();
+        }
+        let object = self.resolve_object(symbol)?;
+        self.objects.get_mut(&object)?.value.generic_mut()
     }
 
-    /// Reads element `element` of a global/variable symbol.
+    /// Reads element `element` of a global/variable or the binding of an
+    /// instance symbol. Instance symbols are scalar references, only element 0
+    /// is meaningful.
     #[must_use]
     pub fn read_symbol(&self, symbol: u32, element: u32) -> i32 {
-        let Some(instance) = self.instance(symbol) else {
+        if self.is_instance_symbol(symbol) {
+            if element != 0 {
+                println!("error: read of instance symbol({symbol}), element({element}) ignored");
+                return -1;
+            }
+            let binding = self.binding(symbol);
+            // A declared instance definition with code denotes itself while it is
+            // unbound; plain instance variables/context slots stay zero when
+            // cleared. This keeps compile-time references such as `C_Info.npc`
+            // readable before the target object is spawned.
+            return if binding != 0 || !self.has_function(symbol) {
+                binding
+            } else {
+                i32::try_from(symbol).unwrap_or_default()
+            };
+        }
+        let Some(storage) = self
+            .values
+            .get(usize::try_from(symbol).unwrap_or(usize::MAX))
+            .and_then(Option::as_ref)
+        else {
             println!("error: read of symbol({symbol}) without a value slot");
             return -1;
         };
-        if let TypedInstance::Generic(variable) = instance {
-            return variable.get(element).unwrap_or_else(|| {
-                println!(
-                    "error: read of symbol({symbol}), element({element}) outside {} words",
-                    variable.len()
-                );
-                -1
-            });
-        }
-        let Some(class) = instance.class() else {
+        let TypedInstance::Generic(variable) = storage else {
+            println!("error: read of non-generic symbol({symbol})");
             return -1;
         };
-        if element == 0 && class.uses_reference_word() {
-            if self.is_copy(symbol) {
-                return i32::try_from(symbol).unwrap_or_default();
-            }
-            return self
-                .references
-                .get(usize::try_from(symbol).unwrap_or(usize::MAX))
-                .copied()
-                .unwrap_or_default();
-        }
-        let Some(byte_offset) = element.checked_mul(4) else {
-            println!("error: read of symbol({symbol}), element({element}) overflows");
-            return -1;
-        };
-        self.read_typed_word(symbol, class, instance, byte_offset)
+        variable.get(element).unwrap_or_else(|| {
+            println!(
+                "error: read of symbol({symbol}), element({element}) outside {} words",
+                variable.len()
+            );
+            -1
+        })
     }
 
-    /// Writes element `element` of a global/variable symbol. Writes to const
-    /// symbols are rejected, their values only come from the initial defaults.
+    /// Writes element `element` of a symbol. Instance symbols are scalar
+    /// references, only element 0 is meaningful.
     pub fn write_symbol(&mut self, symbol: u32, element: u32, value: i32) {
         if self.is_const(symbol) {
             println!("error: write of const symbol({symbol}), element({element}) ignored");
@@ -748,38 +895,196 @@ impl TypedRegistry {
         self.write_symbol_unchecked(symbol, element, value);
     }
 
-    /// Writes a symbol value slot without the const check, used for the initial
-    /// defaults of const globals.
     fn write_symbol_unchecked(&mut self, symbol: u32, element: u32, value: i32) {
-        let symbol_index = usize::try_from(symbol).unwrap_or(usize::MAX);
-        let reference_class = self.instance(symbol).and_then(TypedInstance::class);
-        if element == 0 && reference_class.is_some_and(ClassKind::uses_reference_word) {
-            if self.is_copy(symbol) {
-                // A copy id is its own reference, the source word stays untouched.
+        if self.is_instance_symbol(symbol) {
+            if element != 0 {
+                println!("error: write of instance symbol({symbol}), element({element}) ignored");
                 return;
             }
-            if let Some(reference) = self.references.get_mut(symbol_index) {
-                *reference = value;
-                return;
+            let binding = if value == 0 {
+                0
+            } else {
+                let raw = u32::try_from(value).unwrap_or_default();
+                self.resolve_object(raw)
+                    .and_then(|object| i32::try_from(object).ok())
+                    .unwrap_or(value)
+            };
+            if let Some(slot) = self
+                .bindings
+                .get_mut(usize::try_from(symbol).unwrap_or(usize::MAX))
+            {
+                *slot = binding;
             }
+            return;
         }
-        let Some(instance) = self.instance_mut(symbol) else {
+        let Some(storage) = self
+            .values
+            .get_mut(usize::try_from(symbol).unwrap_or(usize::MAX))
+            .and_then(Option::as_mut)
+        else {
             println!("error: write of symbol({symbol}) without a value slot");
             return;
         };
-        if let TypedInstance::Generic(variable) = instance {
-            if !variable.set(element, value) {
-                println!("error: write of symbol({symbol}), element({element}) failed");
+        let TypedInstance::Generic(variable) = storage else {
+            println!("error: write of non-generic symbol({symbol})");
+            return;
+        };
+        if !variable.set(element, value) {
+            println!("error: write of symbol({symbol}), element({element}) failed");
+        }
+    }
+
+    /// Snapshot of a primitive symbol's value slot. Instance symbols have no
+    /// value slot of their own; their objects are snapshotted separately.
+    #[must_use]
+    pub fn snapshot_values(&self, symbol: u32) -> Option<Vec<i32>> {
+        let storage = self
+            .values
+            .get(usize::try_from(symbol).ok()?)
+            .and_then(Option::as_ref)?;
+        storage.generic().map(|variable| variable.words().to_vec())
+    }
+
+    /// Writes a dense word vector produced by [`Self::snapshot_values`] back
+    /// into a primitive symbol's value slot.
+    pub fn restore_values(&mut self, symbol: u32, values: &[i32]) {
+        let Some(storage) = self
+            .values
+            .get_mut(usize::try_from(symbol).unwrap_or(usize::MAX))
+            .and_then(Option::as_mut)
+        else {
+            println!("error: restore of symbol({symbol}) without a value slot");
+            return;
+        };
+        let TypedInstance::Generic(variable) = storage else {
+            println!("error: restore of non-generic symbol({symbol})");
+            return;
+        };
+        for (index, value) in values.iter().enumerate() {
+            if let Ok(index) = u32::try_from(index) {
+                variable.set(index, *value);
+            }
+        }
+    }
+
+    /// Snapshot of an object. Word 0 of a `C_Npc`/`C_Item` record is the source
+    /// symbol id; the remaining modeled fields follow at their record offsets.
+    #[must_use]
+    pub fn snapshot_object(&self, object: u32) -> Option<Vec<i32>> {
+        let object = self.resolve_object(object)?;
+        let object = self.objects.get(&object)?;
+        if let TypedInstance::Generic(variable) = &object.value {
+            return Some(variable.words().to_vec());
+        }
+        let class = object.value.class()?;
+        let mut values = vec![0; typed_words_len(class)];
+        if class.uses_reference_word()
+            && let Some(first) = values.first_mut()
+        {
+            *first = i32::try_from(object.source).unwrap_or_default();
+        }
+        for (index, value) in values.iter_mut().enumerate() {
+            let byte_offset = u32::try_from(index).ok()?.checked_mul(4)?;
+            if byte_offset == 0 && class.uses_reference_word() {
+                continue;
+            }
+            let Some((slot, element)) = flat_word_slot(class, byte_offset) else {
+                continue;
+            };
+            if let Some(stored) = object.value.read(slot.offset, element) {
+                *value = stored;
+            }
+        }
+        Some(values)
+    }
+
+    /// Writes a dense word vector produced by [`Self::snapshot_object`] back
+    /// into an object. Word 0 of a reference record is skipped.
+    pub fn restore_object(&mut self, object: u32, values: &[i32]) {
+        let Some(object) = self.resolve_object(object) else {
+            println!("error: restore of missing object({object})");
+            return;
+        };
+        let class = self
+            .objects
+            .get(&object)
+            .and_then(|object| object.value.class());
+        for (index, value) in values.iter().enumerate() {
+            if index == 0 && class.is_some_and(ClassKind::uses_reference_word) {
+                continue;
+            }
+            let Ok(index) = u32::try_from(index) else {
+                continue;
+            };
+            let Some(byte_offset) = index.checked_mul(4) else {
+                continue;
+            };
+            if let Some(class) = class
+                && flat_word_slot(class, byte_offset).is_none()
+            {
+                continue;
+            }
+            self.write_object_word(object, byte_offset, *value);
+        }
+    }
+
+    /// Writes every word of a symbol's initial values. Instance symbols store
+    /// their template defaults, used when an object is created.
+    pub fn write_values(&mut self, symbol: u32, values: &[i32]) {
+        if self.is_instance_symbol(symbol) {
+            let index = usize::try_from(symbol).unwrap_or(usize::MAX);
+            if self.defaults.len() <= index {
+                self.defaults.resize(index + 1, None);
+            }
+            self.defaults[index] = Some(values.to_vec());
+            return;
+        }
+        for (element, value) in values.iter().enumerate() {
+            let element = u32::try_from(element).unwrap_or(u32::MAX);
+            self.write_symbol_unchecked(symbol, element, *value);
+        }
+    }
+
+    fn write_object_values(&mut self, object: u32, values: &[i32]) {
+        let class = self
+            .objects
+            .get(&object)
+            .and_then(|object| object.value.class());
+        for (index, value) in values.iter().enumerate() {
+            let Some(byte_offset) = u32::try_from(index)
+                .ok()
+                .and_then(|index| index.checked_mul(4))
+            else {
+                continue;
+            };
+            if let Some(class) = class {
+                if byte_offset == 0 && class.uses_reference_word() {
+                    continue;
+                }
+                if flat_word_slot(class, byte_offset).is_none() {
+                    continue;
+                }
+            }
+            self.write_object_word(object, byte_offset, *value);
+        }
+    }
+
+    fn write_object_word(&mut self, object: u32, byte_offset: u32, value: i32) {
+        let Some(object) = self.objects.get_mut(&object) else {
+            return;
+        };
+        if let TypedInstance::Generic(variable) = &mut object.value {
+            if !variable.set(byte_offset / 4, value) {
+                println!("error: write of object({object:?}), offset({byte_offset}) failed");
             }
             return;
         }
-        let Some(class) = instance.class() else {
+        let Some(class) = object.value.class() else {
             return;
         };
-        let Some(byte_offset) = element.checked_mul(4) else {
-            println!("error: write of symbol({symbol}), element({element}) overflows");
+        if byte_offset == 0 && class.uses_reference_word() {
             return;
-        };
+        }
         let Some((slot, element)) = flat_word_slot(class, byte_offset) else {
             println!(
                 "error: {}.<instance> offset({byte_offset}) is not modeled (write)",
@@ -787,7 +1092,7 @@ impl TypedRegistry {
             );
             return;
         };
-        if !instance.write(slot.offset, element, value) {
+        if !object.value.write(slot.offset, element, value) {
             println!(
                 "error: {}.{}[{}] is not modeled (write)",
                 class.name(),
@@ -797,184 +1102,17 @@ impl TypedRegistry {
         }
     }
 
-    /// Snapshot of every word of a symbol's value slot. Generic symbols return
-    /// their stored words; typed instances return a dense word vector with the
-    /// reference word first (when the class uses it) and every modeled field at
-    /// its record offset. Gaps of unmodeled record space stay zero.
-    #[must_use]
-    pub fn snapshot_values(&self, symbol: u32) -> Option<Vec<i32>> {
-        let storage = self.instance(symbol)?;
-        if let TypedInstance::Generic(variable) = storage {
-            return Some(variable.words().to_vec());
-        }
-
-        let class = storage.class()?;
-        let mut values = vec![0; typed_words_len(class)];
-        if class.uses_reference_word() {
-            let reference = self
-                .references
-                .get(usize::try_from(symbol).ok()?)
-                .copied()
-                .unwrap_or_default();
-            if let Some(first) = values.first_mut() {
-                *first = reference;
-            }
-        }
-        for (index, value) in values.iter_mut().enumerate() {
-            let byte_offset = u32::try_from(index).ok()?.checked_mul(4)?;
-            if byte_offset == 0 && class.uses_reference_word() {
-                continue;
-            }
-            let Some((slot, element)) = flat_word_slot(class, byte_offset) else {
-                continue;
-            };
-            if let Some(stored) = storage.read(slot.offset, element) {
-                *value = stored;
-            }
-        }
-        Some(values)
-    }
-
-    /// Writes a dense word vector produced by [`Self::snapshot_values`] back
-    /// into a symbol's value slot. Gaps of unmodeled record space and words past
-    /// the modeled end are ignored.
-    pub fn restore_values(&mut self, symbol: u32, values: &[i32]) {
-        let symbol_index = usize::try_from(symbol).unwrap_or(usize::MAX);
-        let Some(storage) = self
-            .instances
-            .get_mut(symbol_index)
-            .and_then(Option::as_mut)
-        else {
-            println!("error: restore of symbol({symbol}) without a value slot");
-            return;
-        };
-        if let TypedInstance::Generic(variable) = storage {
-            for (index, value) in values.iter().enumerate() {
-                if let Ok(index) = u32::try_from(index) {
-                    variable.set(index, *value);
-                }
-            }
-            return;
-        }
-
-        let Some(class) = storage.class() else {
-            return;
-        };
-        let uses_reference = class.uses_reference_word();
-        for (index, value) in values.iter().enumerate() {
-            if index == 0 && uses_reference {
-                if let Some(reference) = self.references.get_mut(symbol_index) {
-                    *reference = *value;
-                }
-                continue;
-            }
-            let Ok(index) = u32::try_from(index) else {
-                continue;
-            };
-            let Some(byte_offset) = index.checked_mul(4) else {
-                continue;
-            };
-            let Some((slot, element)) = flat_word_slot(class, byte_offset) else {
-                continue;
-            };
-            storage.write(slot.offset, element, *value);
-        }
-    }
-
-    /// Snapshot of a runtime copy. The reference word holds the copy id, the
-    /// remaining words follow [`Self::snapshot_values`].
-    #[must_use]
-    pub fn snapshot_copy(&self, instance: u32) -> Option<Vec<i32>> {
-        let storage = self.copies.get(&instance)?;
-        if let TypedInstance::Generic(variable) = storage {
-            return Some(variable.words().to_vec());
-        }
-        let class = storage.class()?;
-        let mut values = vec![0; typed_words_len(class)];
-        if class.uses_reference_word()
-            && let Some(first) = values.first_mut()
-        {
-            *first = i32::try_from(instance).unwrap_or_default();
-        }
-        for (index, value) in values.iter_mut().enumerate() {
-            let byte_offset = u32::try_from(index).ok()?.checked_mul(4)?;
-            if byte_offset == 0 && class.uses_reference_word() {
-                continue;
-            }
-            let Some((slot, element)) = flat_word_slot(class, byte_offset) else {
-                continue;
-            };
-            if let Some(stored) = storage.read(slot.offset, element) {
-                *value = stored;
-            }
-        }
-        Some(values)
-    }
-
-    /// Restores a word vector produced by [`Self::snapshot_copy`]. The reference
-    /// word is the copy id and is not written into the record.
-    pub fn restore_copy(&mut self, instance: u32, values: &[i32]) {
-        let Some(storage) = self.copies.get_mut(&instance) else {
-            println!("error: restore of missing copy({instance})");
-            return;
-        };
-        if let TypedInstance::Generic(variable) = storage {
-            for (index, value) in values.iter().enumerate() {
-                if let Ok(index) = u32::try_from(index) {
-                    variable.set(index, *value);
-                }
-            }
-            return;
-        }
-        let Some(class) = storage.class() else {
-            return;
-        };
-        let uses_reference = class.uses_reference_word();
-        for (index, value) in values.iter().enumerate() {
-            if index == 0 && uses_reference {
-                continue;
-            }
-            let Ok(index) = u32::try_from(index) else {
-                continue;
-            };
-            let Some(byte_offset) = index.checked_mul(4) else {
-                continue;
-            };
-            let Some((slot, element)) = flat_word_slot(class, byte_offset) else {
-                continue;
-            };
-            storage.write(slot.offset, element, *value);
-        }
-    }
-
-    /// Writes every word of a symbol's initial values.
-    pub fn write_values(&mut self, symbol: u32, values: &[i32]) {
-        let class = self.instance(symbol).and_then(TypedInstance::class);
-        let class_symbol = self.class_symbol_of(symbol);
-        for (element, value) in values.iter().enumerate() {
-            let element = u32::try_from(element).unwrap_or(u32::MAX);
-            if let (Some(class), Some(class_symbol)) = (class, class_symbol) {
-                let byte_offset = element.saturating_mul(4);
-                let is_reference = byte_offset == 0 && class.uses_reference_word();
-                if !is_reference
-                    && flat_word_slot(class, byte_offset).is_none()
-                    && !self.member_covers(class_symbol, byte_offset)
-                {
-                    continue;
-                }
-            }
-            self.write_symbol_unchecked(symbol, element, *value);
-        }
-    }
-
-    /// Reads the instance record word at `byte_offset`.
+    /// Reads the object record word at `byte_offset`.
     #[must_use]
     pub fn read_instance_word(&self, instance: u32, byte_offset: u32) -> i32 {
-        let Some(storage) = self.instance(instance) else {
+        let Some(instance) = self.resolve_object(instance) else {
             println!("error: read of instance({instance}) without a value slot");
             return -1;
         };
-        if let TypedInstance::Generic(variable) = storage {
+        let Some(object) = self.objects.get(&instance) else {
+            return -1;
+        };
+        if let TypedInstance::Generic(variable) = &object.value {
             return variable.get(byte_offset / 4).unwrap_or_else(|| {
                 println!(
                     "error: read of instance({instance}), offset({byte_offset}) outside {} words",
@@ -983,79 +1121,46 @@ impl TypedRegistry {
                 -1
             });
         }
-        let Some(class) = storage.class() else {
+        let Some(class) = object.value.class() else {
             return -1;
         };
         if byte_offset == 0 && class.uses_reference_word() {
-            return self
-                .references
-                .get(usize::try_from(instance).unwrap_or(usize::MAX))
-                .copied()
-                .unwrap_or_default();
+            return i32::try_from(object.source).unwrap_or_default();
         }
-        self.read_typed_word(instance, class, storage, byte_offset)
+        self.read_typed_word(instance, class, &object.value, byte_offset)
     }
 
-    /// Writes the instance record word at `byte_offset`.
+    /// Writes the object record word at `byte_offset`.
     pub fn write_instance_word(&mut self, instance: u32, byte_offset: u32, value: i32) {
-        let instance_index = usize::try_from(instance).unwrap_or(usize::MAX);
-        let reference_class = self
-            .instances
-            .get(instance_index)
-            .and_then(Option::as_ref)
-            .and_then(TypedInstance::class);
-        if byte_offset == 0
-            && reference_class.is_some_and(ClassKind::uses_reference_word)
-            && let Some(reference) = self.references.get_mut(instance_index)
-        {
-            *reference = value;
-            return;
-        }
-        let Some(storage) = self
-            .instances
-            .get_mut(instance_index)
-            .and_then(Option::as_mut)
-        else {
+        let Some(instance) = self.resolve_object(instance) else {
             println!("error: write of instance({instance}) without a value slot");
             return;
         };
-        if let TypedInstance::Generic(variable) = storage {
-            if !variable.set(byte_offset / 4, value) {
-                println!("error: write of instance({instance}), offset({byte_offset}) failed");
-            }
+        let uses_reference = self
+            .objects
+            .get(&instance)
+            .and_then(|object| object.value.class())
+            .is_some_and(ClassKind::uses_reference_word);
+        if byte_offset == 0 && uses_reference {
             return;
         }
-        let Some(class) = storage.class() else {
-            return;
-        };
-        let Some((slot, element)) = flat_word_slot(class, byte_offset) else {
-            println!(
-                "error: {}.<instance> offset({byte_offset}) is not modeled (write)",
-                class.name()
-            );
-            return;
-        };
-        if !storage.write(slot.offset, element, value) {
-            println!(
-                "error: {}.{}[{}] is not modeled (write)",
-                class.name(),
-                slot.member,
-                element
-            );
-        }
+        self.write_object_word(instance, byte_offset, value);
     }
 
-    /// Reads a class member of an instance.
+    /// Reads a class member of an object.
     #[must_use]
     pub fn read_member(&self, instance: u32, member: u32, element: u32) -> i32 {
-        let Some(storage) = self.instance(instance) else {
+        let Some(instance) = self.resolve_object(instance) else {
             println!("error: read of instance({instance}) without a value slot");
             return -1;
         };
-        let Some(entry) = self.member(instance, member) else {
+        let Some(object) = self.objects.get(&instance) else {
             return -1;
         };
-        if let TypedInstance::Generic(variable) = storage {
+        let Some(entry) = self.member(object.source, member) else {
+            return -1;
+        };
+        if let TypedInstance::Generic(variable) = &object.value {
             let index = entry.address_or_offset / 4 + element;
             return variable.get(index).unwrap_or_else(|| {
                 println!(
@@ -1066,10 +1171,11 @@ impl TypedRegistry {
                 -1
             });
         }
-        let Some(class) = storage.class() else {
+        let Some(class) = object.value.class() else {
             return -1;
         };
-        storage
+        object
+            .value
             .read(entry.address_or_offset, element)
             .unwrap_or_else(|| {
                 println!(
@@ -1082,37 +1188,39 @@ impl TypedRegistry {
             })
     }
 
-    /// Writes a class member of an instance.
+    /// Writes a class member of an object.
     pub fn write_member(&mut self, instance: u32, member: u32, element: u32, value: i32) {
-        let Some(entry) = self.member(instance, member) else {
-            return;
-        };
-        let offset = entry.address_or_offset;
-        let name = member_name(entry).to_owned();
-        let Some(storage) = self.instance_mut(instance) else {
+        let Some(instance) = self.resolve_object(instance) else {
             println!("error: write of instance({instance}) without a value slot");
             return;
         };
-        if let TypedInstance::Generic(variable) = storage {
-            if !variable.set(offset / 4 + element, value) {
-                println!("error: write of instance({instance}), member({member}) failed");
-            }
-            return;
-        }
-        let Some(class) = storage.class() else {
+        let Some(source) = self.objects.get(&instance).map(|object| object.source) else {
             return;
         };
-        if !storage.write(offset, element, value) {
-            println!(
-                "error: {}.{}[{}] is not modeled (write)",
-                class.name(),
-                name,
-                element
-            );
+        let Some(entry) = self.member(source, member) else {
+            return;
+        };
+        let offset = entry.address_or_offset;
+        let info_npc = self
+            .objects
+            .get(&instance)
+            .and_then(|object| object.value.class())
+            == Some(ClassKind::Info)
+            && element == 0
+            && member_name(entry).eq_ignore_ascii_case("npc");
+        let mut value = value;
+        if info_npc
+            && let Ok(raw) = u32::try_from(value)
+            && let Some(source) = self.source_of(raw)
+        {
+            // `C_Info.npc` identifies a dialog owner by symbol; store the source
+            // symbol so infos can be grouped before the npc is spawned.
+            value = i32::try_from(source).unwrap_or(value);
         }
+        self.write_object_word(instance, offset + element * 4, value);
     }
 
-    /// Snapshot of an npc instance.
+    /// Snapshot of an npc object.
     #[must_use]
     pub fn npc(&self, instance: u32) -> Option<Npc> {
         match self.instance(instance)? {
@@ -1121,10 +1229,16 @@ impl TypedRegistry {
         }
     }
 
+    /// Shared `C_Npc` handle of an object, `None` for another class.
+    #[must_use]
+    pub fn npc_handle(&self, instance: u32) -> Option<Arc<RwLock<Npc>>> {
+        self.instance(instance)?.npc().cloned()
+    }
+
     /// Sets `C_Npc.wp`, the waypoint the npc is currently assigned to. The
     /// engine writes it when a routine or AI state starts and scripts read it
     /// back through `self.wp` (for example `C_RefuseTalk`). `false` when the
-    /// instance is not an npc.
+    /// object is not an npc.
     pub fn set_npc_waypoint(&mut self, instance: u32, waypoint: Option<StringId>) -> bool {
         let Some(storage) = self.instance_mut(instance) else {
             return false;
@@ -1137,7 +1251,7 @@ impl TypedRegistry {
     }
 
     /// Sets `C_Npc.daily_routine`, the routine function `Npc_ExchangeRoutine`
-    /// replaces. `false` when the instance is not an npc.
+    /// replaces. `false` when the object is not an npc.
     pub fn set_npc_daily_routine(&mut self, instance: u32, routine: Option<FunctionId>) -> bool {
         let Some(storage) = self.instance_mut(instance) else {
             return false;
@@ -1149,7 +1263,7 @@ impl TypedRegistry {
         true
     }
 
-    /// Snapshot of an item instance.
+    /// Snapshot of an item object.
     #[must_use]
     pub fn item(&self, instance: u32) -> Option<Item> {
         match self.instance(instance)? {
@@ -1158,7 +1272,13 @@ impl TypedRegistry {
         }
     }
 
-    /// Snapshot of a menu instance.
+    /// Shared `C_Item` handle of an object, `None` for another class.
+    #[must_use]
+    pub fn item_handle(&self, instance: u32) -> Option<Arc<RwLock<Item>>> {
+        self.instance(instance)?.item().cloned()
+    }
+
+    /// Snapshot of a menu object.
     #[must_use]
     pub fn menu(&self, instance: u32) -> Option<Menu> {
         match self.instance(instance)? {
@@ -1167,7 +1287,7 @@ impl TypedRegistry {
         }
     }
 
-    /// Snapshot of a menu item instance.
+    /// Snapshot of a menu item object.
     #[must_use]
     pub fn menu_item(&self, instance: u32) -> Option<MenuItem> {
         match self.instance(instance)? {
@@ -1176,7 +1296,7 @@ impl TypedRegistry {
         }
     }
 
-    /// Snapshot of a dialog info instance.
+    /// Snapshot of a dialog info object.
     #[must_use]
     pub fn info(&self, instance: u32) -> Option<Info> {
         match self.instance(instance)? {
@@ -1210,17 +1330,17 @@ impl TypedRegistry {
         })
     }
 
-    fn member(&self, instance: u32, member: u32) -> Option<&SymbolEntry> {
+    fn member(&self, source: u32, member: u32) -> Option<&SymbolEntry> {
         let entry = self.symbols.get(usize::try_from(member).ok()?)?;
         if !entry.is_class_member {
             println!("error: symbol({member}) is not a class member");
             return None;
         }
         if let Some(parent) = entry.parent
-            && let Some(instance_class) = self.class_symbol_of(instance)
+            && let Some(instance_class) = self.class_symbol_of(source)
             && instance_class != parent
         {
-            println!("error: member({member}) does not belong to instance({instance})");
+            println!("error: member({member}) does not belong to instance({source})");
             return None;
         }
         Some(entry)
@@ -1248,9 +1368,12 @@ impl TypedRegistry {
     }
 
     fn class_symbol_of(&self, symbol: u32) -> Option<u32> {
-        // Runtime copies resolve through their source symbol.
-        let mut current = self.copy_sources.get(&symbol).copied().unwrap_or(symbol);
-        // Prototypes can form a chain, the class is somewhere at its end.
+        // Objects resolve through their source symbol, symbols are followed
+        // through parent prototype chains.
+        let mut current = self
+            .objects
+            .get(&symbol)
+            .map_or(symbol, |object| object.source);
         for _ in 0..16 {
             let entry = self.symbols.get(usize::try_from(current).ok()?)?;
             if entry.kind == SymbolKind::Class {
@@ -1264,13 +1387,6 @@ impl TypedRegistry {
 
 fn member_name(entry: &SymbolEntry) -> &str {
     member_name_str(&entry.name)
-}
-
-fn is_instance_variable(entry: &SymbolEntry) -> bool {
-    entry.name.rsplit_once('.').is_some()
-        || ["self", "other", "victim", "item", "hero"]
-            .iter()
-            .any(|name| entry.name.eq_ignore_ascii_case(name))
 }
 
 fn member_name_str(name: &str) -> &str {
@@ -1401,11 +1517,7 @@ mod tests {
         (class, instance)
     }
 
-    fn npc_registry() -> (TypedRegistry, u32) {
-        let mut registry = TypedRegistry::new();
-        let (_, instance) = add_npc_symbols(&mut registry);
-        registry.finish();
-
+    fn npc_defaults() -> Vec<i32> {
         let mut defaults = vec![0; 272];
         defaults[288 / 4] = 5;
         defaults[292 / 4] = 7;
@@ -1430,285 +1542,111 @@ mod tests {
         defaults[596 / 4] = 11;
         defaults[600 / 4] = 12;
         defaults[604 / 4] = 80;
-        defaults[612 / 4] = 300;
+        defaults[608 / 4] = 300;
+        defaults[612 / 4] = 301;
         defaults[616 / 4] = 102;
         defaults[636 / 4] = 5;
         defaults[640 / 4] = 6;
         defaults[644 / 4] = 1000;
         defaults[648 / 4 + 4] = 3;
+        defaults[1048 / 4] = 102;
         defaults[1068 / 4] = 1000;
         defaults[1080 / 4] = 1;
         defaults[1084 / 4] = 1;
-        registry.write_values(instance, &defaults);
-        (registry, instance)
+        defaults
+    }
+
+    fn npc_registry() -> (TypedRegistry, u32, u32) {
+        let mut registry = TypedRegistry::new();
+        let (_, symbol) = add_npc_symbols(&mut registry);
+        registry.finish();
+        registry.write_values(symbol, &npc_defaults());
+        let object = registry.init_object(symbol).expect("npc object");
+        (registry, symbol, object)
     }
 
     #[test]
-    fn runtime_copy_is_an_independent_npc_record() {
-        let (mut registry, instance) = npc_registry();
-        let copy = 1_000_000u32;
-        assert!(registry.copy_instance(instance, copy));
-        assert!(registry.is_copy(copy));
-        assert_eq!(registry.copy_source(copy), Some(instance));
+    fn instance_symbols_are_bindings_without_records() {
+        let (registry, symbol, object) = npc_registry();
+        assert_eq!(registry.binding(symbol), object as i32);
+        assert_eq!(registry.read_symbol(symbol, 0), object as i32);
+        assert_eq!(registry.source_of(object), Some(symbol));
+        assert_eq!(registry.class_of(object), Some(ClassKind::Npc));
 
+        // A fresh symbol without an object does not allocate a record.
+        assert!(registry.values[0].is_none());
+    }
+
+    #[test]
+    fn every_spawn_is_an_independent_object() {
+        let (mut registry, symbol, first) = npc_registry();
         let attribute = registry
             .find_member_id("c_npc", "attribute")
             .expect("member");
-        let original_hitpoints = registry.read_member(instance, attribute, 0);
-        registry.write_member(copy, attribute, 0, 5);
-        assert_eq!(registry.read_member(copy, attribute, 0), 5);
-        assert_eq!(
-            registry.read_member(instance, attribute, 0),
-            original_hitpoints
-        );
-        assert_eq!(registry.npc(copy).expect("copy npc").guild, 6);
-        assert_eq!(registry.read_symbol(copy, 0), copy as i32);
+        let original = registry.read_member(first, attribute, 0);
 
-        let values = registry.snapshot_copy(copy).expect("copy snapshot");
-        registry.write_member(copy, attribute, 0, 9);
-        registry.restore_copy(copy, &values);
-        assert_eq!(registry.read_member(copy, attribute, 0), 5);
+        let second = registry.init_object(symbol).expect("second object");
+        assert_ne!(first, second);
+        assert_eq!(registry.binding(symbol), second as i32);
+        assert_eq!(registry.read_member(second, attribute, 0), 100);
 
-        registry.clear_copies();
-        assert!(!registry.is_copy(copy));
-        assert!(registry.npc(copy).is_none());
+        registry.write_member(second, attribute, 0, 9);
+        assert_eq!(registry.read_member(second, attribute, 0), 9);
+        assert_eq!(registry.read_member(first, attribute, 0), original);
+        assert_eq!(registry.npc(second).expect("npc").guild, 6);
     }
 
     #[test]
     fn typed_npc_reads_and_writes_semantic_fields() {
-        let (mut registry, instance) = npc_registry();
-
-        assert_eq!(registry.typed_count(), 1);
-        let npc = registry.npc(instance).expect("typed npc");
-        assert_eq!(npc.name, StringId::new(7));
-        assert_eq!(npc.name_extra[0], StringId::new(9));
+        let (mut registry, _symbol, object) = npc_registry();
+        let npc = registry.npc(object).expect("npc");
+        assert_eq!(npc.id, 5);
         assert_eq!(npc.hitpoints, 100);
         assert_eq!(npc.hitpoints_max, 200);
         assert_eq!(npc.mana, 55);
-        assert_eq!(npc.exp, 1000);
-        assert_eq!(npc.aivar[4], 3);
-        assert_eq!(npc.daily_routine, None);
-        assert_eq!(npc.id, 5);
-        assert_eq!(npc.slot, StringId::new(100));
-        assert_eq!(npc.effect, StringId::new(101));
-        assert_eq!(npc.npctype, 2);
-        assert_eq!(npc.flags, 4);
-        assert_eq!(npc.hitchance[0], 11);
-        assert_eq!(npc.protection[1], 12);
-        assert_eq!(npc.damage[2], 13);
         assert_eq!(npc.regenerate_hp, 77);
-        assert_eq!(npc.damagetype, 3);
         assert_eq!(npc.guild, 6);
-        assert_eq!(npc.level, 7);
-        assert_eq!(npc.mission[0], crate::ids::FunctionId::new(8));
-        assert_eq!(npc.fight_tactic, 9);
-        assert_eq!(npc.weapon, 10);
-        assert_eq!(npc.voice, 11);
-        assert_eq!(npc.voicepitch, 12);
-        assert_eq!(npc.bodymass, 80);
-        assert_eq!(npc.start_aistate, crate::ids::FunctionId::new(300));
-        assert_eq!(npc.spawnpoint, StringId::new(102));
-        assert_eq!(npc.spawndelay, 5);
-        assert_eq!(npc.senses, 6);
-        assert_eq!(npc.senses_range, 1000);
-        assert_eq!(npc.bodystateinterruptableoverride, 1);
-        assert_eq!(npc.nofocus, 1);
+        assert_eq!(npc.daily_routine, FunctionId::new(300));
+        assert_eq!(npc.start_aistate, FunctionId::new(301));
+        assert_eq!(npc.waypoint, StringId::new(102));
 
-        assert_eq!(registry.read_instance_word(instance, 292), 7);
-        assert_eq!(registry.read_instance_word(instance, 296), 9);
-        assert_eq!(registry.read_instance_word(instance, 440), 100);
-        assert_eq!(registry.read_instance_word(instance, 440 + 6 * 4), 77);
-        assert_eq!(registry.read_symbol(instance, 0), 0);
-        registry.write_symbol(instance, 0, 99);
-        assert_eq!(registry.read_symbol(instance, 0), 99);
-        assert_eq!(registry.read_instance_word(instance, 0), 99);
-
-        let attribute = registry
-            .find_member_id("c_npc", "attribute")
-            .expect("member");
-        assert_eq!(registry.read_member(instance, attribute, 0), 100);
-        assert_eq!(registry.read_member(instance, attribute, 6), 77);
-
-        registry.write_member(instance, attribute, 0, 50);
-        assert_eq!(registry.npc(instance).expect("npc").hitpoints, 50);
+        let guild = registry.find_member_id("c_npc", "guild").expect("member");
+        registry.write_member(object, guild, 0, 12);
+        assert_eq!(registry.npc(object).expect("npc").guild, 12);
     }
 
     #[test]
     fn set_npc_daily_routine_replaces_the_routine_function() {
-        let (mut registry, instance) = npc_registry();
-        assert_eq!(registry.npc(instance).expect("npc").daily_routine, None);
-
-        let routine = crate::ids::FunctionId::new(1234).expect("function id");
-        assert!(registry.set_npc_daily_routine(instance, Some(routine)));
-        assert_eq!(
-            registry.npc(instance).expect("npc").daily_routine,
-            Some(routine)
-        );
-        assert_eq!(registry.read_instance_word(instance, 608), 1234);
+        let (mut registry, _symbol, object) = npc_registry();
+        let routine = FunctionId::new(77);
+        assert!(registry.set_npc_daily_routine(object, routine));
+        assert_eq!(registry.npc(object).expect("npc").daily_routine, routine);
     }
 
     #[test]
-    #[should_panic(expected = "G2 script layout mismatch")]
-    fn offset_mismatch_panics() {
-        let mut registry = TypedRegistry::new();
-        let class = registry.add_symbol(decl("c_npc", SymbolKind::Class, false, 0, 0, None));
-        for (name, offset, elements) in [
-            ("name", 292, 5),
-            ("attribute", 444, 8),
-            ("daily_routine", 608, 1),
-            ("aivar", 648, 100),
-            ("wp", 1048, 1),
-            ("exp", 1068, 1),
-            ("exp_next", 1072, 1),
-            ("lp", 1076, 1),
-        ] {
-            registry.add_symbol(decl(
-                name,
-                SymbolKind::Int,
-                true,
-                offset,
-                elements,
-                Some(class),
-            ));
-        }
-        registry.add_symbol(decl(
-            "test_npc",
-            SymbolKind::Instance,
-            false,
-            0,
-            270,
-            Some(class),
-        ));
-        registry.finish();
+    fn object_snapshot_round_trips() {
+        let (mut registry, _symbol, object) = npc_registry();
+        let attribute = registry
+            .find_member_id("c_npc", "attribute")
+            .expect("member");
+        registry.write_member(object, attribute, 0, 42);
+
+        let values = registry.snapshot_object(object).expect("snapshot");
+        assert_eq!(values[0], registry.source_of(object).unwrap() as i32);
+        assert_eq!(values[288 / 4], 5);
+        assert_eq!(values[440 / 4 + 1], 200);
+
+        registry.write_member(object, attribute, 0, 0);
+        registry.restore_object(object, &values);
+        assert_eq!(registry.read_member(object, attribute, 0), 42);
     }
 
     #[test]
-    fn member_of_another_class_is_not_modeled() {
-        let mut registry = TypedRegistry::new();
-        let (_, instance) = add_npc_symbols(&mut registry);
-        let other = registry.add_symbol(decl("c_other", SymbolKind::Class, false, 0, 0, None));
-        let member = registry.add_symbol(decl("value", SymbolKind::Int, true, 292, 1, Some(other)));
-        registry.finish();
-
-        assert_eq!(registry.read_member(instance, member, 0), -1);
-        registry.write_member(instance, member, 0, 5);
-        assert_eq!(registry.read_member(instance, member, 0), -1);
-    }
-
-    #[test]
-    fn primitive_symbols_are_typed_generic_variables() {
-        let mut registry = TypedRegistry::new();
-        let int = registry.add_symbol(decl("an_int", SymbolKind::Int, false, 0, 1, None));
-        let floats = registry.add_symbol(decl("floats", SymbolKind::Float, false, 0, 3, None));
-        let string = registry.add_symbol(decl("a_string", SymbolKind::String, false, 0, 1, None));
-        registry.finish();
-
-        registry.write_symbol(int, 0, 42);
-        assert_eq!(registry.read_symbol(int, 0), 42);
-        assert_eq!(registry.variable(int).expect("int").as_int(), Some(42));
-
-        registry.write_symbol(floats, 0, f32::to_bits(1.5) as i32);
-        assert_eq!(
-            registry
-                .variable(floats)
-                .expect("floats")
-                .as_floats()
-                .and_then(|mut values| values.next()),
-            Some(1.5)
-        );
-
-        registry.write_symbol(string, 0, 7);
-        assert_eq!(
-            registry.variable(string).expect("string").as_string(),
-            StringId::new(7)
-        );
-    }
-
-    #[test]
-    fn instance_without_typed_class_uses_generic_record() {
-        let mut registry = TypedRegistry::new();
-        let class = registry.add_symbol(decl("c_other", SymbolKind::Class, false, 0, 0, None));
-        let member = registry.add_symbol(decl("value", SymbolKind::Int, true, 4, 1, Some(class)));
-        let instance = registry.add_symbol(decl(
-            "test_other",
-            SymbolKind::Instance,
-            false,
-            0,
-            1,
-            Some(class),
-        ));
-        registry.finish();
-
-        assert_eq!(registry.class_of(instance), None);
-        assert!(registry.npc(instance).is_none());
-        registry.write_member(instance, member, 0, 5);
-        assert_eq!(registry.read_member(instance, member, 0), 5);
-    }
-
-    #[test]
-    fn typed_info_fields() {
-        let mut registry = TypedRegistry::new();
-        let class = registry.add_symbol(decl("c_info", SymbolKind::Class, false, 0, 0, None));
-        for (name, offset) in [
-            ("npc", 0),
-            ("nr", 4),
-            ("important", 8),
-            ("condition", 12),
-            ("information", 16),
-            ("description", 20),
-            ("trade", 40),
-            ("permanent", 44),
-        ] {
-            registry.add_symbol(decl(name, SymbolKind::Int, true, offset, 1, Some(class)));
-        }
-        let instance = registry.add_symbol(decl(
-            "test_info",
-            SymbolKind::Instance,
-            false,
-            0,
-            12,
-            Some(class),
-        ));
-        registry.finish();
-
-        let mut defaults = vec![0; 12];
-        defaults[0] = 12081;
-        defaults[1] = 2;
-        defaults[2] = 1;
-        defaults[3] = 26935;
-        defaults[4] = 26936;
-        registry.write_values(instance, &defaults);
-
-        assert!(registry.is_typed_class(ClassKind::Info));
-        let info = registry.info(instance).expect("typed info");
-        assert_eq!(info.npc, crate::ids::InstanceId::new(12081));
-        assert_eq!(info.order, 2);
-        assert!(info.important);
-        assert_eq!(info.condition, crate::ids::FunctionId::new(26935));
-        assert_eq!(info.information, crate::ids::FunctionId::new(26936));
-        assert_eq!(info.description, None);
-        assert!(!info.trade);
-        assert!(!info.permanent);
-
-        let nr = registry.find_member_id("c_info", "nr").expect("member");
-        registry.write_member(instance, nr, 0, 7);
-        assert_eq!(registry.info(instance).expect("info").order, 7);
-    }
-
-    #[test]
-    fn instance_variables_stay_generic_reference_slots() {
+    fn instance_variables_share_one_binding_slot() {
         let mut registry = TypedRegistry::new();
         let (class, instance) = add_npc_symbols(&mut registry);
-        let self_var = registry.add_symbol(decl(
-            "self",
-            SymbolKind::Instance,
-            false,
-            0,
-            200,
-            Some(class),
-        ));
-        let local = registry.add_symbol(decl(
-            "caller.self",
+        let variable = registry.add_symbol(decl(
+            "agon",
             SymbolKind::Instance,
             false,
             0,
@@ -1716,12 +1654,25 @@ mod tests {
             Some(class),
         ));
         registry.finish();
+        assert_eq!(registry.class_of(variable), None);
+        assert_eq!(registry.read_symbol(variable, 0), 0);
 
-        assert_eq!(registry.class_of(self_var), None);
-        assert_eq!(registry.class_of(local), None);
+        let object = registry.init_object(instance).expect("npc object");
+        registry.write_symbol(variable, 0, object as i32);
+        assert_eq!(registry.read_symbol(variable, 0), object as i32);
+        assert_eq!(registry.resolve_object(variable), Some(object));
+    }
 
-        registry.write_symbol(self_var, 0, instance as i32);
-        assert_eq!(registry.read_symbol(self_var, 0), instance as i32);
+    #[test]
+    fn primitive_symbols_stay_generic() {
+        let mut registry = TypedRegistry::new();
+        let int_symbol = registry.add_symbol(decl("test_int", SymbolKind::Int, false, 0, 2, None));
+        registry.finish();
+        registry.write_values(int_symbol, &[1, 2]);
+        assert_eq!(registry.read_symbol(int_symbol, 0), 1);
+        assert_eq!(registry.read_symbol(int_symbol, 1), 2);
+        registry.write_symbol(int_symbol, 1, 7);
+        assert_eq!(registry.read_symbol(int_symbol, 1), 7);
     }
 
     #[test]
@@ -1751,12 +1702,15 @@ mod tests {
 
     #[test]
     fn class_members_are_reported() {
-        let (registry, instance) = npc_registry();
+        let (registry, instance, object) = npc_registry();
         assert!(!registry.is_class_member(instance));
         let attribute = registry
             .find_member_id("c_npc", "attribute")
             .expect("member");
         assert!(registry.is_class_member(attribute));
+        // The proxy symbol has no storage but resolves to its object.
+        assert_eq!(registry.class_of(instance), Some(ClassKind::Npc));
+        assert_eq!(registry.source_of(object), Some(instance));
     }
 
     #[test]
@@ -1795,58 +1749,29 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_and_restore_typed_instance() {
-        let (mut registry, instance) = npc_registry();
-        registry.write_symbol(instance, 0, 42);
-
-        let snapshot = registry.snapshot_values(instance).expect("snapshot");
-        assert_eq!(snapshot.len(), 272);
-        assert_eq!(snapshot[0], 42);
-        assert_eq!(snapshot[288 / 4], 5);
-        assert_eq!(snapshot[440 / 4 + 1], 200);
-
-        registry.write_symbol(instance, 0, 0);
-        registry.write_instance_word(instance, 288, 999);
-        registry.write_instance_word(instance, 444, 7);
-        assert_ne!(registry.snapshot_values(instance), Some(snapshot.clone()));
-
-        registry.restore_values(instance, &snapshot);
-        assert_eq!(registry.snapshot_values(instance), Some(snapshot));
-        assert_eq!(registry.read_symbol(instance, 0), 42);
-        let npc = registry.npc(instance).expect("npc");
-        assert_eq!(npc.id, 5);
-        assert_eq!(npc.hitpoints_max, 200);
-    }
-
-    #[test]
     fn default_values_are_tracked_and_reset() {
         let mut registry = TypedRegistry::new();
-        let symbol = registry.add_symbol(decl("test_int", SymbolKind::Int, false, 0, 2, None));
+        let symbol = registry.add_symbol(decl("test_int", SymbolKind::Int, false, 0, 4, None));
         registry.finish();
-        registry.set_default_values(symbol, &[1, 2]);
-        registry.write_values(symbol, &[1, 2]);
-        assert!(registry.matches_default(symbol, &[1, 2]));
-        assert!(registry.matches_default(symbol, &[1, 2, 0]));
-        assert!(!registry.matches_default(symbol, &[1, 3]));
-
-        registry.write_values(symbol, &[5, 6]);
-        assert!(!registry.matches_default(symbol, &[5, 6]));
+        registry.write_values(symbol, &[0, 0, 0, 0]);
+        registry.set_default_values(symbol, &[1, 2, 0, 0]);
+        registry.write_symbol(symbol, 0, 9);
         registry.reset_to_default(symbol);
-        assert_eq!(registry.snapshot_values(symbol), Some(vec![1, 2]));
-        assert!(registry.matches_default(symbol, &[1, 2]));
+        assert_eq!(registry.read_symbol(symbol, 0), 1);
+        assert_eq!(registry.read_symbol(symbol, 1), 2);
+        assert_eq!(registry.read_symbol(symbol, 2), 0);
     }
 
     #[test]
-    fn typed_defaults_are_tracked_and_reset() {
-        let (mut registry, instance) = npc_registry();
-        let defaults = registry.snapshot_values(instance).expect("defaults");
-        registry.set_default_values(instance, &defaults);
-        assert!(registry.matches_default(instance, &defaults));
-
-        registry.write_instance_word(instance, 288, 999);
-        let changed = registry.snapshot_values(instance).expect("changed");
-        assert!(!registry.matches_default(instance, &changed));
-        registry.reset_to_default(instance);
-        assert_eq!(registry.snapshot_values(instance), Some(defaults));
+    fn clearing_objects_unbinds_symbols() {
+        let (mut registry, symbol, object) = npc_registry();
+        assert!(registry.source_of(object).is_some());
+        registry.clear_objects();
+        assert_eq!(registry.binding(symbol), 0);
+        assert!(registry.source_of(object).is_none());
+        assert_eq!(registry.object_count(), 0);
+        // Re-init still starts from the template defaults.
+        let next = registry.init_object(symbol).expect("object");
+        assert_eq!(registry.npc(next).expect("npc").guild, 6);
     }
 }

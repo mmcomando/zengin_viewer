@@ -106,7 +106,7 @@ pub fn show_requested_npc_dialog(
             let mut script = gothic_script.lock();
             script
                 .npc_display_name(change.npc)
-                .unwrap_or_else(|| script.call_get_name(change.npc.symbol()))
+                .unwrap_or_else(|| script.call_get_name_instance(change.npc))
         };
         requests.write(DialogRequest::Open {
             npc_entity,

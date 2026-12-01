@@ -153,7 +153,7 @@ async fn inventory_flow(
                 .submit(move |script| {
                     let trader_title = script
                         .npc_display_name(trader)
-                        .unwrap_or_else(|| script.call_get_name(trader.symbol()));
+                        .unwrap_or_else(|| script.call_get_name_instance(trader));
                     let player_window =
                         npc_inventory_window(script, player, "Inventory".to_string(), true, true);
                     let trader_window =
@@ -204,7 +204,7 @@ async fn inventory_flow(
                 .submit(move |script| {
                     let title = script
                         .npc_display_name(corpse)
-                        .unwrap_or_else(|| script.call_get_name(corpse.symbol()));
+                        .unwrap_or_else(|| script.call_get_name_instance(corpse));
                     let player_window =
                         npc_inventory_window(script, player, "Inventory".to_string(), false, true);
                     let corpse_window = corpse_inventory_window(script, corpse, title);
@@ -304,7 +304,10 @@ async fn inventory_flow(
                         if script.remove_inventory(player, item, 1) == 0 {
                             return None;
                         }
-                        chest_add_item(&mut items, item, 1);
+                        // Chest contents are keyed by the item source symbol, the
+                        // player inventory by the item type object.
+                        let chest_item = script.item_source_symbol(item).unwrap_or(item);
+                        chest_add_item(&mut items, chest_item, 1);
                         format!("Stored {item_name}")
                     };
                     let mut player_window =

@@ -21,7 +21,6 @@ fn debug_zengin_scripts() {
     let mut executor = ScriptManager::new(&wasm_bytes, ScriptMessages::default());
     executor.load_symbol_table();
 
-    executor.initialize_instances();
     let init_function_id = executor
         .try_get_function_id("init_newworld")
         .expect("init_newworld function");
@@ -30,6 +29,7 @@ fn debug_zengin_scripts() {
         .try_get_function_id("startup_newworld")
         .expect("startup_newworld function");
     executor.call_function(startup_function_id);
+    executor.drain_instance_inits();
     executor.call_npc_routines();
     executor.load_item_instances();
     executor.load_npc_instances();
@@ -54,28 +54,23 @@ fn debug_zengin_scripts() {
         }
     }
 
+    let debug_symbol = SymbolId::new(DEBUG_ID as i32).expect("DEBUG_ID should be a valid symbol");
     let debug_id = executor
-        .symbol_table()
-        .instance(DEBUG_ID as i32)
-        .expect("DEBUG_ID should be a valid instance symbol");
+        .ensure_object(debug_symbol)
+        .expect("DEBUG_ID should be an instance symbol");
 
     println!("\n=== detailed info for {DEBUG_ID} ===");
-    let info = executor.get_symbol_info(debug_id.symbol());
+    let info = executor.get_symbol_info(debug_symbol);
     println!("info: {info:?}");
-    println!("name: {:?}", executor.call_get_name(debug_id.symbol()));
+    println!("name: {:?}", executor.call_get_name(debug_symbol));
 
     if info.kind == SymbolKind::Instance {
         debug_npc_routine(&mut executor, debug_id);
     } else {
         println!("calling symbol as function");
         // DEBUG_ID is verified as an instance above, instances are callable
-        executor.call_function(unsafe_wrap_instance_callable(debug_id));
+        executor.call_function(FunctionId::from_symbol(debug_symbol));
     }
-}
-
-/// Instances are callable in daedalus; the debug tool verified the kind above
-fn unsafe_wrap_instance_callable(instance_id: InstanceId) -> FunctionId {
-    FunctionId::from_symbol(instance_id.symbol())
 }
 
 /// Verifies `Npc_ExchangeRoutine` name resolution: the suffix is the `C_Npc.id`
@@ -88,10 +83,9 @@ fn debug_exchange_routine() {
     let wasm_bytes = convert_daedalus_script(&script_path);
     let mut executor = ScriptManager::new(&wasm_bytes, ScriptMessages::default());
     executor.load_symbol_table();
-    executor.initialize_instances();
 
     let symbol = executor.get_symbol_id("none_100_xardas");
-    let Some(npc) = executor.symbol_table().instance(symbol.value()) else {
+    let Some(npc) = executor.ensure_object(symbol) else {
         println!("none_100_xardas is not an instance symbol");
         return;
     };
@@ -122,18 +116,25 @@ fn debug_npc_copy_save_restore() {
     let wasm_bytes = convert_daedalus_script(&script_path);
     let mut executor = ScriptManager::new(&wasm_bytes, ScriptMessages::default());
     executor.load_symbol_table();
-    executor.initialize_instances();
 
     let source = executor
-        .symbol_instance("ywolf")
+        .try_get_symbol_id("ywolf")
         .expect("ywolf should be an instance symbol");
-    let first = executor.store.data_mut().allocate_npc_object(source);
-    assert_eq!(first, source, "the first spawn keeps the symbol id");
-    let copy = executor.store.data_mut().allocate_npc_object(source);
-    assert_ne!(copy, source, "the second spawn is a separate object");
-    assert!(
-        executor.symbol_table().instance(copy.value()).is_some(),
-        "copy id resolves as an instance"
+    let source_id = InstanceId::new(source.value()).expect("source id");
+    let first = executor
+        .store
+        .data_mut()
+        .allocate_instance_object(source_id)
+        .expect("first object");
+    let copy = executor
+        .store
+        .data_mut()
+        .allocate_instance_object(source_id)
+        .expect("second object");
+    assert_ne!(copy, first, "the second spawn is a separate object");
+    assert_eq!(
+        executor.store.data().typed.source_of(copy.value() as u32),
+        Some(source.value() as u32)
     );
 
     let snapshot = executor.snapshot_save();
@@ -142,23 +143,24 @@ fn debug_npc_copy_save_restore() {
             .instances
             .iter()
             .any(|values| values.id == copy.value()),
-        "copy typed words are saved in the instances section"
+        "object typed words are saved in the instances section"
     );
 
     let mut restored = ScriptManager::new(&wasm_bytes, ScriptMessages::default());
     restored.load_symbol_table();
-    restored.initialize_instances();
-    restored.restore_npc_copies(&snapshot.instances);
+    restored.insert_saved_objects(&snapshot.instances);
+    restored.restore_saved_object_values(&snapshot.instances);
 
-    let copy_id = u32::try_from(copy.value()).expect("copy id");
-    assert!(restored.store.data().typed.is_copy(copy_id));
-    assert_eq!(
-        restored.store.data().typed.copy_source(copy_id),
-        Some(u32::try_from(source.value()).expect("source id"))
+    assert!(
+        restored
+            .store
+            .data()
+            .typed
+            .npc(copy.value() as u32)
+            .is_some()
     );
-    assert!(restored.store.data().typed.npc(copy_id).is_some());
     println!(
-        "npc copy({}) restored from source({})",
+        "npc object({}) restored from source({})",
         copy.value(),
         source.value()
     );
@@ -172,11 +174,10 @@ fn debug_npc_hitpoints() {
     let wasm_bytes = convert_daedalus_script(&script_path);
     let mut executor = ScriptManager::new(&wasm_bytes, ScriptMessages::default());
     executor.load_symbol_table();
-    executor.initialize_instances();
 
     for name in ["pc_hero", "vlk_449_lares"] {
         let symbol = executor.get_symbol_id(name);
-        let Some(npc) = executor.symbol_table().instance(symbol.value()) else {
+        let Some(npc) = executor.ensure_object(symbol) else {
             println!("symbol({name}) is not an instance");
             continue;
         };
@@ -237,15 +238,9 @@ fn debug_player_instance_hitpoints() {
     let wasm_bytes = convert_daedalus_script(&script_path);
     let mut executor = ScriptManager::new(&wasm_bytes, ScriptMessages::default());
     executor.load_symbol_table();
-    executor.initialize_instances();
 
-    let Some(raw) = SymbolId::new(1620) else {
-        println!("1620 is not a valid symbol id");
-        return;
-    };
-    println!("symbol(1620) name: {:?}", executor.call_get_name(raw));
-    let Some(npc) = executor.symbol_table().instance(1620) else {
-        println!("symbol(1620) is not an instance");
+    let Some(npc) = executor.symbol_object("pc_hero") else {
+        println!("pc_hero is not an instance");
         return;
     };
     println!("player instance hitpoints: {:?}", executor.hitpoints(npc));

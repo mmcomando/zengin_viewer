@@ -6,7 +6,7 @@ use bevy_egui::egui;
 use bevy_inspector_egui::reflect_inspector::{Context, InspectorUi};
 
 use crate::gui_debug::state::{DetailsData, WorldEntityKind};
-use zengin_lib::{ScriptResource, WeaponMode};
+use zengin_lib::{InstanceId, ScriptResource, WeaponMode};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum DetailsAction {
@@ -217,7 +217,7 @@ fn npc_details(
     let mut script_guard = scripts.map(|scripts| scripts.lock());
     let (symbol, display_name) = match script_guard.as_mut() {
         Some(script) => (
-            script.symbol_table().symbol_name(instance_id.value()),
+            script.instance_symbol_name(instance_id),
             script.npc_display_name(instance_id),
         ),
         None => (None, None),
@@ -274,10 +274,16 @@ fn npc_details(
             .read()
             .unwrap_or_else(PoisonError::into_inner);
         let mut resolve = |id: i32| {
-            script_guard
-                .as_mut()
-                .and_then(|script| script.symbol_table().symbol_name(id))
-                .unwrap_or_else(|| id.to_string())
+            script_guard.as_mut().map_or_else(
+                || id.to_string(),
+                |script| {
+                    let instance = InstanceId::new(id)
+                        .and_then(|instance| script.instance_symbol_name(instance));
+                    instance
+                        .or_else(|| script.symbol_table().symbol_name(id))
+                        .unwrap_or_else(|| id.to_string())
+                },
+            )
         };
         let executor = details.npc_routine_executor;
         let routine_function = executor.map(|executor| resolve(executor.state.value()));
@@ -362,7 +368,7 @@ fn item_details(
     let mut display_name = None;
     if let Some(scripts) = scripts {
         let mut script = scripts.lock();
-        symbol = script.symbol_table().symbol_name(instance_id.value());
+        symbol = script.instance_symbol_name(instance_id);
         display_name = script.item_display_name(instance_id);
     }
 

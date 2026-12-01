@@ -7,7 +7,8 @@ use super::registry::FieldSlot;
 /// `C_Info` members modeled by the host.
 #[derive(Debug, Default, Clone)]
 pub struct Info {
-    /// Npc the info belongs to.
+    /// Source symbol of the npc the info belongs to. `C_Info.npc` is stored as
+    /// the owner symbol so dialog roots can be grouped before the npc spawns.
     pub npc: Option<InstanceId>,
     /// Order priority (`C_Info.nr`).
     pub order: i32,

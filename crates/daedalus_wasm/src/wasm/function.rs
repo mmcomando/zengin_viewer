@@ -1,5 +1,4 @@
 use super::constants::CURRENT_INSTANCE_SYMBOL_INDEX;
-use super::constants::SELF_INSTANCE_GLOBAL_INDEX;
 use super::constants::SYMBOL_IMPORT_GET_MEMBER;
 use super::constants::SYMBOL_IMPORT_GET_SYMBOL;
 use super::constants::SYMBOL_IMPORT_SET_MEMBER;
@@ -310,9 +309,9 @@ impl<'a> ConversionState<'a> {
                 self.push_symbol_value(func, index, 0, should_return_ref);
             }
             InstDD::PushInstance(index) => {
-                // In DecDat daedalus decoder push instance instruction seems to return integer in symbol content field.
-                // No idea what this integer means. Currently we assume that instance symbol_index is an ID to instance memory and code.
-                // func.instruction(&Instruction::I32Const(index.cast_signed()));
+                // Every instance symbol is a binding; the host store resolves it
+                // to the object the symbol currently denotes. This keeps pointer
+                // equality and member access correct for spawned copies too.
                 self.push_symbol_value(func, index, 0, should_return_ref);
             }
             InstDD::PushArrayVar(index, element_index) => {
@@ -320,32 +319,12 @@ impl<'a> ConversionState<'a> {
             }
             InstDD::SetInstance(index) => {
                 // The daedalus compiler emits `SetInstance` before every member
-                // access through an instance variable, meaning "switch the
-                // member access context to the instance this symbol points to".
-                // For declared instances the symbol identifies the instance
-                // itself, for instance variables (`self`, `other`, `var C_Npc`
-                // locals) their value holds the reference to the instance.
-                let info = self.module_builder.symbol_to_info.get(&index).unwrap();
-                if self.module_builder.well_known.is_context_reference(index) {
-                    // Context variables (`other`, `victim`, `item`, `hero`, ...) are
-                    // declared like instances but the engine binds their object at
-                    // runtime. Their value slot holds the reference.
-                    func.instruction(&Instruction::I32Const(index.cast_signed()));
-                    func.instruction(&Instruction::I32Const(0));
-                    func.instruction(&Instruction::Call(SYMBOL_IMPORT_GET_SYMBOL));
-                } else if info.func_info.is_some() {
-                    func.instruction(&Instruction::I32Const(index.cast_signed()));
-                } else if self.module_builder.well_known.self_id == Some(index) {
-                    // `self` is read-only, the cached instance id is always in
-                    // sync with the host store value
-                    func.instruction(&Instruction::GlobalGet(SELF_INSTANCE_GLOBAL_INDEX));
-                } else {
-                    // Other instance variables can be assigned by the script,
-                    // so their value is read from the host store
-                    func.instruction(&Instruction::I32Const(index.cast_signed()));
-                    func.instruction(&Instruction::I32Const(0));
-                    func.instruction(&Instruction::Call(SYMBOL_IMPORT_GET_SYMBOL));
-                }
+                // access through an instance symbol. Every instance symbol is a
+                // binding, so the member access context is the object the host
+                // store resolves the symbol to.
+                func.instruction(&Instruction::I32Const(index.cast_signed()));
+                func.instruction(&Instruction::I32Const(0));
+                func.instruction(&Instruction::Call(SYMBOL_IMPORT_GET_SYMBOL));
                 func.instruction(&Instruction::Call(self.func_index_set_instance));
             }
             InstDD::Jump(_) | InstDD::JumpIf(_) => {
@@ -512,24 +491,9 @@ impl<'a> ConversionState<'a> {
             .get(&symbol_index)
             .unwrap();
 
-        // If we push symbol which is an instance don't load value but just store symbol index
-        // Assume that if we are doing push to symbol which has code in it, it is a instance.
-        // Context variables (`other`, `victim`, `item`, `hero`) are the exception:
-        // the engine binds them at runtime, so their reference slot holds the id.
-        let is_instance = info.func_info.is_some()
-            && !self
-                .module_builder
-                .well_known
-                .is_context_reference(symbol_index);
-        if is_instance {
-            assert!(
-                element_index == 0,
-                "Instance symbol should be pushed with element index 0, got {element_index}"
-            );
-            func.instruction(&Instruction::I32Const(symbol_index.cast_signed()));
-            return;
-        }
-
+        // Every instance symbol is a binding. The host store resolves it to the
+        // object the symbol currently denotes; a plain global reads its own
+        // value slot.
         if let Some(default_values) = &info.const_values {
             assert!(!provide_ref, "Const var should not be used as ref");
             // We know final value during compilation

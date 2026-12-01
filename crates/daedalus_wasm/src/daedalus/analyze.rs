@@ -361,9 +361,9 @@ impl InstructionBlock {
                 reason = "We care only about selected instructions"
             )]
             let (symbol, element) = match producer {
-                // `PushInstance` is used both for declared instances (a value)
-                // and for local instance variables (a value or a reference),
-                // the symbol info below decides which one it is.
+                // `PushInstance`/`PushVar` on an instance symbol produce the
+                // symbol binding value. Assignment targets are instance
+                // variables (`var C_NPC`), never a declared instance symbol.
                 Instruction::PushVar(symbol) | Instruction::PushInstance(symbol) => (symbol, 0),
                 Instruction::PushArrayVar(symbol, element) => (symbol, element),
                 _ => {

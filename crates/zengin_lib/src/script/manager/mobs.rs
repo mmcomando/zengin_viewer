@@ -52,7 +52,7 @@ impl ScriptManager {
         if use_with_item.is_empty() {
             return false;
         }
-        let Some(item) = self.symbol_instance(&use_with_item.to_lowercase()) else {
+        let Some(item) = self.symbol_object(&use_with_item.to_lowercase()) else {
             warn!("mob useWithItem({use_with_item}) is not a script instance");
             return false;
         };

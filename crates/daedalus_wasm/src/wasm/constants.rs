@@ -22,10 +22,6 @@ pub(crate) const DYN_POOL_BASE_GLOBAL_INDEX: u32 = 9;
 /// patched with the real value when the base module is merged with daedalus
 /// data. The host uses it to size its symbol store.
 pub(crate) const SYMBOLS_MEMORY_SIZE_GLOBAL_INDEX: u32 = 12;
-/// Global caching the instance id of the well known `self` variable, so
-/// `SetInstance(self)` does not need a host call. It is updated by the
-/// `set_self` export.
-pub(crate) const SELF_INSTANCE_GLOBAL_INDEX: u32 = 13;
 
 /// Number of functions imported by the `symbols` WIT interface. They are added
 /// before the daedalus external function imports and shift the base module

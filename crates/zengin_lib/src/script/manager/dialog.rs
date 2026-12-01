@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use super::super::bindings::exports::mmcomando::zengine_scripts::manage::SymbolKind;
 use super::super::state::{DialogChoice, DialogRoot, NpcCheckInfo};
 use super::super::string_value::ShowString;
@@ -6,13 +8,23 @@ use bevy::log::warn;
 use daedalus_typed::Info;
 
 impl super::ScriptManager {
+    /// Key of an info's `Info_AddChoice` list: the info source symbol, so a
+    /// dialog info and its runtime object share one list. Script calls pass the
+    /// symbol while dialog roots carry the object.
+    fn info_choice_key(&self, info: InstanceId) -> Option<InstanceId> {
+        self.store.data().info_choice_key(info)
+    }
+
     /// Newest first, like the engine which inserts each new choice at the front
     /// of the info's list.
     pub fn sub_dialog_choices(&mut self, info_instance_id: InstanceId) -> Vec<DialogChoice> {
+        let Some(key) = self.info_choice_key(info_instance_id) else {
+            return Vec::new();
+        };
         let choices = self
             .loaded_state()
             .dialog_choices
-            .get(&info_instance_id)
+            .get(&key)
             .cloned()
             .unwrap_or_default();
         choices.into_iter().rev().collect()
@@ -25,12 +37,15 @@ impl super::ScriptManager {
         info_instance_id: InstanceId,
         sequence_function_id: FunctionId,
     ) {
+        let Some(key) = self.info_choice_key(info_instance_id) else {
+            return;
+        };
         let Some(choices) = self
             .store
             .data_mut()
             .loaded_state
             .dialog_choices
-            .get_mut(&info_instance_id)
+            .get_mut(&key)
         else {
             return;
         };
@@ -105,14 +120,15 @@ impl super::ScriptManager {
         Some(roots)
     }
 
-    pub fn get_dialog_info(&mut self, symbol_id: SymbolId) -> Option<Info> {
-        self.store.data().typed.info(symbol_id.value() as u32)
+    pub fn get_dialog_info(&mut self, instance: InstanceId) -> Option<Info> {
+        self.store.data().typed.info(instance.value() as u32)
     }
 
     pub fn load_dialogs_information(&mut self) {
         let symbols_num = self.get_all_symbols_num();
 
         let info_class_id = self.get_symbol_id("c_info");
+        let mut roots_by_source: HashMap<i32, Vec<DialogRoot>> = HashMap::new();
 
         for index in 0..symbols_num {
             let Some(index) = SymbolId::new(index) else {
@@ -122,13 +138,14 @@ impl super::ScriptManager {
             if symbol_info.kind != SymbolKind::Instance {
                 continue;
             }
-            // Kind was just verified, the checked conversion cannot fail
-            let index = InstanceId::from_symbol(index);
             if !self.has_ancestor(&symbol_info, info_class_id) {
                 continue;
             }
+            let Some(object) = self.ensure_object(index) else {
+                continue;
+            };
 
-            let Some(dialog_info) = self.get_dialog_info(index.symbol()) else {
+            let Some(dialog_info) = self.get_dialog_info(object) else {
                 continue;
             };
             let Some(sequence_function_id) = dialog_info
@@ -145,16 +162,25 @@ impl super::ScriptManager {
             let Some(npc_id) = dialog_info.npc else {
                 continue;
             };
-            if self.symbol_table().instance(npc_id.value()).is_none() {
+            // `C_Info.npc` stores the owner symbol. It may also be an object id
+            // when the info was initialized after the npc spawned.
+            let Ok(npc_raw) = u32::try_from(npc_id.value()) else {
                 continue;
-            }
+            };
+            let source = self
+                .store
+                .data()
+                .typed
+                .source_of(npc_raw)
+                .unwrap_or(npc_raw);
+            let Ok(source) = i32::try_from(source) else {
+                continue;
+            };
             let condition_function_id = dialog_info
                 .condition
                 .and_then(|id| self.symbol_table().function(id.value()));
-            let mut npc = self.npc_state_mut(npc_id);
-            let roots = npc.dialog.roots.get_or_insert_with(Vec::new);
-            roots.push(DialogRoot {
-                info_instance_id: Some(index),
+            roots_by_source.entry(source).or_default().push(DialogRoot {
+                info_instance_id: Some(object),
                 sequence_function_id,
                 condition_function_id,
                 permanent: dialog_info.permanent,
@@ -163,9 +189,51 @@ impl super::ScriptManager {
                 trade: dialog_info.trade,
                 order: dialog_info.order,
             });
+        }
 
+        for roots in roots_by_source.values_mut() {
             // `scriptFn` breaks ties like the original engine does.
             roots.sort_by_key(|el| (el.order, el.sequence_function_id.value()));
+        }
+        self.store.data_mut().loaded_state.dialog_roots_by_source = roots_by_source;
+
+        // Attach roots to npcs that already exist; late spawns attach in
+        // `run_instance_init`.
+        let objects: Vec<InstanceId> = self
+            .store
+            .data()
+            .loaded_state
+            .npc_instances
+            .keys()
+            .copied()
+            .collect();
+        for object in objects {
+            self.attach_dialog_roots(object);
+        }
+    }
+
+    /// Copies the dialog roots of the object's source symbol into its runtime
+    /// state when it has none yet. Safe for late spawns.
+    pub fn attach_dialog_roots(&mut self, object: InstanceId) {
+        let Some(source) = self.store.data().typed.source_of(object.raw_u32()) else {
+            return;
+        };
+        let Ok(source) = i32::try_from(source) else {
+            return;
+        };
+        let Some(roots) = self
+            .store
+            .data()
+            .loaded_state
+            .dialog_roots_by_source
+            .get(&source)
+            .cloned()
+        else {
+            return;
+        };
+        let mut state = self.npc_state_mut(object);
+        if state.dialog.roots.as_ref().is_none_or(Vec::is_empty) {
+            state.dialog.roots = Some(roots);
         }
     }
 

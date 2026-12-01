@@ -24,52 +24,85 @@ impl mmcomando::zengine_scripts::hlp_scripts::Host for ImportCallState {
             _ => 0,
         }
     }
-    /// `1` when both arguments are the same item instance symbol. The viewer
-    /// stores inventory items as their class instance id, so this is an id
-    /// equality check.
+    /// `1` when both arguments denote the same item type
+    /// (`Hlp_IsItem(item, itemInstance)` compares source symbols).
     fn hlp_isitem(&mut self, item: i32, instance_symbol: i32) -> i32 {
-        let Some(item) = self.symbol_table.instance(item) else {
-            return 0;
-        };
-        let Some(instance) = self.symbol_table.instance(instance_symbol) else {
-            return 0;
-        };
-        i32::from(item == instance)
+        let item = u32::try_from(item)
+            .ok()
+            .and_then(|raw| self.typed.source_of(raw));
+        let instance = u32::try_from(instance_symbol).ok().and_then(|raw| {
+            self.typed
+                .source_of(raw)
+                .or_else(|| self.typed.is_instance_symbol(raw).then_some(raw))
+        });
+        i32::from(item.is_some() && item == instance)
     }
-    /// `-1` when the argument is not an instance symbol.
+    /// Source symbol id of an object, or the raw value when it already is an
+    /// instance symbol. `-1` for anything else.
     fn hlp_getinstanceid(&mut self, instance: i32) -> i32 {
-        self.symbol_table
-            .instance(instance)
-            .map_or(-1, |instance| instance.value())
+        let Ok(raw) = u32::try_from(instance) else {
+            return -1;
+        };
+        if let Some(source) = self.typed.source_of(raw) {
+            return i32::try_from(source).unwrap_or(-1);
+        }
+        if self.typed.is_instance_symbol(raw) {
+            return instance;
+        }
+        -1
     }
     /// Random integer in `[0, bound)`, deterministic.
     fn hlp_random(&mut self, bound: i32) -> i32 {
         let bound = bound.max(1) as u32;
         (self.rng.next() % bound) as i32
     }
-    /// Resolves an instance symbol to its npc id, scripts use this to reference
-    /// other npcs. `0` when the argument is not an instance symbol (the value
-    /// downstream `npc_*` host calls treat as "no npc").
+    /// First object whose source symbol matches the argument, like the engine's
+    /// `findNpcById`. `0` when no such object exists.
     fn hlp_getnpc(&mut self, instance_symbol: i32) -> i32 {
-        let Some(npc) = self.symbol_table.instance(instance_symbol) else {
+        let Ok(raw) = u32::try_from(instance_symbol) else {
             return 0;
         };
-        npc.value()
+        let Some(source) = self
+            .typed
+            .source_of(raw)
+            .or_else(|| self.typed.is_instance_symbol(raw).then_some(raw))
+        else {
+            return 0;
+        };
+        let Some(object) = self
+            .typed
+            .object_ids()
+            .filter(|object| self.typed.source_of(*object) == Some(source))
+            .min()
+        else {
+            return 0;
+        };
+        if self.typed.is_instance_symbol(raw) {
+            self.typed.bind(raw, object);
+        }
+        i32::try_from(object).unwrap_or(0)
     }
-    /// The viewer has no separate npc handle table, an npc argument is valid when
-    /// it resolves to an instance symbol (the resolution every other `npc_*` host
-    /// call performs).
+    /// An npc argument is valid when it resolves to a live object.
     fn hlp_isvalidnpc(&mut self, npc: i32) -> i32 {
-        i32::from(self.symbol_table.instance(npc).is_some())
-    }
-    /// An item argument is valid when it resolves to a `C_Item` class instance.
-    /// The viewer has no spawned item handles, inventory items are stored by
-    /// their class instance id, so the class kind is the only validity signal.
-    fn hlp_isvaliditem(&mut self, item: i32) -> i32 {
-        let Some(item) = self.symbol_table.instance(item) else {
+        let Ok(raw) = u32::try_from(npc) else {
             return 0;
         };
-        i32::from(self.typed.class_of(item.value() as u32) == Some(daedalus_typed::ClassKind::Item))
+        i32::from(self.typed.source_of(raw).is_some())
+    }
+    /// An item argument is valid when its source symbol is a `C_Item` class
+    /// instance, even before the type object itself was materialized.
+    fn hlp_isvaliditem(&mut self, item: i32) -> i32 {
+        let Ok(raw) = u32::try_from(item) else {
+            return 0;
+        };
+        let source = self
+            .typed
+            .source_of(raw)
+            .or_else(|| self.typed.is_instance_symbol(raw).then_some(raw));
+        i32::from(
+            source.and_then(|source| self.typed.symbol_class(source))
+                == Some(daedalus_typed::ClassKind::Item),
+        )
     }
     fake_impl!(hlp_cutsceneplayed(_0) -> i32);
 }

@@ -19,9 +19,10 @@ impl mmcomando::zengine_scripts::wld_scripts::Host for ImportCallState {
             return;
         };
         // The same instance can be inserted several times (`ywolf` and friends).
-        // Every call is a separate script object, only the first one keeps the
-        // symbol id.
-        let object = self.allocate_npc_object(source);
+        // Every call creates a fresh object from the symbol's template.
+        let Some(object) = self.allocate_instance_object(source) else {
+            return;
+        };
         // The engine constructor seeds `C_Npc.wp` with the spawn waypoint; the
         // routine state start updates it to the active routine waypoint later.
         self.typed
@@ -35,7 +36,10 @@ impl mmcomando::zengine_scripts::wld_scripts::Host for ImportCallState {
         });
     }
     fn wld_insertitem(&mut self, item_index: i32, waypoint_string_id: i32) {
-        let Some(item_index) = self.symbol_table.instance(item_index) else {
+        let Some(item) = self.symbol_table.instance(item_index) else {
+            return;
+        };
+        let Some(item) = self.allocate_world_item_object(item) else {
             return;
         };
         let Some(waypoint_string_id) = self.symbol_table.string(waypoint_string_id) else {
@@ -47,7 +51,7 @@ impl mmcomando::zengine_scripts::wld_scripts::Host for ImportCallState {
         self.messages.spawn_objects.send(SpawnFromSavedObject {
             object: SavedObjectBuilder::new(Transform::IDENTITY)
                 .spawn_at_place(place.as_str().to_string())
-                .item(item_index)
+                .item(item)
                 .build(),
             residency: None,
         });
@@ -208,13 +212,21 @@ impl ImportCallState {
             return 0;
         };
         let radius = to_world_units(npc_data.senses_range as f32);
-        let instance = if instance == -1 {
+        let instance_symbol = if instance == -1 {
             None
         } else {
-            let Some(instance) = self.symbol_table.instance(instance) else {
+            let Ok(raw) = u32::try_from(instance) else {
                 return 0;
             };
-            Some(instance)
+            // `inst` may be a literal instance symbol or an object value.
+            let symbol = self
+                .typed
+                .source_of(raw)
+                .or_else(|| self.typed.is_instance_symbol(raw).then_some(raw));
+            let Some(symbol) = symbol else {
+                return 0;
+            };
+            Some(symbol)
         };
         let state = if state == -1 {
             None
@@ -225,7 +237,8 @@ impl ImportCallState {
             Some(state)
         };
         let guild = (guild != -1).then_some(guild);
-        let Some(other) = self.nearest_npc(npc, radius, instance, state, guild, exclude_player)
+        let Some(other) =
+            self.nearest_npc(npc, radius, instance_symbol, state, guild, exclude_player)
         else {
             return 0;
         };

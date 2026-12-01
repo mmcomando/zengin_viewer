@@ -140,6 +140,12 @@ pub fn item_model_path(
     vfs: &ZenginVfs,
     item: InstanceId,
 ) -> Option<String> {
+    // Item handles may be item symbol ids (inventory/equipment) or world item
+    // object ids. Resolve both to the object holding the typed `C_Item` data.
+    let item = {
+        let mut script = scripts.lock();
+        script.ensure_object_raw(item.value()).unwrap_or(item)
+    };
     let visual = {
         let script = scripts.lock();
         script

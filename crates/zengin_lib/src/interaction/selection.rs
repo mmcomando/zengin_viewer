@@ -318,7 +318,7 @@ fn update_selection(
             .unwrap_or_else(|| {
                 gothic_script
                     .lock()
-                    .call_get_name(npc.instance_id().symbol())
+                    .call_get_name_instance(npc.instance_id())
             });
     }
     selection.target = Some(entity);

@@ -133,18 +133,7 @@ fn grant_test_item(
     item_name: &str,
     count: i32,
 ) -> Option<InstanceId> {
-    let item = script
-        .get_loaded_state()
-        .items_instances
-        .iter()
-        .find(|(_, instance)| {
-            instance
-                .read()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .name
-                .eq_ignore_ascii_case(item_name)
-        })
-        .map(|(id, _)| *id)?;
+    let item = script.symbol_object(&item_name.to_lowercase())?;
     script.add_inventory(player_id, item, count);
     Some(item)
 }

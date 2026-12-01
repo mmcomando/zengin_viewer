@@ -122,6 +122,7 @@ fn write_save_files(save: &SaveGame, dir: &Path) -> Result<(), String> {
         &dir.join(INSTANCES_FILE),
         &InstancesSave {
             instances: save.script.instances.clone(),
+            bindings: save.script.bindings.clone(),
         },
     )?;
     write_ron(
@@ -151,6 +152,7 @@ pub fn read_save(dir: &Path) -> Result<SaveGame, String> {
         script: ScriptSnapshot {
             globals: globals.globals,
             instances: instances.instances,
+            bindings: instances.bindings,
             npc_runtimes: npcs.npc_runtimes,
             item_runtimes: items.item_runtimes,
             journal: journal.journal,

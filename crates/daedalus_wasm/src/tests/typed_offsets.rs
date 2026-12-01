@@ -78,7 +78,7 @@ fn gothic_dat_offsets_match() {
     let Some(mut registry) = build("GOTHIC.DAT") else {
         return;
     };
-    assert!(registry.typed_count() > 0);
+    assert!(registry.symbol_count() > 0);
     assert!(registry.is_typed_class(daedalus_typed::ClassKind::Info));
 
     let self_var = symbol_id(&registry, "self");
@@ -88,7 +88,7 @@ fn gothic_dat_offsets_match() {
 
     let hero = symbol_id(&registry, "pc_hero");
     assert_eq!(
-        registry.class_of(hero),
+        registry.symbol_class(hero),
         Some(daedalus_typed::ClassKind::Npc)
     );
 }
@@ -98,5 +98,5 @@ fn menu_dat_offsets_match() {
     let Some(registry) = build("MENU.DAT") else {
         return;
     };
-    assert!(registry.typed_count() > 0);
+    assert!(registry.symbol_count() > 0);
 }

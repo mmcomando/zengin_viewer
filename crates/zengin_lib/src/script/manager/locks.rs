@@ -21,6 +21,9 @@ impl ScriptManager {
     }
 
     pub fn item_count(&self, npc: InstanceId, item: InstanceId) -> i32 {
+        let Some(item) = self.item_type_handle(item) else {
+            return 0;
+        };
         self.npc_state(npc).map_or(0, |npc| {
             npc.inventory
                 .items()
@@ -31,7 +34,7 @@ impl ScriptManager {
     }
 
     pub fn has_lockpick(&mut self, npc: InstanceId) -> bool {
-        let Some(item) = self.symbol_instance(LOCKPICK_ITEM) else {
+        let Some(item) = self.symbol_object(LOCKPICK_ITEM) else {
             return false;
         };
         self.item_count(npc, item) > 0

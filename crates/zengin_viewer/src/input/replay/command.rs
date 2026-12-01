@@ -648,7 +648,7 @@ pub(super) fn apply_replay_command(
                 warn!("ZenginSpawnNpc replay command: game script is not loaded");
                 return false;
             };
-            let instance_id = gothic_script.lock().symbol_instance(name);
+            let instance_id = gothic_script.lock().symbol_object(name);
             let Some(instance_id) = instance_id else {
                 warn!("ZenginSpawnNpc replay command: no npc instance named {name:?}");
                 return false;
@@ -675,7 +675,7 @@ pub(super) fn apply_replay_command(
                 warn!("ZenginNpcGotoWaypoint replay command: game script is not loaded");
                 return false;
             };
-            let Some(instance_id) = gothic_script.lock().symbol_instance(name) else {
+            let Some(instance_id) = gothic_script.lock().symbol_object(name) else {
                 warn!("ZenginNpcGotoWaypoint replay command: no npc instance named {name:?}");
                 return false;
             };
@@ -707,7 +707,7 @@ pub(super) fn apply_replay_command(
                 warn!("ZenginNpcUseMob replay command: game script is not loaded");
                 return false;
             };
-            let Some(instance_id) = gothic_script.lock().symbol_instance(name) else {
+            let Some(instance_id) = gothic_script.lock().symbol_object(name) else {
                 warn!("ZenginNpcUseMob replay command: no npc instance named {name:?}");
                 return false;
             };
