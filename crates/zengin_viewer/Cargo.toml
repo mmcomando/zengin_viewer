@@ -44,7 +44,7 @@ egui_dock = { workspace = true }
 [features]
 # Logs per-function timing and counters for movement systems through
 # `perf_debug!`, and per-frame script function call counts. No-op when disabled.
-debug_perf = ["dev_util/debug_perf"]
+debug_perf = ["dev_util/debug_perf", "zengin_lib/debug_perf"]
 # Writes a `trace-<timestamp>.json` (chrome://tracing / Perfetto format) of the
 # schedule and system spans, for CPU profiling. Beware: it is very large.
 trace_chrome = ["bevy/trace_chrome"]

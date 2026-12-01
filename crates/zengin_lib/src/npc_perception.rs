@@ -71,6 +71,16 @@ const INITIAL_PERCEPTION_DELAY_SECS: f64 = 1.0;
 /// Lower bound of the scan cadence, protects against a zero `Npc_SetPercTime`.
 const MIN_PERCEPTION_INTERVAL_SECS: f32 = 0.1;
 
+/// Deterministic fraction of [`INITIAL_PERCEPTION_DELAY_SECS`] that shifts an
+/// npc's first scan. Npcs given a visual in the same frame would otherwise run
+/// `b_assessplayer` together on every interval tick, and the whole burst would
+/// serialize on the script lock, stalling the ECS bridge systems.
+fn perception_phase(instance: InstanceId) -> f64 {
+    // Odd constant spreads sequential instance ids across the delay.
+    let hash = (instance.value() as u32).wrapping_mul(0x9E37_79B9);
+    f64::from(hash % 1_000) / 1_000.0 * INITIAL_PERCEPTION_DELAY_SECS
+}
+
 /// Height of the observer eye above the npc root (feet), in meters.
 const NPC_EYE_HEIGHT: f32 = 1.6;
 /// Height of the target body center above its root, in meters.
@@ -195,7 +205,9 @@ async fn perception_flow(
     context: ScriptRuntimeContext,
     instance: InstanceId,
 ) -> Result<(), ScriptCallError> {
-    context.sleep_real(INITIAL_PERCEPTION_DELAY_SECS).await;
+    context
+        .sleep_real(INITIAL_PERCEPTION_DELAY_SECS + perception_phase(instance))
+        .await;
     loop {
         if !context.is_perceiving(instance) {
             return Ok(());

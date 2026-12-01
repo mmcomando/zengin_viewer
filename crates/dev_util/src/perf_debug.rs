@@ -117,7 +117,10 @@ impl PerfDebug {
 #[macro_export]
 macro_rules! perf_debug {
     () => {{
-        #[cfg(feature = "debug_perf")]
+        // The name is resolved at compile time, so it costs nothing at runtime.
+        // It is not gated by this crate's `debug_perf` feature: a caller crate
+        // without that feature would otherwise log an empty name even though
+        // `dev_util` has the feature enabled and the guard really measures.
         let name = {
             fn __perf_debug_scope() {}
             fn __perf_debug_type_name<T>(_: T) -> &'static str {
@@ -132,8 +135,6 @@ macro_rules! perf_debug {
                 None => name,
             }
         };
-        #[cfg(not(feature = "debug_perf"))]
-        let name = "";
         $crate::perf_debug::PerfDebug::new(name)
     }};
 }
