@@ -149,7 +149,7 @@ fn quick_save(
     }
 
     let (script_fingerprint, mut script) = {
-        let script = scripts.lock();
+        let script = scripts.lock_script();
         (script.script_fingerprint(), script.snapshot_save())
     };
 
@@ -218,7 +218,7 @@ fn quick_load(world: &mut World) {
     let _perf = perf_debug!();
     let script_fingerprint = world
         .resource::<ScriptResource>()
-        .lock()
+        .lock_script()
         .script_fingerprint();
     let Some(path) = newest_save() else {
         report_load_error(world, "no saved games found");

@@ -100,7 +100,7 @@ pub fn sync_script_freepoints(
         })
         .collect();
     debug!("published {} freepoints", freepoints.len());
-    gothic_script.lock().set_freepoints(freepoints);
+    gothic_script.lock_script().set_freepoints(freepoints);
     *initialized = true;
 }
 
@@ -116,7 +116,7 @@ pub fn release_npc_freepoints(
     if changed.is_empty() && removed_entities.is_empty() {
         return;
     }
-    let mut script = gothic_script.lock();
+    let mut script = gothic_script.lock_script();
     for npc in &changed {
         script.release_freepoint(npc.instance_id());
     }

@@ -60,7 +60,7 @@ pub(super) fn equip_player_weapon(
     };
     let player_id = player_npc.instance_id();
 
-    let mut script = gothic_script.lock();
+    let mut script = gothic_script.lock_script();
     let lowered = item.to_lowercase();
     let Some(item_id) = script.symbol_object(&lowered) else {
         warn!("Replay equip failed: no item instance named {item}");
@@ -88,7 +88,7 @@ pub(super) fn toggle_player_armor(
     };
     let player_id = player_npc.instance_id();
 
-    let mut script = gothic_script.lock();
+    let mut script = gothic_script.lock_script();
     let lowered = item.to_lowercase();
     let Some(item_id) = script.symbol_object(&lowered) else {
         warn!("Replay armor toggle failed: no item instance named {item}");
@@ -112,7 +112,7 @@ pub(super) fn toggle_player_armor(
 }
 
 pub(super) fn kill_npc(gothic_script: &ScriptResource, name: &str) {
-    let mut script = gothic_script.lock();
+    let mut script = gothic_script.lock_script();
     let Some(instance) = script.symbol_object(name) else {
         warn!("Replay kill failed: no npc instance named {name}");
         return;
@@ -133,7 +133,7 @@ pub(super) fn set_player_attribute(
         return;
     };
     let player_id = player_npc.instance_id();
-    let mut script = gothic_script.lock();
+    let mut script = gothic_script.lock_script();
     let Some(handle) = script.npc_handle(player_id) else {
         warn!(
             "Replay attribute change failed: player({}) has no typed data",
@@ -174,7 +174,7 @@ pub(super) fn set_player_fight_skill(
         return;
     };
     let player_id = player_npc.instance_id();
-    let mut script = gothic_script.lock();
+    let mut script = gothic_script.lock_script();
     let Some(handle) = script.npc_handle(player_id) else {
         warn!(
             "Replay fight skill change failed: player({}) has no typed data",

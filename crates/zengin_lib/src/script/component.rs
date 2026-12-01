@@ -161,7 +161,7 @@ impl ScriptResource {
     }
 
     // TODO rename to lock_script, so it will be easier to find
-    pub fn lock(&self) -> MutexGuard<'_, ScriptManager> {
+    pub fn lock_script(&self) -> MutexGuard<'_, ScriptManager> {
         self.manager.lock().unwrap()
     }
 

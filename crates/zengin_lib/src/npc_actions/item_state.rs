@@ -172,7 +172,7 @@ fn run_item_use_state(
     }
 
     let present = gothic_script
-        .lock()
+        .lock_script()
         .inventory(npc.instance_id())
         .iter()
         .any(|(queued, _)| Some(*queued) == ItemObjectId::from_instance(item));

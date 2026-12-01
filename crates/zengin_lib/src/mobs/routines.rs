@@ -70,7 +70,7 @@ pub(super) fn apply_mob_routines(
     }
     *last_minutes = Some(minutes);
     let routines = {
-        let script = gothic_script.lock();
+        let script = gothic_script.lock_script();
         let routines = &script.get_loaded_state().mob_routines;
         if routines.is_empty() {
             return;
@@ -323,6 +323,6 @@ pub(super) fn sync_script_mobs(
             )
         })
         .collect();
-    gothic_script.lock().set_mobs(snapshot);
+    gothic_script.lock_script().set_mobs(snapshot);
     *initialized = true;
 }

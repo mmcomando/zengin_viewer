@@ -389,7 +389,7 @@ pub fn run_use_mob_action(
         // work poses (anvil, sawmill, forge) stay on the `ZS_POS*` stand point
         // and cancel their (potentially large) authored horizontal root.
         let seated = {
-            let mut script = gothic_script.lock();
+            let mut script = gothic_script.lock_script();
             let body_state = script.scheme_body_state(action.scheme.as_str());
             body_state == BS_SIT || body_state == BS_LIE
         };

@@ -103,7 +103,7 @@ pub fn show_requested_npc_dialog(
             continue;
         };
         let npc_name = {
-            let mut script = gothic_script.lock();
+            let mut script = gothic_script.lock_script();
             script
                 .npc_display_name(change.npc)
                 .unwrap_or_else(|| script.call_get_name_instance(change.npc))

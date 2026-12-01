@@ -141,7 +141,7 @@ pub fn npc_melee_swing_hit(
         };
         let attacker_id = npc.instance_id();
         let Some(target_id) = gothic_script
-            .lock()
+            .lock_script()
             .npc_state(attacker_id)
             .and_then(|npc| npc.live.target)
         else {
@@ -247,7 +247,9 @@ fn drop_drawn_weapon(
     item: InstanceId,
     position: Vec3,
 ) {
-    let removed = gothic_scripts.lock().remove_inventory(npc_id, item, 1);
+    let removed = gothic_scripts
+        .lock_script()
+        .remove_inventory(npc_id, item, 1);
     if removed == 0 {
         warn!(
             "Dropped weapon item({}) of npc({}) was not in its inventory",
@@ -290,7 +292,7 @@ pub fn script_npc_deaths(
     if !messages.signals.take_npc_deaths() {
         return;
     }
-    let requests = gothic_script.lock().drain_npc_deaths();
+    let requests = gothic_script.lock_script().drain_npc_deaths();
     for (instance_id, killer) in requests {
         let Some(&entity) = index.npcs(instance_id).first() else {
             run_death_state_without_flow(&worker, instance_id, killer);

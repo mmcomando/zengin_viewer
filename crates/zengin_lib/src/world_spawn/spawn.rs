@@ -79,7 +79,7 @@ pub(crate) fn spawn_player_entities(
             warn!("Player character spawn requested, but the player already exists");
             continue;
         }
-        let mut script = scripts.lock();
+        let mut script = scripts.lock_script();
         spawn_player(
             &mut commands,
             &mut script,
@@ -157,7 +157,7 @@ fn spawn_world_data(
     commands.insert_resource(CurrentWorld(world_name.to_string()));
     let _span = info_span!("spawn_world").entered();
     println!("\n-----SCRIPTS VM-----\n");
-    let mut gothic_script = gothic_script.lock();
+    let mut gothic_script = gothic_script.lock_script();
     let item_ids = gothic_script.item_symbol_ids();
     println!("\n-----LOAD WORLD ZEN DATA-----\n");
     let world_path = format!("/_WORK/DATA/WORLDS/{world_name}.ZEN");
@@ -301,7 +301,7 @@ pub fn load_world_prototypes(world: &mut World, world_name: &str) {
             warn!("World prototype load requested before the game script or vfs is ready");
             return;
         };
-        let scripts = scripts.lock();
+        let scripts = scripts.lock_script();
         let item_ids = scripts.item_symbol_ids();
         let vfs = vfs.0.lock().unwrap();
         load_zengin_world_data(&vfs, &world_path, &item_ids, spawns, false)
@@ -618,7 +618,7 @@ fn npc_spawn_script_data(
     spawn: &SpawnNpc,
     minutes_of_day: u32,
 ) -> Option<NpcSpawnScript> {
-    let mut script = scripts.lock();
+    let mut script = scripts.lock_script();
     script.ensure_object_initialized(spawn.instance_id);
     let symbol_name = script
         .instance_symbol_name(spawn.instance_id)
@@ -819,7 +819,7 @@ pub(crate) fn spawn_item_entities(
     let _perf = perf_debug!();
     for spawn in spawns.read() {
         let Some((object, handle, name, display_name)) = ({
-            let mut script = gothic_scripts.lock();
+            let mut script = gothic_scripts.lock_script();
             let Some(object) = script.ensure_object_raw(spawn.instance_id.value()) else {
                 warn!(
                     "No item object for item({}) spawn",

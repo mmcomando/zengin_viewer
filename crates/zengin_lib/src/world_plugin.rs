@@ -285,7 +285,7 @@ fn begin_world_load_with(
         if reset_script {
             let scripts = world.resource::<ScriptResource>().clone();
             let (npc_handles, item_handles) = {
-                let mut script = scripts.lock();
+                let mut script = scripts.lock_script();
                 script.restart_world_state();
                 (script.npc_handles(), script.item_handles())
             };

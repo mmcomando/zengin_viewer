@@ -202,7 +202,7 @@ fn item_use_held_items(
 ) -> Vec<(InstanceId, String)> {
     let animation = item_use_entry_name(item_use);
     let mut requests: Vec<(InstanceId, String)> = Vec::new();
-    let mut script = gothic_scripts.lock();
+    let mut script = gothic_scripts.lock_script();
     for event in triggers.item_events(&animation) {
         match event.kind.as_str() {
             "ITEM_INSERT" => {
@@ -251,7 +251,7 @@ fn sync_mob_use_items(
     // Resolve the requested items to instances and slots
     let mut desired: Vec<(InstanceId, Entity)> = Vec::new();
     {
-        let mut script = gothic_scripts.lock();
+        let mut script = gothic_scripts.lock_script();
         for request in requests {
             let Some(slot) = slots
                 .slot_by_name(&request.slot)

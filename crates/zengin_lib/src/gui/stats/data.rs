@@ -28,7 +28,7 @@ pub struct StatsMenuText {
 impl StatsMenuText {
     /// Reads the three text arrays from the game script.
     pub fn load(script: &ScriptResource) -> Self {
-        let mut script = script.lock();
+        let mut script = script.lock_script();
         Self {
             guilds: script.string_array("txt_guilds").unwrap_or_default(),
             talent_titles: script.string_array("txt_talents").unwrap_or_default(),

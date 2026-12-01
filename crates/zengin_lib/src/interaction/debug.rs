@@ -85,7 +85,7 @@ const TEST_JOURNAL: &[(&str, JournalSection, JournalStatus, &[&str])] = &[
 /// has content to show without progressing through the story.
 pub fn seed_test_journal_on_start(gothic_script: Res<ScriptResource>) {
     let _perf = perf_debug!();
-    let mut script = gothic_script.lock();
+    let mut script = gothic_script.lock_script();
     let count = seed_test_journal(&mut script);
     info!("Seeded {count} test journal topic(s) at startup");
 }
@@ -153,7 +153,7 @@ pub fn debug_equipment_on_start(
         return;
     };
     let player_id = player_npc.instance_id();
-    let mut script = gothic_script.lock();
+    let mut script = gothic_script.lock_script();
 
     let mut lines: Vec<String> = Vec::new();
     let mut melee = None;

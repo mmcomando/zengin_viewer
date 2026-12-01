@@ -214,7 +214,7 @@ fn npc_details(
     };
 
     let instance_id = npc.instance_id();
-    let mut script_guard = scripts.map(|scripts| scripts.lock());
+    let mut script_guard = scripts.map(|scripts| scripts.lock_script());
     let (symbol, display_name) = match script_guard.as_mut() {
         Some(script) => (
             script.instance_symbol_name(instance_id),
@@ -373,7 +373,7 @@ fn item_details(
     let mut symbol = None;
     let mut display_name = None;
     if let Some(scripts) = scripts {
-        let mut script = scripts.lock();
+        let mut script = scripts.lock_script();
         symbol = script.instance_symbol_name(instance_id);
         display_name = script.item_display_name(instance_id);
     }

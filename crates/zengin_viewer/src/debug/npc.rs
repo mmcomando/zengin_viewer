@@ -151,7 +151,7 @@ fn mark_debug_npc(
     // A changed filter has to be re-evaluated for npcs marked by the old one,
     // otherwise only newly spawned npcs need to be considered.
     let rescan = debug_npc.is_changed();
-    let scripts = scripts.lock();
+    let scripts = scripts.lock_script();
     for (entity, npc, traced) in &npcs {
         if !rescan && (traced || !spawned.contains(entity)) {
             continue;
@@ -463,7 +463,7 @@ fn log_periodic_state(
         }
         let position = transform.translation();
         let weapon_mode = mode.map_or_else(|| "none".to_string(), |mode| format!("{:?}", mode.0));
-        let mut script = scripts.lock();
+        let mut script = scripts.lock_script();
         let melee = weapon.and_then(|weapon| weapon.melee.as_ref()).map_or_else(
             || "none".to_string(),
             |item| item_name(&mut script, item.instance_id()),

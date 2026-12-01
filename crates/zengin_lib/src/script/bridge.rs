@@ -182,7 +182,7 @@ fn apply_script_requests(
         return;
     }
     let (close, exchanges) = {
-        let mut script = gothic_script.lock();
+        let mut script = gothic_script.lock_script();
         (script.take_close_dialog(), script.drain_routine_exchanges())
     };
     if close {
@@ -205,7 +205,7 @@ fn send_npc_changes(
     if !messages.signals.take_npc_changed() {
         return;
     }
-    let changed_ids = gothic_script.lock().drain_npc_changes();
+    let changed_ids = gothic_script.lock_script().drain_npc_changes();
     if changed_ids.is_empty() {
         return;
     }
@@ -250,7 +250,7 @@ fn send_item_changes(
     if !messages.signals.take_item_changed() {
         return;
     }
-    let mut script = gothic_script.lock();
+    let mut script = gothic_script.lock_script();
     let changed_ids = script.drain_item_changes();
     if changed_ids.is_empty() {
         return;
@@ -298,7 +298,7 @@ fn forward_chapter_intro(
     if !messages.signals.take_chapter_intro() {
         return;
     }
-    let mut script = gothic_script.lock();
+    let mut script = gothic_script.lock_script();
     if let Some(intro) = script.drain_chapter_intro() {
         chapter_intro.write(intro);
     }
@@ -766,7 +766,7 @@ fn apply_overlay_changes(
         return;
     }
 
-    let mut gothic_script = gothic_script.lock();
+    let mut gothic_script = gothic_script.lock_script();
     for change in changes.read() {
         let scheme = match change.request {
             OverlayRequest::Apply(id) => gothic_script

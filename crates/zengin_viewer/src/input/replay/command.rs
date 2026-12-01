@@ -411,7 +411,7 @@ pub(super) fn apply_replay_command(
             };
             let player_id = player_npc.instance_id();
             gothic_script
-                .lock()
+                .lock_script()
                 .npc_state_mut(player_id)
                 .talents
                 .set_skill(TALENT_1H as i32, *skill);
@@ -428,7 +428,7 @@ pub(super) fn apply_replay_command(
             };
             let player_id = player_npc.instance_id();
             gothic_script
-                .lock()
+                .lock_script()
                 .npc_state_mut(player_id)
                 .talents
                 .set_skill(TALENT_2H as i32, *skill);
@@ -471,7 +471,7 @@ pub(super) fn apply_replay_command(
                 return false;
             };
             let player_id = player_npc.instance_id();
-            let mut script = gothic_script.lock();
+            let mut script = gothic_script.lock_script();
             let lines = grant_test_items(&mut script, player_id);
             if !lines.is_empty() {
                 game_log.add(lines.join("\n"));
@@ -487,7 +487,7 @@ pub(super) fn apply_replay_command(
                 warn!("ZenginGiveTestJournal replay command: game script is not loaded");
                 return false;
             };
-            let mut script = gothic_script.lock();
+            let mut script = gothic_script.lock_script();
             let count = seed_test_journal(&mut script);
             game_log.add(format!("Seeded {count} test journal topic(s)"));
             info!("Replay seeded {count} test journal topic(s)");
@@ -581,7 +581,9 @@ pub(super) fn apply_replay_command(
                 panic!("ZenginScriptStartup replay command: game script is not loaded");
             };
             info!("Replay running the script entry points of {world}");
-            let started = gothic_script.lock().run_world_scripts(world, *clean_world);
+            let started = gothic_script
+                .lock_script()
+                .run_world_scripts(world, *clean_world);
             assert!(
                 started,
                 "ZenginScriptStartup replay command: no script name for world({world})"
@@ -648,7 +650,7 @@ pub(super) fn apply_replay_command(
                 warn!("ZenginSpawnNpc replay command: game script is not loaded");
                 return false;
             };
-            let instance_id = gothic_script.lock().symbol_object(name);
+            let instance_id = gothic_script.lock_script().symbol_object(name);
             let Some(instance_id) = instance_id else {
                 warn!("ZenginSpawnNpc replay command: no npc instance named {name:?}");
                 return false;
@@ -675,7 +677,7 @@ pub(super) fn apply_replay_command(
                 warn!("ZenginNpcGotoWaypoint replay command: game script is not loaded");
                 return false;
             };
-            let Some(instance_id) = gothic_script.lock().symbol_object(name) else {
+            let Some(instance_id) = gothic_script.lock_script().symbol_object(name) else {
                 warn!("ZenginNpcGotoWaypoint replay command: no npc instance named {name:?}");
                 return false;
             };
@@ -707,7 +709,7 @@ pub(super) fn apply_replay_command(
                 warn!("ZenginNpcUseMob replay command: game script is not loaded");
                 return false;
             };
-            let Some(instance_id) = gothic_script.lock().symbol_object(name) else {
+            let Some(instance_id) = gothic_script.lock_script().symbol_object(name) else {
                 warn!("ZenginNpcUseMob replay command: no npc instance named {name:?}");
                 return false;
             };

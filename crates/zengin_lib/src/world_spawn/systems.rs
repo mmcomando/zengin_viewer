@@ -87,7 +87,7 @@ pub(super) fn spawn_mobs(
     let _perf = perf_debug!();
     let mobs: Vec<SpawnMob> = spawns.read().cloned().collect();
     let focus_names: HashMap<String, String> = {
-        let mut script = gothic_script.lock();
+        let mut script = gothic_script.lock_script();
         let mut names = HashMap::new();
         for mob in &mobs {
             let focus = mob.base.focus_name.as_str();
@@ -237,7 +237,7 @@ pub(super) fn sync_script_containers(
         .filter(|(_, base)| !base.vob_name.is_empty())
         .map(|(chest, base)| (base.vob_name.to_lowercase(), chest.items.clone()))
         .collect();
-    gothic_script.lock().set_containers(containers);
+    gothic_script.lock_script().set_containers(containers);
     *initialized = true;
 }
 

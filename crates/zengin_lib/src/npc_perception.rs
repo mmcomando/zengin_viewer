@@ -102,7 +102,7 @@ fn refresh_visibility_on_events(
     if !invalidated && !broadcast {
         return;
     }
-    let mut script = gothic_script.lock();
+    let mut script = gothic_script.lock_script();
     for npc in &observers {
         refresh_visibility(&mut script, &spatial_query, npc.instance_id());
     }
@@ -162,7 +162,7 @@ fn dispatch_passive_perceptions(
     }
     // Collect before locking, the reader borrow ends here.
     let changes: Vec<PassivePerception> = changes.read().copied().collect();
-    let mut script = gothic_script.lock();
+    let mut script = gothic_script.lock_script();
     for change in changes {
         for npc in &npcs {
             let receiver = npc.instance_id();
@@ -194,7 +194,7 @@ fn handle_visibility_requests(
         return;
     };
     let instances: Vec<InstanceId> = requests.read().map(|request| request.instance).collect();
-    let mut script = gothic_script.lock();
+    let mut script = gothic_script.lock_script();
     for instance in instances {
         refresh_visibility(&mut script, &spatial_query, instance);
         worker.notify_visibility_ready(instance);
