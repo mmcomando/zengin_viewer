@@ -23,8 +23,8 @@ use crate::save::format::SavedObjectBuilder;
 use crate::script::async_runtime::{NpcEvent, ScriptDamageEvent, ScriptFlowRuntime};
 use crate::script::component::ScriptResource;
 use crate::script::manager::AttackKind;
-use crate::script::state::DamageResolved;
 use crate::script::state::WeaponMode;
+use crate::script::state::{DamageResolved, ScriptMessages};
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::ScriptCallWorker;
 use crate::{GameNpc, NpcCorpseMarker, VisibilityRefresh};
@@ -282,10 +282,14 @@ pub fn script_npc_deaths(
     gothic_script: Res<ScriptResource>,
     worker: Res<ScriptCallWorker>,
     index: Res<InstanceIndex>,
+    messages: Res<ScriptMessages>,
     transforms: Query<&GlobalTransform>,
     mut deaths: MessageWriter<NpcDied>,
 ) {
     let _perf = perf_debug!();
+    if !messages.signals.take_npc_deaths() {
+        return;
+    }
     let requests = gothic_script.lock().drain_npc_deaths();
     for (instance_id, killer) in requests {
         let Some(&entity) = index.npcs(instance_id).first() else {

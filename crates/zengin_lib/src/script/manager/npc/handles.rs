@@ -104,6 +104,7 @@ impl crate::script::manager::ScriptManager {
         let visual_change = data
             .visual_change
             .and_then(|id| self.string_by_id(Some(id.value())));
+        let display_name = data.name.and_then(|id| self.string_by_id(Some(id.value())));
         let state = self
             .store
             .data_mut()
@@ -115,6 +116,7 @@ impl crate::script::manager::ScriptManager {
         let mut state = state.write().unwrap_or_else(PoisonError::into_inner);
         state.visual = visual;
         state.visual_change = visual_change;
+        state.display_name = display_name.unwrap_or_else(|| state.name.clone());
     }
 
     /// Hitpoints and hitpoints max of an npc, read from the typed `C_Npc` model
@@ -138,7 +140,9 @@ impl crate::script::manager::ScriptManager {
             data.hitpoints = changed;
             changed
         };
-        self.pending_changes().npc_changed.insert(npc);
+        if self.pending_changes().npc_changed.insert(npc) {
+            self.messages().signals.mark_npc_changed();
+        }
         Some(changed)
     }
 

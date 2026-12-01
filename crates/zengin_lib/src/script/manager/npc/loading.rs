@@ -48,8 +48,10 @@ impl crate::script::manager::ScriptManager {
             .visual_change
             .and_then(|id| self.string_by_id(Some(id.value())));
         let name = self.instance_symbol_name(object).unwrap_or_default();
+        let display_name = data.name.and_then(|id| self.string_by_id(Some(id.value())));
         let mut entry = self.item_state_mut(object);
         entry.name = name;
+        entry.display_name = display_name.unwrap_or_else(|| entry.name.clone());
         entry.visual = visual;
         entry.visual_change = visual_change;
     }

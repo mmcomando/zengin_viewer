@@ -274,6 +274,9 @@ impl NpcRuntime {
 pub struct ItemRuntime {
     /// Instance (symbol) name.
     pub name: String,
+    /// Localized `C_Item.name`, empty when the item has none.
+    #[serde(default)]
+    pub display_name: String,
     /// Visual set on the item instance.
     pub visual: String,
     /// Visual override (`visual_change`), takes precedence when set.

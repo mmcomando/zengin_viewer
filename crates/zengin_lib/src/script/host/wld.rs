@@ -124,7 +124,7 @@ impl mmcomando::zengine_scripts::wld_scripts::Host for ImportCallState {
     ) -> i32 {
         let begin = hour_start * 60 + minute_start;
         let end = hour_end * 60 + minute_end;
-        let now = (self.game_minutes_of_day % (24 * 60)) as i32;
+        let now = (self.clock.game_minutes_of_day() % (24 * 60)) as i32;
         let inside = if begin <= end {
             begin <= now && now < end
         } else {
@@ -134,7 +134,7 @@ impl mmcomando::zengine_scripts::wld_scripts::Host for ImportCallState {
     }
     /// Day counted from 0 on the first day.
     fn wld_getday(&mut self) -> i32 {
-        self.game_day as i32
+        self.clock.game_day() as i32
     }
     fake_impl!(wld_israining() -> i32);
     /// Moves the world clock to the next occurrence of `hour:minute`.

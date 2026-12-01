@@ -27,9 +27,9 @@ use crate::script::state::{
     DialogOptionsChanged, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged,
     ItemEntitiesChanged, MobUseResult, NpcChanged, NpcEntitiesChanged, NpcFlowCommand,
     OverlayChange, OverlayRequest, PassivePerception, PrintLine, ProcessInfosChange, RoutineEntry,
-    ScreenMessage, ScriptMessages, ScriptSound, SetGameTime, StandUpChange, StartStateChange,
-    SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, VisibilityRequest, WaitChange,
-    WeaponMode,
+    ScreenMessage, ScriptMessages, ScriptSignals, ScriptSound, SetGameTime, StandUpChange,
+    StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange,
+    VisibilityRequest, WaitChange, WeaponMode,
 };
 use crate::script::worker::ScriptCallWorker;
 use crate::world_spawn::WorldSpawnMessages;
@@ -80,6 +80,7 @@ impl Plugin for ScriptBridgePlugin {
             damage_resolved: app.add_external_message::<DamageResolved>(),
             npc_flow: app.add_external_message::<NpcFlowCommand>(),
             mob_use: app.add_external_message::<MobUseResult>(),
+            signals: ScriptSignals::default(),
         };
         app.insert_resource(messages);
 
@@ -156,10 +157,10 @@ fn sync_script_clock(
     gothic_script: Res<ScriptResource>,
 ) {
     let _perf = perf_debug!();
-    let mut script = gothic_script.lock();
-    script.set_game_day(game_time.day.saturating_sub(1));
-    script.set_game_minutes_of_day(game_time.minutes_of_day());
-    script.set_world_seconds(time.elapsed_secs_f64());
+    let clock = gothic_script.clock();
+    clock.set_game_day(game_time.day.saturating_sub(1));
+    clock.set_game_minutes_of_day(game_time.minutes_of_day());
+    clock.set_world_seconds(time.elapsed_secs_f64());
 }
 
 /// Applies the script requests that cannot be a plain message: closing the
@@ -172,8 +173,14 @@ fn apply_script_requests(
     mut dialog_close: MessageWriter<DialogClose>,
     gothic_script: Res<ScriptResource>,
     worker: Res<ScriptCallWorker>,
+    messages: Res<ScriptMessages>,
 ) {
     let _perf = perf_debug!();
+    let close_requested = messages.signals.take_close_dialog();
+    let exchanges_requested = messages.signals.take_routine_exchanges();
+    if !close_requested && !exchanges_requested {
+        return;
+    }
     let (close, exchanges) = {
         let mut script = gothic_script.lock();
         (script.take_close_dialog(), script.drain_routine_exchanges())
@@ -189,8 +196,15 @@ fn apply_script_requests(
 }
 
 /// Drains npc data edits recorded by the script and forwards them as messages.
-fn send_npc_changes(mut changed: MessageWriter<NpcChanged>, gothic_script: Res<ScriptResource>) {
+fn send_npc_changes(
+    mut changed: MessageWriter<NpcChanged>,
+    gothic_script: Res<ScriptResource>,
+    messages: Res<ScriptMessages>,
+) {
     let _perf = perf_debug!();
+    if !messages.signals.take_npc_changed() {
+        return;
+    }
     let changed_ids = gothic_script.lock().drain_npc_changes();
     if changed_ids.is_empty() {
         return;
@@ -230,8 +244,12 @@ fn send_item_changes(
     mut changed: MessageWriter<ItemChanged>,
     gothic_script: Res<ScriptResource>,
     mut index: ResMut<InstanceIndex>,
+    messages: Res<ScriptMessages>,
 ) {
     let _perf = perf_debug!();
+    if !messages.signals.take_item_changed() {
+        return;
+    }
     let mut script = gothic_script.lock();
     let changed_ids = script.drain_item_changes();
     if changed_ids.is_empty() {
@@ -274,8 +292,12 @@ fn expand_item_changes(
 fn forward_chapter_intro(
     mut chapter_intro: MessageWriter<ChapterIntro>,
     gothic_script: Res<ScriptResource>,
+    messages: Res<ScriptMessages>,
 ) {
     let _perf = perf_debug!();
+    if !messages.signals.take_chapter_intro() {
+        return;
+    }
     let mut script = gothic_script.lock();
     if let Some(intro) = script.drain_chapter_intro() {
         chapter_intro.write(intro);
@@ -287,15 +309,34 @@ fn forward_chapter_intro(
 fn log_inventory_gains(
     mut gains: MessageReader<InventoryGain>,
     mut game_log: MessageWriter<GameLogEntry>,
-    gothic_script: Res<ScriptResource>,
+    index: Res<InstanceIndex>,
 ) {
     let _perf = perf_debug!();
     if gains.is_empty() {
         return;
     }
-    let mut script = gothic_script.lock();
     for gain in gains.read() {
-        let name = script.item_log_name(gain.item.instance());
+        let instance = gain.item.instance();
+        let name = index.item_handle(instance).map_or_else(
+            || {
+                warn_once!(
+                    "Inventory gain item({}) has no indexed handle",
+                    instance.value()
+                );
+                instance.value().to_string()
+            },
+            |handle| {
+                let runtime = handle
+                    .runtime()
+                    .read()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if runtime.display_name.is_empty() {
+                    runtime.name.clone()
+                } else {
+                    runtime.display_name.clone()
+                }
+            },
+        );
         game_log.write(GameLogEntry {
             text: format!("{name} x{}", gain.count),
         });
@@ -811,5 +852,72 @@ fn seed_npc_components_on_add(
             Equipped::Weapons(weapon) => Some(weapon),
         };
         set_equipped_weapon(&mut commands, entity, equipped);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, RwLock};
+
+    use daedalus_typed::Item;
+
+    use super::*;
+    use crate::script::state::ItemRuntime;
+    use crate::script::symbol_id::InstanceId;
+
+    #[derive(Resource)]
+    struct TestGain(ItemObjectId);
+
+    #[derive(Resource, Default)]
+    struct CapturedLog(Vec<String>);
+
+    fn send_gain(mut gains: MessageWriter<InventoryGain>, gain: Res<TestGain>) {
+        gains.write(InventoryGain {
+            npc: InstanceId::new(InstanceId::FIRST + 1).expect("npc id"),
+            item: gain.0,
+            count: 2,
+        });
+    }
+
+    fn capture_log(mut entries: MessageReader<GameLogEntry>, mut captured: ResMut<CapturedLog>) {
+        captured
+            .0
+            .extend(entries.read().map(|entry| entry.text.clone()));
+    }
+
+    #[test]
+    fn inventory_gain_uses_the_item_display_name() {
+        let mut app = App::new();
+        app.add_message::<InventoryGain>();
+        app.add_message::<GameLogEntry>();
+        app.init_resource::<InstanceIndex>();
+        app.init_resource::<CapturedLog>();
+
+        let instance = InstanceId::new(InstanceId::FIRST + 7).expect("instance id");
+        let object = ItemObjectId::from_instance(instance).expect("object id");
+        let handle = ItemHandle::new(
+            object,
+            Arc::new(RwLock::new(Item::default())),
+            Arc::new(RwLock::new(ItemRuntime {
+                name: "ITMI_TEST".to_string(),
+                display_name: "Test item".to_string(),
+                ..default()
+            })),
+        );
+        app.world_mut()
+            .resource_mut::<InstanceIndex>()
+            .insert_item_handle(handle);
+        app.insert_resource(TestGain(object));
+        app.add_systems(
+            Update,
+            (send_gain, log_inventory_gains, capture_log).chain(),
+        );
+
+        app.update();
+
+        assert_eq!(
+            app.world().resource::<CapturedLog>().0,
+            ["Test item x2".to_string()]
+        );
     }
 }

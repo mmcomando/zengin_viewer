@@ -20,11 +20,11 @@ impl mmcomando::zengine_scripts::symbols::Host for ImportCallState {
             if class == Some(daedalus_typed::ClassKind::Npc)
                 && let Some(instance) = InstanceId::new(symbol as i32)
             {
-                self.pending.npc_changed.insert(instance);
+                self.mark_npc_changed(instance);
             } else if class == Some(daedalus_typed::ClassKind::Item)
                 && let Some(instance) = InstanceId::new(symbol as i32)
             {
-                self.pending.item_changed.insert(instance);
+                self.mark_item_changed(instance);
             }
         }
     }
@@ -61,11 +61,11 @@ impl mmcomando::zengine_scripts::symbols::Host for ImportCallState {
         if class == Some(daedalus_typed::ClassKind::Npc)
             && let Some(instance) = InstanceId::new(instance as i32)
         {
-            self.pending.npc_changed.insert(instance);
+            self.mark_npc_changed(instance);
         } else if class == Some(daedalus_typed::ClassKind::Item)
             && let Some(instance) = InstanceId::new(instance as i32)
         {
-            self.pending.item_changed.insert(instance);
+            self.mark_item_changed(instance);
         }
     }
 }

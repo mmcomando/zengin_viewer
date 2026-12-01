@@ -1,7 +1,7 @@
 use crate::AppState;
 use crate::instance_index::InstanceIndex;
 use crate::script::async_runtime::ScriptFlowRuntime;
-use crate::script::state::ScriptMessages;
+use crate::script::state::{ScriptClock, ScriptMessages};
 use crate::script::string_value::StringCanon;
 use crate::script::worker::ScriptCallWorker;
 use crate::{GameNpc, NpcHandle, VisibilityRefresh, load_fight_ai_tables};
@@ -141,20 +141,32 @@ fn flush_script_call_stats(script: Option<Res<ScriptResource>>) {
 /// Bevy resource holding the script vm behind `Arc<Mutex>`. The script worker
 /// owns the VM; the ECS side shares the mutex for synchronous reads and writes.
 #[derive(Resource, Clone)]
-pub struct ScriptResource(Arc<Mutex<ScriptManager>>);
+pub struct ScriptResource {
+    manager: Arc<Mutex<ScriptManager>>,
+    clock: ScriptClock,
+}
 
 impl ScriptResource {
     pub fn from_manager(manager: ScriptManager) -> Self {
-        Self(Arc::new(Mutex::new(manager)))
+        let clock = manager.clock();
+        Self {
+            manager: Arc::new(Mutex::new(manager)),
+            clock,
+        }
+    }
+
+    /// Clock shared with the script host, updated without taking the lock.
+    pub fn clock(&self) -> ScriptClock {
+        self.clock.clone()
     }
 
     // TODO rename to lock_script, so it will be easier to find
     pub fn lock(&self) -> MutexGuard<'_, ScriptManager> {
-        self.0.lock().unwrap()
+        self.manager.lock().unwrap()
     }
 
     pub(crate) fn shared_manager(&self) -> Arc<Mutex<ScriptManager>> {
-        Arc::clone(&self.0)
+        Arc::clone(&self.manager)
     }
 }
 

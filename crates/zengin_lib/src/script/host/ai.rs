@@ -74,6 +74,7 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
     }
     fn ai_stopprocessinfos(&mut self, _npc: i32) {
         self.close_dialog = true;
+        self.messages.signals.mark_close_dialog();
     }
     fn ai_printscreen(
         &mut self,

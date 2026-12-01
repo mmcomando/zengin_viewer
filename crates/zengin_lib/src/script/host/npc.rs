@@ -155,7 +155,7 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
             (changed, data.hitpoints)
         };
         if changed {
-            self.pending.npc_changed.insert(npc);
+            self.mark_npc_changed(npc);
         }
         if changed && atr == ATR_HITPOINTS && value < 0 && hitpoints <= 0 {
             let (dead, killer) = self.npc_state(npc).map_or((false, None), |state| {
@@ -163,6 +163,7 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
             });
             if !dead {
                 self.pending.npc_deaths.entry(npc).or_insert(killer);
+                self.messages.signals.mark_npc_deaths();
             }
         }
     }
@@ -533,7 +534,7 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
         let refusing = self
             .npc_state(npc)
             .and_then(|npc| npc.social.refuse_talk_until)
-            .is_some_and(|until| self.world_seconds < until);
+            .is_some_and(|until| self.clock.world_seconds() < until);
         i32::from(refusing)
     }
     /// `seconds` <= 0 clears the refusal.
@@ -541,7 +542,7 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
         let Some(npc) = self.symbol_table.instance(npc) else {
             return;
         };
-        let until = (seconds > 0).then(|| self.world_seconds + f64::from(seconds));
+        let until = (seconds > 0).then(|| self.clock.world_seconds() + f64::from(seconds));
         self.npc_state_mut(npc).social.refuse_talk_until = until;
     }
     /// `Npc_CanSeeSource`: the npc sees the npc it currently looks at. Sound
@@ -578,6 +579,7 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
             instance_id: npc,
             routine_name: name,
         });
+        self.messages.signals.mark_routine_exchanges();
     }
     /// Senses interval of the npc's perception scans in seconds.
     fn npc_setperctime(&mut self, npc: i32, time: i32) {

@@ -12,9 +12,23 @@ impl ImportCallState {
         NpcObjectId::from_instance(InstanceId::from_raw_u32(object)?)
     }
 
+    /// Records the npc as changed and wakes the ECS drain.
+    pub fn mark_npc_changed(&mut self, instance: InstanceId) {
+        if self.pending.npc_changed.insert(instance) {
+            self.messages.signals.mark_npc_changed();
+        }
+    }
+
+    /// Records the item as changed and wakes the ECS drain.
+    pub fn mark_item_changed(&mut self, instance: InstanceId) {
+        if self.pending.item_changed.insert(instance) {
+            self.messages.signals.mark_item_changed();
+        }
+    }
+
     /// Mutable runtime state of an npc, records the instance as changed.
     pub fn npc_state_mut(&mut self, instance: InstanceId) -> RwLockWriteGuard<'_, NpcRuntime> {
-        self.pending.npc_changed.insert(instance);
+        self.mark_npc_changed(instance);
         let key = self
             .npc_object_key(instance)
             .expect("npc runtime state is keyed by a runtime object id");
@@ -48,7 +62,7 @@ impl ImportCallState {
 
     /// Mutable runtime state of an item, records the instance as changed.
     pub fn item_state_mut(&mut self, instance: InstanceId) -> RwLockWriteGuard<'_, ItemRuntime> {
-        self.pending.item_changed.insert(instance);
+        self.mark_item_changed(instance);
         let state = self
             .loaded_state
             .items_instances

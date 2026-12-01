@@ -61,11 +61,15 @@ fn load_stats_menu_data(world: &mut World) {
     );
     world.insert_resource(data);
 
-    let text = if let Some(script) = world.get_resource::<ScriptResource>() {
-        StatsMenuText::load(script)
-    } else {
-        error!("Status menu text unavailable: the game script is not loaded");
-        StatsMenuText::default()
-    };
+    let text = load_stats_menu_text(world);
     world.insert_resource(text);
+}
+
+/// Loads the menu text arrays from the game script, empty when it is missing.
+fn load_stats_menu_text(world: &mut World) -> StatsMenuText {
+    if let Some(script) = world.get_resource::<ScriptResource>() {
+        return StatsMenuText::load(script);
+    }
+    error!("Status menu text unavailable: the game script is not loaded");
+    StatsMenuText::default()
 }

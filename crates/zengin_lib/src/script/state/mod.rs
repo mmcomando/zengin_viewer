@@ -38,6 +38,7 @@ pub use random::{CombatRandom, ScriptRandom};
 pub use weapons::{ITEM_MAINFLAG_ARMOR, OverlayRequest, WeaponClass, WeaponKind, WeaponMode};
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use bevy::log::warn;
@@ -303,13 +304,8 @@ pub struct ImportCallState {
     pub pending: PendingChanges,
     /// Instance id of the player (`PC_Hero`), set by the world spawn.
     pub player_instance: Option<InstanceId>,
-    /// Current game day reported by `Wld_GetDay`, 0 on the first day.
-    pub game_day: u32,
-    /// Current in-game minute of the day, `Wld_IsTime` range checks.
-    pub game_minutes_of_day: u32,
-    /// Running clock in seconds, used by time limited script state such as
-    /// `Npc_SetRefuseTalk`.
-    pub world_seconds: f64,
+    /// Clock shared with the ECS (`Wld_GetDay`, `Wld_IsTime`, refuse talk).
+    pub clock: ScriptClock,
     /// Journal (quest log) topics, filled by the `Log_*` host functions.
     pub journal: JournalManager,
     /// Guild to guild attitude matrix (`Wld_SetGuildAttitude`).
@@ -344,6 +340,114 @@ pub struct ImportCallState {
     /// Generator for combat rolls, kept separate so damage does not shift the
     /// script random stream.
     pub combat_rng: CombatRandom,
+}
+
+/// Game clock shared between the ECS and the script host. The ECS updates the
+/// atomics every frame, the host reads them without taking the script mutex.
+#[derive(Clone, Default)]
+pub struct ScriptClock {
+    game_day: Arc<AtomicU32>,
+    game_minutes_of_day: Arc<AtomicU32>,
+    world_seconds: Arc<AtomicU64>,
+}
+
+impl ScriptClock {
+    pub fn set_game_day(&self, day: u32) {
+        self.game_day.store(day, Ordering::Relaxed);
+    }
+
+    pub fn game_day(&self) -> u32 {
+        self.game_day.load(Ordering::Relaxed)
+    }
+
+    pub fn set_game_minutes_of_day(&self, minutes: u32) {
+        self.game_minutes_of_day.store(minutes, Ordering::Relaxed);
+    }
+
+    pub fn game_minutes_of_day(&self) -> u32 {
+        self.game_minutes_of_day.load(Ordering::Relaxed)
+    }
+
+    pub fn set_world_seconds(&self, seconds: f64) {
+        self.world_seconds
+            .store(seconds.to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn world_seconds(&self) -> f64 {
+        f64::from_bits(self.world_seconds.load(Ordering::Relaxed))
+    }
+}
+
+/// Flags telling the ECS that a pending change set is non-empty, so the drain
+/// systems can skip the script lock on idle frames.
+#[derive(Clone, Default)]
+pub struct ScriptSignals {
+    npc_changed: Arc<AtomicBool>,
+    item_changed: Arc<AtomicBool>,
+    npc_deaths: Arc<AtomicBool>,
+    chapter_intro: Arc<AtomicBool>,
+    routine_exchanges: Arc<AtomicBool>,
+    close_dialog: Arc<AtomicBool>,
+}
+
+impl ScriptSignals {
+    pub fn mark_npc_changed(&self) {
+        self.npc_changed.store(true, Ordering::Release);
+    }
+
+    pub fn take_npc_changed(&self) -> bool {
+        self.npc_changed.swap(false, Ordering::AcqRel)
+    }
+
+    pub fn mark_item_changed(&self) {
+        self.item_changed.store(true, Ordering::Release);
+    }
+
+    pub fn take_item_changed(&self) -> bool {
+        self.item_changed.swap(false, Ordering::AcqRel)
+    }
+
+    pub fn mark_npc_deaths(&self) {
+        self.npc_deaths.store(true, Ordering::Release);
+    }
+
+    pub fn take_npc_deaths(&self) -> bool {
+        self.npc_deaths.swap(false, Ordering::AcqRel)
+    }
+
+    pub fn mark_chapter_intro(&self) {
+        self.chapter_intro.store(true, Ordering::Release);
+    }
+
+    pub fn take_chapter_intro(&self) -> bool {
+        self.chapter_intro.swap(false, Ordering::AcqRel)
+    }
+
+    pub fn mark_routine_exchanges(&self) {
+        self.routine_exchanges.store(true, Ordering::Release);
+    }
+
+    pub fn take_routine_exchanges(&self) -> bool {
+        self.routine_exchanges.swap(false, Ordering::AcqRel)
+    }
+
+    pub fn mark_close_dialog(&self) {
+        self.close_dialog.store(true, Ordering::Release);
+    }
+
+    pub fn take_close_dialog(&self) -> bool {
+        self.close_dialog.swap(false, Ordering::AcqRel)
+    }
+
+    /// Drops every flag, used when the pending sets are cleared wholesale.
+    pub fn clear(&self) {
+        self.npc_changed.store(false, Ordering::Release);
+        self.item_changed.store(false, Ordering::Release);
+        self.npc_deaths.store(false, Ordering::Release);
+        self.chapter_intro.store(false, Ordering::Release);
+        self.routine_exchanges.store(false, Ordering::Release);
+        self.close_dialog.store(false, Ordering::Release);
+    }
 }
 
 /// Symbol ids of the well known daedalus instance variables, resolved once when
@@ -456,6 +560,8 @@ pub struct ScriptMessages {
     pub npc_flow: ExternalMessageSender<NpcFlowCommand>,
     /// Results of the player mob-use script checks.
     pub mob_use: ExternalMessageSender<MobUseResult>,
+    /// Idle-frame guards for the change sets drained by the ECS.
+    pub signals: ScriptSignals,
 }
 
 impl ScriptMessages {
@@ -495,6 +601,7 @@ impl ScriptMessages {
         self.damage_resolved.clear();
         self.npc_flow.clear();
         self.mob_use.clear();
+        self.signals.clear();
     }
 }
 

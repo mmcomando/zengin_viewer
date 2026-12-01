@@ -136,6 +136,7 @@ mod tests {
             Arc::new(RwLock::new(Item::default())),
             Arc::new(RwLock::new(ItemRuntime {
                 name: "ITMI_TEST".to_string(),
+                display_name: "Test item".to_string(),
                 visual: "VISUAL".to_string(),
                 visual_change: Some("VISUAL_CHANGE".to_string()),
             })),

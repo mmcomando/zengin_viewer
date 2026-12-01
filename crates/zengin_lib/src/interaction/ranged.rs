@@ -9,7 +9,6 @@ use super::selection::{HitColliderOwner, Selection};
 use crate::GameNpc;
 use crate::resources::{ARROW, NPC_BODY, NamedModels, ZenGinModelComponent};
 use crate::script::async_runtime::{ScriptDamageEvent, ScriptFlowRuntime};
-use crate::script::component::ScriptResource;
 use crate::script::manager::AttackKind;
 use crate::script::symbol_id::{InstanceId, ItemObjectId};
 use crate::world_entity::Arrow;
@@ -64,7 +63,6 @@ fn spawn_arrows(
     selection: Res<Selection>,
     transforms: Query<&GlobalTransform>,
     npcs: Query<&GameNpc>,
-    gothic_script: Res<ScriptResource>,
     named_models: Res<NamedModels>,
     time: Res<Time>,
 ) {
@@ -77,21 +75,30 @@ fn spawn_arrows(
             );
             continue;
         };
-        let Some(shooter) = npcs.get(shot.shooter).ok().map(|npc| npc.instance_id()) else {
+        let Ok(npc) = npcs.get(shot.shooter) else {
             warn!(
                 "Arrow shot ignored: shooter({}) is not an npc",
                 shot.shooter
             );
             continue;
         };
+        let shooter = npc.instance_id();
+        let weapon = npc
+            .handle()
+            .runtime()
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .equipment
+            .ranged
+            .map(ItemObjectId::instance);
         spawn_shot(
             &mut commands,
             &transforms,
-            &gothic_script,
             &named_models,
             &time,
             shooter_tr,
             shooter,
+            weapon,
             selection.target,
         );
     }
@@ -102,11 +109,11 @@ fn spawn_arrows(
 fn spawn_shot(
     commands: &mut Commands,
     transforms: &Query<&GlobalTransform>,
-    gothic_script: &ScriptResource,
     named_models: &NamedModels,
     time: &Time,
     shooter_tr: &GlobalTransform,
     shooter: InstanceId,
+    weapon: Option<InstanceId>,
     target: Option<Entity>,
 ) {
     let origin = shooter_tr.translation() + Vec3::Y * BOW_HEIGHT;
@@ -129,12 +136,6 @@ fn spawn_shot(
     }
 
     // Ranged weapon of the currently drawn bow.
-    let weapon = {
-        let script = gothic_script.lock();
-        script
-            .npc_state(shooter)
-            .and_then(|player| player.equipment.ranged.map(ItemObjectId::instance))
-    };
     let Some(weapon) = weapon else {
         warn!(
             "Arrow of npc({}) not spawned: no ranged weapon",

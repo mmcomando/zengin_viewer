@@ -11,12 +11,11 @@ use crate::gui::GameLog;
 use crate::script::async_runtime::{
     ScriptFlowRuntime, ScriptInputAction, ScriptRuntimeContext, send_log_line,
 };
-use crate::script::component::ScriptResource;
 use crate::script::manager::ScriptManager;
 use crate::script::state::WeaponMode;
 use crate::script::symbol_id::InstanceId;
-use crate::script::worker::ScriptCallError;
-use crate::{GameItem, GameNpc};
+use crate::script::worker::{ScriptCallError, ScriptCallWorker};
+use crate::{DisplayName, GameItem, GameNpc};
 use dev_util::perf_debug;
 use input_core::{GameplayAction, GameplayInputMarker};
 
@@ -169,9 +168,9 @@ pub fn pickup_selected_item(
     action_state: Single<&ActionState<GameplayAction>, With<GameplayInputMarker>>,
     mut selection: ResMut<Selection>,
     mut game_log: ResMut<GameLog>,
-    gothic_script: Res<ScriptResource>,
+    worker: Res<ScriptCallWorker>,
     mut commands: Commands,
-    items: Query<&GameItem>,
+    items: Query<(&GameItem, Option<&DisplayName>)>,
     player_npc: Query<&GameNpc, With<PlayerCharacter>>,
 ) {
     let _perf = perf_debug!();
@@ -184,7 +183,7 @@ pub fn pickup_selected_item(
     let Some(target) = selection.target else {
         return;
     };
-    let Ok(item) = items.get(target) else {
+    let Ok((item, display)) = items.get(target) else {
         return;
     };
     let Ok(player_npc) = player_npc.single() else {
@@ -192,16 +191,12 @@ pub fn pickup_selected_item(
     };
 
     let item_id = item.instance_id();
-    let mut script = gothic_script.lock();
-    let name = script.item_log_name(item_id);
-    script.add_inventory(player_npc.instance_id(), item_id, 1);
-    drop(script);
+    let player = player_npc.instance_id();
+    let name = display.map_or_else(|| item_id.value().to_string(), |name| name.0.clone());
+    worker.run(move |script| script.add_inventory(player, item_id, 1));
     game_log.add(format!("{name} x1"));
 
-    info!(
-        "Picked up item({item_id}) by player({})",
-        player_npc.instance_id()
-    );
+    info!("Picked up item({item_id}) by player({})", player);
     commands.entity(target).despawn();
     selection.target = None;
     selection.kind = None;

@@ -6,7 +6,7 @@ use bevy::math::Vec3;
 use super::super::journal::{JournalManager, JournalTopic};
 use super::super::state::{
     ChapterIntro, DialogLine, ItemRuntime, LoadedState, NpcRuntime, PendingChanges,
-    RoutineExchange, ScriptMessages,
+    RoutineExchange, ScriptClock, ScriptMessages,
 };
 use super::super::symbol_id::{InstanceId, NpcObjectId};
 
@@ -149,17 +149,7 @@ impl super::ScriptManager {
     }
 
     /// Sets the day `Wld_GetDay` reports, counted from 0 on the first day.
-    pub fn set_game_day(&mut self, day: u32) {
-        self.store.data_mut().game_day = day;
-    }
-
-    /// Sets the in-game minute of the day used by `Wld_IsTime`.
-    pub fn set_game_minutes_of_day(&mut self, minutes: u32) {
-        self.store.data_mut().game_minutes_of_day = minutes;
-    }
-
-    /// Sets the running clock used by time limited script state.
-    pub fn set_world_seconds(&mut self, seconds: f64) {
-        self.store.data_mut().world_seconds = seconds;
+    pub fn clock(&self) -> ScriptClock {
+        self.store.data().clock.clone()
     }
 }

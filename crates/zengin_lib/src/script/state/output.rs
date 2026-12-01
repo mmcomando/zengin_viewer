@@ -14,7 +14,6 @@ impl ImportCallState {
         self.messages.print_lines.send(PrintLine { text });
     }
 
-
     /// Queues an on-screen message for the ECS bridge, empty messages are
     /// dropped (the engine ignores them too)
     pub fn push_screen_message(&mut self, msg: i32, x: i32, y: i32, time: i32) {
@@ -32,7 +31,6 @@ impl ImportCallState {
             time_sec: time,
         });
     }
-
 
     /// Queues a sound for the ECS bridge. `sound` is a string literal with a
     /// `C_SFX` instance name, uppercased here because the script passes it in
@@ -52,7 +50,6 @@ impl ImportCallState {
         });
     }
 
-
     /// Queues a sound played at the npc's world position (`Snd_Play3D`,
     /// `AI_Snd_Play`). Falls back to global playback when the npc has no world
     /// entity yet.
@@ -70,7 +67,6 @@ impl ImportCallState {
         }
         self.push_sound(sound, position);
     }
-
 
     /// Queues an `AI_OutputSVM` line. The name is a `$`-prefixed text key that
     /// the `C_SVM` instance of the speaking voice maps to a speech file.
@@ -102,7 +98,6 @@ impl ImportCallState {
         });
     }
 
-
     /// Resolves a `$`-prefixed SVM key through the `C_SVM` instance of the
     /// npc voice: `$IGETYOUSTILL` + voice 1 -> `SVM_1_IGetYouStill`.
     fn svm_sound(&self, npc: InstanceId, svm: &str) -> Option<String> {
@@ -121,7 +116,6 @@ impl ImportCallState {
         let string_id = self.symbol_table.string(raw)?;
         self.get_string_non_0(string_id.value())
     }
-
 
     /// Queues a chapter splash for the ECS bridge. A newer request replaces an
     /// undrained one, matching the engine which keeps a single pending chapter.
@@ -155,8 +149,8 @@ impl ImportCallState {
             sound,
             time_ms,
         });
+        self.messages.signals.mark_chapter_intro();
     }
-
 
     /// Content of a string argument of `IntroduceChapter`, `None` when the id
     /// does not refer to a string symbol (logged, the screen is dropped).
@@ -171,5 +165,4 @@ impl ImportCallState {
         };
         Some(value)
     }
-
 }
