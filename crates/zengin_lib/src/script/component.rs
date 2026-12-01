@@ -148,6 +148,7 @@ impl ScriptResource {
         Self(Arc::new(Mutex::new(manager)))
     }
 
+    // TODO rename to lock_script, so it will be easier to find
     pub fn lock(&self) -> MutexGuard<'_, ScriptManager> {
         self.0.lock().unwrap()
     }

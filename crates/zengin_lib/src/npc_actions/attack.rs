@@ -5,6 +5,7 @@
 //! used up the next move is picked.
 
 use std::collections::VecDeque;
+use std::sync::PoisonError;
 
 use bevy::prelude::*;
 use daedalus_wasm::daedalus::FightAiMove;
@@ -13,7 +14,6 @@ use rand_mt::Mt;
 use crate::common::horizontal_offset;
 use crate::npc_actions::action::ExecutingActionMarker;
 use crate::npc_routines::{NpcHealth, queue_root_motion_animation, queue_stand_animation};
-use crate::script::component::ScriptResource;
 use crate::script::state::WeaponMode;
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::ScriptCallWorker;
@@ -21,7 +21,7 @@ use crate::{
     AnimationController, AnimationEnds, AutoAnimSequencer, DesiredAnimation, MeleeAttackKind,
     SetDesiredAnimation, is_melee_attack_animation,
 };
-use crate::{FightAiResource, GameNpc};
+use crate::{FightAiResource, GameNpc, NpcHandle};
 use dev_util::perf_debug;
 
 /// Horizontal distance within which an attacking npc stops chasing and swings.
@@ -56,7 +56,6 @@ impl AttackAction {
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn start_attack_action(
     mut commands: Commands,
-    gothic_script: Res<ScriptResource>,
     worker: Res<ScriptCallWorker>,
     fight_ai: Res<FightAiResource>,
     targets: Query<(&GlobalTransform, Option<&NpcHealth>)>,
@@ -83,7 +82,7 @@ pub fn start_attack_action(
             npc.instance_id(),
             entity,
             &fight_ai,
-            &gothic_script,
+            npc.handle(),
         );
         debug!(
             "npc({}) attack starts FAI move({fai_move:?})",
@@ -158,7 +157,6 @@ pub fn end_attack_action(
 
 pub fn advance_npc_attack_swings(
     mut ends: MessageReader<AnimationEnds>,
-    gothic_script: Res<ScriptResource>,
     fight_ai: Res<FightAiResource>,
     mut npcs: Query<(
         Entity,
@@ -187,7 +185,7 @@ pub fn advance_npc_attack_swings(
                 npc.instance_id(),
                 entity,
                 &fight_ai,
-                &gothic_script,
+                npc.handle(),
             ) else {
                 continue;
             };
@@ -235,10 +233,14 @@ pub fn begin_attack_move(
     instance: InstanceId,
     entity: Entity,
     fight_ai: &FightAiResource,
-    gothic_script: &ScriptResource,
+    npc: &NpcHandle,
 ) -> Option<FightAiMove> {
-    let tactic = gothic_script.lock().npc_fight_tactic(instance);
-    let pool = tactic.map_or(&[][..], |tactic| fight_ai.0.focus_moves(tactic));
+    let tactic = npc
+        .typed()
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .fight_tactic;
+    let pool = fight_ai.0.focus_moves(tactic);
     let previous = action.last_move;
     let chosen = {
         let rng = attack_rng(action, instance, entity);

@@ -68,10 +68,4 @@ impl crate::script::manager::ScriptManager {
             info_lines,
         }
     }
-
-    /// `C_Npc.fight_tactic`, the `FAI_*` fighter tactic table index. `None` when
-    /// the instance has no typed `C_Npc` data.
-    pub fn npc_fight_tactic(&self, npc: InstanceId) -> Option<i32> {
-        Some(self.npc_data(npc.value() as u32)?.fight_tactic)
-    }
 }
