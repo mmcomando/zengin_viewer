@@ -47,7 +47,9 @@ use serde::{Deserialize, Serialize};
 use super::bindings::exports::mmcomando::zengine_scripts::manage::SymbolKind;
 use super::journal::{JournalChange, JournalManager};
 use super::string_value::{ShowString, StringCanon};
-use super::symbol_id::{FunctionId, InstanceId, StringId, SymbolId};
+use super::symbol_id::{
+    FunctionId, InstanceId, ItemSymbolId, NpcObjectId, NpcSymbolId, StringId, SymbolId,
+};
 use crate::common::{
     DEFAULT_SIGHT_RANGE_METERS, FREEPOINT_SEARCH_RADIUS, MAX_AI_USE_DISTANCE, MOB_SEARCH_RADIUS,
     horizontal_offset, to_world_units,
@@ -86,14 +88,14 @@ pub struct LoadedState {
     /// State of every loaded item instance.
     pub items_instances: HashMap<InstanceId, Arc<RwLock<ItemRuntime>>>,
     /// State of every loaded npc instance.
-    pub npc_instances: HashMap<InstanceId, Arc<RwLock<NpcRuntime>>>,
+    pub npc_instances: HashMap<NpcObjectId, Arc<RwLock<NpcRuntime>>>,
     /// Time-of-day mob states registered by `wld_setmobroutine`.
     pub mob_routines: Vec<MobRoutineEntry>,
     /// Sub dialog choices keyed by the owning `C_INFO` instance.
     pub dialog_choices: HashMap<InstanceId, Vec<DialogChoice>>,
     /// Dialog roots grouped by the npc's source symbol. Built when dialogs are
     /// loaded, so npcs spawned later (dialogs, replay) still get their roots.
-    pub dialog_roots_by_source: HashMap<i32, Vec<DialogRoot>>,
+    pub dialog_roots_by_source: HashMap<NpcSymbolId, Vec<DialogRoot>>,
 }
 
 /// Kind of every loaded symbol, keyed by symbol id. Used to verify typed
@@ -329,7 +331,7 @@ pub struct ImportCallState {
     /// Container contents by lowercased vob name (`Mob_HasItems`), refreshed by
     /// the world side when the chests spawn or their loot changes. Unnamed
     /// chests are absent, the engine cannot look them up either.
-    pub containers: HashMap<String, Vec<(InstanceId, i32)>>,
+    pub containers: HashMap<String, Vec<(ItemSymbolId, i32)>>,
     /// Way-net freepoints, filled at world load.
     pub freepoints: Vec<ScriptFreePoint>,
     /// Npc currently heading to or standing on a freepoint, by point name.
@@ -574,8 +576,8 @@ mod tests {
     #[test]
     fn container_item_count_resolves_by_name_and_item() {
         let mut state = ImportCallState::default();
-        let gold = InstanceId::new(10).expect("valid id");
-        let bread = InstanceId::new(11).expect("valid id");
+        let gold = ItemSymbolId::new(10).expect("valid id");
+        let bread = ItemSymbolId::new(11).expect("valid id");
         state
             .containers
             .insert("chest_lobart".to_string(), vec![(gold, 2), (bread, 1)]);
@@ -583,7 +585,7 @@ mod tests {
         assert_eq!(state.container_item_count("chest_lobart", gold), 2);
         assert_eq!(state.container_item_count("chest_lobart", bread), 1);
         assert_eq!(
-            state.container_item_count("chest_lobart", InstanceId::new(12).unwrap()),
+            state.container_item_count("chest_lobart", ItemSymbolId::new(12).unwrap()),
             0
         );
         assert_eq!(state.container_item_count("chest_rukhars", gold), 0);
@@ -607,9 +609,10 @@ mod tests {
         dead: bool,
         current_state: Option<FunctionId>,
     ) -> InstanceId {
-        let id = InstanceId::new(id).expect("valid id");
+        let id = InstanceId::new(InstanceId::FIRST + id).expect("valid id");
+        let key = NpcObjectId::from_instance(id).expect("object id");
         state.loaded_state.npc_instances.insert(
-            id,
+            key,
             Arc::new(RwLock::new(NpcRuntime {
                 live: NpcLiveState {
                     position: Some(position),
@@ -726,10 +729,11 @@ mod tests {
     #[test]
     fn freepoint_selection_is_nearest_free_and_can_skip_the_current_point() {
         let mut state = ImportCallState::default();
-        let npc = InstanceId::new(1).expect("valid id");
-        let other = InstanceId::new(2).expect("valid id");
+        let npc = InstanceId::new(InstanceId::FIRST + 1).expect("valid id");
+        let other = InstanceId::new(InstanceId::FIRST + 2).expect("valid id");
+        let key = NpcObjectId::from_instance(npc).expect("object id");
         state.loaded_state.npc_instances.insert(
-            npc,
+            key,
             Arc::new(RwLock::new(NpcRuntime {
                 live: NpcLiveState {
                     position: Some(Vec3::ZERO),

@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use super::super::bindings::exports::mmcomando::zengine_scripts::manage::SymbolKind;
 use super::super::state::{DialogChoice, DialogRoot, NpcCheckInfo};
 use super::super::string_value::ShowString;
-use super::super::symbol_id::{FunctionId, InstanceId, SymbolId};
+use super::super::symbol_id::{FunctionId, InstanceId, NpcObjectId, NpcSymbolId, SymbolId};
 use bevy::log::warn;
 use daedalus_typed::Info;
 
@@ -128,7 +128,7 @@ impl super::ScriptManager {
         let symbols_num = self.get_all_symbols_num();
 
         let info_class_id = self.get_symbol_id("c_info");
-        let mut roots_by_source: HashMap<i32, Vec<DialogRoot>> = HashMap::new();
+        let mut roots_by_source: HashMap<NpcSymbolId, Vec<DialogRoot>> = HashMap::new();
 
         for index in 0..symbols_num {
             let Some(index) = SymbolId::new(index) else {
@@ -176,6 +176,9 @@ impl super::ScriptManager {
             let Ok(source) = i32::try_from(source) else {
                 continue;
             };
+            let Some(source) = NpcSymbolId::new(source) else {
+                continue;
+            };
             let condition_function_id = dialog_info
                 .condition
                 .and_then(|id| self.symbol_table().function(id.value()));
@@ -199,7 +202,7 @@ impl super::ScriptManager {
 
         // Attach roots to npcs that already exist; late spawns attach in
         // `run_instance_init`.
-        let objects: Vec<InstanceId> = self
+        let objects: Vec<NpcObjectId> = self
             .store
             .data()
             .loaded_state
@@ -214,11 +217,14 @@ impl super::ScriptManager {
 
     /// Copies the dialog roots of the object's source symbol into its runtime
     /// state when it has none yet. Safe for late spawns.
-    pub fn attach_dialog_roots(&mut self, object: InstanceId) {
+    pub fn attach_dialog_roots(&mut self, object: NpcObjectId) {
         let Some(source) = self.store.data().typed.source_of(object.raw_u32()) else {
             return;
         };
         let Ok(source) = i32::try_from(source) else {
+            return;
+        };
+        let Some(source) = NpcSymbolId::new(source) else {
             return;
         };
         let Some(roots) = self
@@ -231,7 +237,7 @@ impl super::ScriptManager {
         else {
             return;
         };
-        let mut state = self.npc_state_mut(object);
+        let mut state = self.npc_state_mut(object.instance());
         if state.dialog.roots.as_ref().is_none_or(Vec::is_empty) {
             state.dialog.roots = Some(roots);
         }

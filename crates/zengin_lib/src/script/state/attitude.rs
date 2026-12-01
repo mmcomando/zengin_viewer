@@ -99,6 +99,7 @@ impl ImportCallState {
         let range_squared = to_world_units(range as f32).powi(2);
         let mut best: Option<(InstanceId, f32)> = None;
         for (&candidate, runtime) in &self.loaded_state.npc_instances {
+            let candidate = candidate.instance();
             if candidate == npc {
                 continue;
             }

@@ -4,7 +4,7 @@ use dev_util::ResidencyHandle;
 use crate::{ItemHandle, NpcHandle};
 
 use super::super::string_value::StringCanon;
-use super::super::symbol_id::{FunctionId, InstanceId, StringId};
+use super::super::symbol_id::{FunctionId, InstanceId, ItemObjectId, StringId};
 use super::weapons::OverlayRequest;
 use super::{DialogChoice, DialogRoot};
 
@@ -297,7 +297,7 @@ pub struct SpawnNpc {
 #[derive(Debug, Message)]
 pub struct InventoryGain {
     pub npc: InstanceId,
-    pub item: InstanceId,
+    pub item: ItemObjectId,
     pub count: i32,
 }
 

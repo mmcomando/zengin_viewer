@@ -1,4 +1,5 @@
 use super::*;
+use crate::script::symbol_id::ItemObjectId;
 
 impl crate::script::manager::ScriptManager {
     /// Display name of an npc from its `C_NPC` `name` member, `None` when the
@@ -12,7 +13,9 @@ impl crate::script::manager::ScriptManager {
     /// the instance has no data or the name string is unset. Item symbols and
     /// world item objects resolve to the item type object first.
     pub fn item_display_name(&mut self, item: InstanceId) -> Option<String> {
-        let item = self.item_type_object(item).unwrap_or(item);
+        let item = self
+            .item_type_object(item)
+            .map_or(item, ItemObjectId::instance);
         let name = self.item_data(item.value() as u32)?.name;
         self.string_by_id(name.map(StringId::value))
     }
@@ -33,7 +36,9 @@ impl crate::script::manager::ScriptManager {
     /// Display stats of an item instance for the inventory info panel. Item
     /// symbols and world item objects resolve to the item type object first.
     pub fn item_display_data(&mut self, item: InstanceId) -> ItemDisplayData {
-        let item = self.item_type_object(item).unwrap_or(item);
+        let item = self
+            .item_type_object(item)
+            .map_or(item, ItemObjectId::instance);
         let Some(info) = self.item_data(item.value() as u32) else {
             return ItemDisplayData::default();
         };

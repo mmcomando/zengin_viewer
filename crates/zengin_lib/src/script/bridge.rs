@@ -7,6 +7,7 @@ use bevy::prelude::*;
 
 use crate::AppState;
 use crate::GameNpc;
+use crate::ItemObjectId;
 use crate::PlayerCharacter;
 use crate::gameplay::game_time::{GameTime, advance_game_time};
 use crate::gui::GameLogEntry;
@@ -280,7 +281,7 @@ fn log_inventory_gains(
     }
     let mut script = gothic_script.lock();
     for gain in gains.read() {
-        let name = script.item_log_name(gain.item);
+        let name = script.item_log_name(gain.item.instance());
         game_log.write(GameLogEntry {
             text: format!("{name} x{}", gain.count),
         });
@@ -499,7 +500,10 @@ fn sync_npc_equipped_weapon(
                 .runtime()
                 .read()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            (runtime.equipment.melee, runtime.equipment.ranged)
+            (
+                runtime.equipment.melee.map(ItemObjectId::instance),
+                runtime.equipment.ranged.map(ItemObjectId::instance),
+            )
         };
         let melee_class = melee.and_then(|item| gothic_script.lock().item_melee_class(item));
         let equipped = (melee.is_some() || ranged.is_some()).then_some(NpcEquippedWeapon {
@@ -539,7 +543,8 @@ fn sync_npc_armor(
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .equipment
-            .armor;
+            .armor
+            .map(ItemObjectId::instance);
         for &entity in &change.entities {
             if npcs.get(entity).ok().map(|current| current.0) == Some(armor) {
                 continue;
@@ -702,10 +707,13 @@ fn seed_npc_components_on_add(
             commands
                 .entity(entity)
                 .try_insert(NpcWalkMode(instance.live.walk_mode));
-            commands
-                .entity(entity)
-                .try_insert(NpcArmorItem(instance.equipment.armor));
-            (instance.equipment.melee, instance.equipment.ranged)
+            commands.entity(entity).try_insert(NpcArmorItem(
+                instance.equipment.armor.map(ItemObjectId::instance),
+            ));
+            (
+                instance.equipment.melee.map(ItemObjectId::instance),
+                instance.equipment.ranged.map(ItemObjectId::instance),
+            )
         };
         let melee_class = melee.and_then(|item| gothic_script.lock().item_melee_class(item));
         let equipped = (melee.is_some() || ranged.is_some()).then_some(NpcEquippedWeapon {

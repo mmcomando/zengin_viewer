@@ -1,7 +1,9 @@
 use bevy::log::warn;
 
 use super::*;
-use crate::script::symbol_id::{FunctionId, InstanceId, SymbolId};
+use crate::script::symbol_id::{
+    FunctionId, InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, SymbolId,
+};
 
 impl ScriptManager {
     /// Source instance symbol of an object, or the symbol itself when the
@@ -26,7 +28,7 @@ impl ScriptManager {
 
     /// Item symbol name -> item symbol id for world item vobs and container
     /// contents. Uses symbol metadata, so it does not materialize any object.
-    pub fn item_symbol_ids(&self) -> HashMap<String, InstanceId> {
+    pub fn item_symbol_ids(&self) -> HashMap<String, ItemSymbolId> {
         let typed = &self.store.data().typed;
         let mut ids = HashMap::new();
         for symbol in typed.instance_symbols() {
@@ -36,10 +38,10 @@ impl ScriptManager {
             let Some(name) = typed.name(symbol) else {
                 continue;
             };
-            let Some(id) = InstanceId::from_raw_u32(symbol) else {
+            let Some(id) = SymbolId::from_raw_u32(symbol) else {
                 continue;
             };
-            ids.insert(name.to_lowercase(), id);
+            ids.insert(name.to_lowercase(), ItemSymbolId::from_symbol(id));
         }
         ids
     }
@@ -47,18 +49,19 @@ impl ScriptManager {
     /// Type object of an item argument. World item objects normalize to the
     /// symbol's stable type object; that object is materialized and initialized
     /// on first use. Inventory and equipment are keyed by this object id.
-    pub fn item_type_object(&mut self, item: InstanceId) -> Option<InstanceId> {
+    pub fn item_type_object(&mut self, item: InstanceId) -> Option<ItemObjectId> {
         let source = self.item_source(item)?;
         let symbol = SymbolId::from_raw_u32(source)?;
-        self.ensure_object(symbol)
+        let object = self.ensure_object(symbol)?;
+        ItemObjectId::from_instance(object)
     }
 
     /// Read-only variant of [`Self::item_type_object`] for existing inventory
     /// entries; does not materialize a missing type object.
-    pub fn item_type_handle(&self, item: InstanceId) -> Option<InstanceId> {
+    pub fn item_type_handle(&self, item: InstanceId) -> Option<ItemObjectId> {
         let source = self.item_source(item)?;
         let object = self.store.data().typed.resolve_object(source)?;
-        InstanceId::from_raw_u32(object)
+        ItemObjectId::from_instance(InstanceId::from_raw_u32(object)?)
     }
 
     fn item_source(&self, item: InstanceId) -> Option<u32> {
@@ -71,8 +74,8 @@ impl ScriptManager {
 
     /// Source item symbol of an item handle, for storages keyed by item symbol
     /// (chest contents) instead of item type object.
-    pub fn item_source_symbol(&self, item: InstanceId) -> Option<InstanceId> {
-        InstanceId::from_raw_u32(self.item_source(item)?)
+    pub fn item_source_symbol(&self, item: InstanceId) -> Option<ItemSymbolId> {
+        ItemSymbolId::new(i32::try_from(self.item_source(item)?).ok()?)
     }
 
     /// Name of the instance's source symbol through the guest `get-name`
@@ -189,7 +192,9 @@ impl ScriptManager {
             Some(daedalus_typed::ClassKind::Item) => self.refresh_item_object(object),
             Some(daedalus_typed::ClassKind::Npc) => {
                 self.refresh_npc_object(object);
-                self.attach_dialog_roots(object);
+                if let Some(object) = NpcObjectId::from_instance(object) {
+                    self.attach_dialog_roots(object);
+                }
             }
             _ => {}
         }

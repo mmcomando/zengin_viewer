@@ -55,7 +55,11 @@ impl crate::script::manager::ScriptManager {
     }
 
     pub fn load_npc_instances(&mut self) {
-        let indices: Vec<InstanceId> = self.npc_instances().keys().copied().collect();
+        let indices: Vec<InstanceId> = self
+            .npc_instances()
+            .keys()
+            .map(|id| id.instance())
+            .collect();
         for index in indices {
             self.refresh_npc_object(index);
         }
@@ -65,7 +69,10 @@ impl crate::script::manager::ScriptManager {
     /// spawn path reads. Called for every npc after its instance body ran, so
     /// later spawns (dialog inserts, replay spawns) get a complete visual too.
     pub fn refresh_npc_object(&mut self, index: InstanceId) {
-        let Some(raw) = self.npc_instances().get(&index).map(|npc| {
+        let Some(key) = crate::script::symbol_id::NpcObjectId::from_instance(index) else {
+            return;
+        };
+        let Some(raw) = self.npc_instances().get(&key).map(|npc| {
             let npc = npc.read().unwrap_or_else(PoisonError::into_inner);
             (
                 npc.visual.initialized,

@@ -183,6 +183,171 @@ impl std::fmt::Display for InstanceId {
     }
 }
 
+macro_rules! definition_id {
+    ($(#[$doc:meta])* $name:ident) => {
+        $(#[$doc])*
+        ///
+        /// A definition id is always in the symbol range; it never names a
+        /// runtime object.
+        #[derive(
+            Debug,
+            Clone,
+            Copy,
+            PartialEq,
+            Eq,
+            PartialOrd,
+            Ord,
+            Hash,
+            serde::Serialize,
+            serde::Deserialize,
+        )]
+        #[serde(transparent)]
+        pub struct $name(SymbolId);
+
+        impl $name {
+            /// Creates the id, `None` when the value is not a valid symbol id.
+            #[must_use]
+            pub fn new(value: i32) -> Option<Self> {
+                SymbolId::new(value).map(Self)
+            }
+
+            /// Wraps a symbol id already verified to be an instance definition.
+            #[must_use]
+            pub fn from_symbol(symbol: SymbolId) -> Self {
+                Self(symbol)
+            }
+
+            /// Underlying symbol id.
+            #[must_use]
+            pub fn symbol(self) -> SymbolId {
+                self.0
+            }
+
+            /// Raw id value.
+            #[must_use]
+            pub fn value(self) -> i32 {
+                self.0.value()
+            }
+
+            /// Raw id as the unsigned value used by the guest metadata.
+            #[must_use]
+            pub fn raw_u32(self) -> u32 {
+                self.0.raw_u32()
+            }
+
+            /// The definition id as a raw instance handle (symbol range).
+            #[must_use]
+            pub fn instance(self) -> InstanceId {
+                InstanceId::new(self.0.value()).expect("definition ids are valid instance ids")
+            }
+        }
+
+        impl From<$name> for InstanceId {
+            fn from(id: $name) -> Self {
+                id.instance()
+            }
+        }
+
+        impl From<$name> for SymbolId {
+            fn from(id: $name) -> Self {
+                id.0
+            }
+        }
+
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                self.0.fmt(f)
+            }
+        }
+    };
+}
+
+macro_rules! object_id {
+    ($(#[$doc:meta])* $name:ident) => {
+        $(#[$doc])*
+        ///
+        /// An object id is always in the object range; it never names a
+        /// definition symbol.
+        #[derive(
+            Debug,
+            Clone,
+            Copy,
+            PartialEq,
+            Eq,
+            PartialOrd,
+            Ord,
+            Hash,
+            serde::Serialize,
+            serde::Deserialize,
+        )]
+        #[serde(transparent)]
+        pub struct $name(InstanceId);
+
+        impl $name {
+            /// Creates the id from an object id, `None` for symbol ids and
+            /// unset values.
+            #[must_use]
+            pub fn new(value: i32) -> Option<Self> {
+                let instance = InstanceId::new(value)?;
+                InstanceId::is_object(value).then_some(Self(instance))
+            }
+
+            /// Wraps an instance id already verified to be in the object range.
+            #[must_use]
+            pub fn from_instance(instance: InstanceId) -> Option<Self> {
+                InstanceId::is_object(instance.value()).then_some(Self(instance))
+            }
+
+            /// Underlying instance id.
+            #[must_use]
+            pub fn instance(self) -> InstanceId {
+                self.0
+            }
+
+            /// Raw id value.
+            #[must_use]
+            pub fn value(self) -> i32 {
+                self.0.value()
+            }
+
+            /// Raw id as the unsigned value used by the object table.
+            #[must_use]
+            pub fn raw_u32(self) -> u32 {
+                self.0.raw_u32()
+            }
+        }
+
+        impl From<$name> for InstanceId {
+            fn from(id: $name) -> Self {
+                id.0
+            }
+        }
+
+        impl std::fmt::Display for $name {
+            fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                self.0.fmt(f)
+            }
+        }
+    };
+}
+
+definition_id!(
+    /// Definition symbol of an npc.
+    NpcSymbolId
+);
+definition_id!(
+    /// Definition symbol of an item.
+    ItemSymbolId
+);
+object_id!(
+    /// Runtime object of an npc.
+    NpcObjectId
+);
+object_id!(
+    /// Runtime object of an item.
+    ItemObjectId
+);
+
 /// Id of a daedalus script string literal. String literals are not symbols,
 /// their ids are indices into the static strings table, so this type is
 /// deliberately independent of [`SymbolId`].

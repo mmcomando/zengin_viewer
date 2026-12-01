@@ -3,7 +3,7 @@ use std::sync::PoisonError;
 use bevy::prelude::*;
 
 use zengin_lib::PlayerCharacter;
-use zengin_lib::{GameNpc, ScriptResource, WeaponKind};
+use zengin_lib::{GameNpc, ItemObjectId, ScriptResource, WeaponKind};
 
 /// Builds a quaternion from degrees labeled by axis:
 /// `(x = pitch, y = yaw, z = roll)`, applied as yaw around Y first, then
@@ -96,7 +96,7 @@ pub(super) fn toggle_player_armor(
     };
 
     let equipped = script.npc_state(player_id).map(|npc| npc.equipment.armor);
-    if equipped == Some(Some(item_id)) {
+    if equipped == Some(ItemObjectId::from_instance(item_id)) {
         script.unequip_armor(player_id);
         info!(
             "Replay removed armor({item}) from player({})",

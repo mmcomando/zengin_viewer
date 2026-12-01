@@ -9,6 +9,7 @@
 
 use bevy::prelude::*;
 
+use crate::ItemObjectId;
 use crate::common::choose_animation_scheme;
 use crate::gameplay::objects::NpcModel;
 use crate::npc_actions::action::ExecutingActionMarker;
@@ -174,7 +175,7 @@ fn run_item_use_state(
         .lock()
         .inventory(npc.instance_id())
         .iter()
-        .any(|(queued, _)| *queued == item);
+        .any(|(queued, _)| Some(*queued) == ItemObjectId::from_instance(item));
     if !present {
         debug!(
             "AI_UseItemToState npc({}) item({}) missing from inventory, cancelling",

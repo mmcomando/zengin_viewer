@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use crate::{InstanceId, ItemDisplayData};
+use crate::{InstanceId, ItemDisplayData, ItemObjectId};
 
 /// One entry shown in a grid: an inventory stack with its display name.
 #[derive(Clone)]
@@ -40,10 +40,10 @@ pub struct InventoryWindowState {
     pub title: String,
     pub selected: usize,
     /// Currently equipped weapons of this window's npc, shown with a red slot.
-    pub equipped_melee: Option<InstanceId>,
-    pub equipped_ranged: Option<InstanceId>,
+    pub equipped_melee: Option<ItemObjectId>,
+    pub equipped_ranged: Option<ItemObjectId>,
     /// Currently equipped armor of this window's npc.
-    pub equipped_armor: Option<InstanceId>,
+    pub equipped_armor: Option<ItemObjectId>,
     /// Gold stacks are not always shown in the grid, the header always needs them.
     pub gold_count: i32,
     pub items: Vec<InventoryEntry>,

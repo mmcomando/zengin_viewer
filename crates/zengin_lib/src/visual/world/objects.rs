@@ -104,7 +104,7 @@ pub(super) fn handle_mover(
 
 pub(super) fn handle_container(
     vfs: &Vfs,
-    item_ids: &HashMap<String, InstanceId>,
+    item_ids: &HashMap<String, ItemSymbolId>,
     obj: &VirtualObject,
     has_visual: bool,
     data: &mut ZenGinWorldData,
@@ -148,15 +148,15 @@ pub(super) fn handle_container(
 /// separated by commas or semicolons.
 fn container_items(
     contents: &str,
-    item_ids: &HashMap<String, InstanceId>,
-) -> Vec<(InstanceId, i32)> {
+    item_ids: &HashMap<String, ItemSymbolId>,
+) -> Vec<(ItemSymbolId, i32)> {
     contents
         .split([',', ';'])
         .filter_map(|token| fun_name(item_ids, token))
         .collect()
 }
 
-fn fun_name(item_ids: &HashMap<String, InstanceId>, token: &str) -> Option<(InstanceId, i32)> {
+fn fun_name(item_ids: &HashMap<String, ItemSymbolId>, token: &str) -> Option<(ItemSymbolId, i32)> {
     let token = token.trim();
     if token.is_empty() {
         return None;
@@ -242,7 +242,7 @@ fn music_zone(obj: &VirtualObject) -> Option<MusicZone> {
 pub(super) fn handle_other_vob(
     vfs: &Vfs,
     data: &mut ZenGinWorldData,
-    item_ids: &HashMap<String, InstanceId>,
+    item_ids: &HashMap<String, ItemSymbolId>,
     obj: &VirtualObject,
 ) {
     let name = obj.name();
@@ -260,7 +260,7 @@ pub(super) fn handle_other_vob(
             data.prototypes.insert(
                 obj.id(),
                 VobPrototype::Item(SpawnItem {
-                    instance_id,
+                    instance_id: instance_id.instance(),
                     transform: Some(tr),
                     residency: None,
                 }),

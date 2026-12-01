@@ -626,7 +626,8 @@ fn npc_spawn_script_data(
     let handle = script.npc_handle(spawn.instance_id)?;
     script.ensure_npc_routine(spawn.instance_id);
     let state = script.get_loaded_state();
-    let instance = state.npc_instances.get(&spawn.instance_id)?;
+    let key = crate::script::symbol_id::NpcObjectId::from_instance(spawn.instance_id)?;
+    let instance = state.npc_instances.get(&key)?;
     let instance = instance
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner);

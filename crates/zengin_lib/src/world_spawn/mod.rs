@@ -18,7 +18,7 @@ use crate::save::format::SavedObject;
 use crate::script::bridge::ScriptChangesApplied;
 use crate::script::component::ScriptResource;
 use crate::script::state::SpawnItem;
-use crate::script::symbol_id::InstanceId;
+use crate::script::symbol_id::ItemSymbolId;
 use crate::visual::model::ZenGinModel;
 use crate::{GameChest, GameMob, MobBase, MobPose};
 use crate::{StaticMesh, WorldMesh};
@@ -179,7 +179,7 @@ pub struct InteractiveSpawn {
 /// Loot and lock data of an `oCMobContainer` vob.
 #[derive(Debug, Default, Clone)]
 pub struct ContainerSpawn {
-    pub items: Vec<(InstanceId, i32)>,
+    pub items: Vec<(ItemSymbolId, i32)>,
     pub locked: bool,
     /// Script instance name of the unlocking item.
     pub key: String,
@@ -391,10 +391,10 @@ mod tests {
 
     use std::collections::HashMap;
 
-    use crate::InstanceId;
     use crate::MobBase;
     use crate::save::format::{SavedChest, SavedObject, SavedObjectBuilder, SavedSpawnAtPlace};
     use crate::script::state::SpawnItem;
+    use crate::{InstanceId, ItemSymbolId};
 
     #[test]
     fn empty_filter_allows_every_npc() {
@@ -492,7 +492,7 @@ mod tests {
         assert!(object.static_object.is_some());
         assert!(object.chest.is_none());
 
-        let item = InstanceId::new(3).expect("item id");
+        let item = ItemSymbolId::new(3).expect("item id");
         let container = VobPrototype::Mob(SpawnMob {
             base: MobBase {
                 vob_id: 7,
@@ -560,7 +560,7 @@ mod tests {
             }),
             residency: None,
         });
-        let item = InstanceId::new(3).expect("item id");
+        let item = ItemSymbolId::new(3).expect("item id");
         let chest = SavedChest {
             locked: false,
             items: vec![(item, 2)],

@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use crate::item_data::ItemHandle;
 use crate::npc_data::NpcHandle;
-use crate::script::symbol_id::InstanceId;
+use crate::script::symbol_id::{InstanceId, ItemSymbolId};
 
 /// Entity spawned from the loaded world data or its scripts.
 ///
@@ -132,8 +132,8 @@ pub struct GameChest {
     pub pick_string: String,
     /// Unlocked by a key or a completed lockpick sequence, persists in saves.
     pub cracked: bool,
-    /// Remaining contents as `(item, count)` pairs.
-    pub items: Vec<(InstanceId, i32)>,
+    /// Remaining contents as `(item symbol, count)` pairs.
+    pub items: Vec<(ItemSymbolId, i32)>,
 }
 
 /// Data of a flying arrow, used for the hit and cleanup.

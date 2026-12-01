@@ -1,26 +1,26 @@
-//! Inventory of one npc: item instance id to count, with the modification
+//! Inventory of one npc: item type object id to count, with the modification
 //! operations the script host imports and the ECS-side managers need.
 
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::symbol_id::InstanceId;
+use super::symbol_id::ItemObjectId;
 
-/// Items owned by one npc, keyed by item instance id.
+/// Items owned by one npc, keyed by the item type object.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct Inventory {
-    items: HashMap<InstanceId, i32>,
+    items: HashMap<ItemObjectId, i32>,
 }
 
 impl Inventory {
     /// Count of `item` in the inventory, `0` when absent.
-    pub fn count(&self, item: InstanceId) -> i32 {
+    pub fn count(&self, item: ItemObjectId) -> i32 {
         self.items.get(&item).copied().unwrap_or(0)
     }
 
     /// Contents as `(item, count)` pairs.
-    pub fn items(&self) -> Vec<(InstanceId, i32)> {
+    pub fn items(&self) -> Vec<(ItemObjectId, i32)> {
         self.items
             .iter()
             .map(|(item, count)| (*item, *count))
@@ -28,7 +28,7 @@ impl Inventory {
     }
 
     /// Adds `count` of `item`.
-    pub fn create(&mut self, item: InstanceId, count: i32) {
+    pub fn create(&mut self, item: ItemObjectId, count: i32) {
         if count <= 0 {
             return;
         }
@@ -36,12 +36,12 @@ impl Inventory {
     }
 
     /// Removes the whole stack of `item`.
-    pub fn take(&mut self, item: InstanceId) -> i32 {
+    pub fn take(&mut self, item: ItemObjectId) -> i32 {
         self.items.remove(&item).unwrap_or(0)
     }
 
     /// Removes up to `amount` of `item`.
-    pub fn remove(&mut self, item: InstanceId, amount: i32) -> i32 {
+    pub fn remove(&mut self, item: ItemObjectId, amount: i32) -> i32 {
         if amount < 1 {
             return 0;
         }

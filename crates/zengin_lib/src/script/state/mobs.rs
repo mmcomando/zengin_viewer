@@ -1,4 +1,5 @@
 use super::*;
+use crate::script::symbol_id::ItemSymbolId;
 
 impl ImportCallState {
     /// Nearest free mob with `scheme` within [`MOB_SEARCH_RADIUS`] of the npc,
@@ -13,7 +14,7 @@ impl ImportCallState {
 
     /// Count of `item` in the named container, `0` when the container or the
     /// item is unknown. `name` has to be canonical (lowercased).
-    pub fn container_item_count(&self, name: &str, item: InstanceId) -> i32 {
+    pub fn container_item_count(&self, name: &str, item: ItemSymbolId) -> i32 {
         self.containers.get(name).map_or(0, |items| {
             items
                 .iter()

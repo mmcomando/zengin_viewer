@@ -46,7 +46,6 @@ impl crate::script::manager::ScriptManager {
         }
     }
 
-
     /// Writes `C_Npc.wp` from a raw script string id.
     pub fn set_npc_waypoint(&mut self, npc: InstanceId, waypoint_id: i32) {
         let Some(waypoint) = self.store.data().symbol_table.string(waypoint_id) else {
@@ -67,7 +66,6 @@ impl crate::script::manager::ScriptManager {
             .set_npc_waypoint(npc.value() as u32, Some(waypoint));
     }
 
-
     /// Kills an npc through the `Npc_ChangeAttribute` host import, so the script
     /// driven death path runs instead of the damage path.
     pub fn kill_npc_via_change_attribute(&mut self, npc: InstanceId) {
@@ -77,7 +75,6 @@ impl crate::script::manager::ScriptManager {
             -1_000_000,
         );
     }
-
 
     pub fn call_npc_routine(&mut self, instance_index: InstanceId) {
         let Some(routine) = self
@@ -94,7 +91,6 @@ impl crate::script::manager::ScriptManager {
         }
     }
 
-
     /// Runs the npc's `daily_routine` when its `TA_Min` entries are still empty.
     /// Npcs inserted at world load already have them.
     pub fn ensure_npc_routine(&mut self, instance_index: InstanceId) {
@@ -110,7 +106,6 @@ impl crate::script::manager::ScriptManager {
         self.set_instance(instance_index);
         self.call_npc_routine(instance_index);
     }
-
 
     /// Resolves the `_loop`/`_end` hooks of a routine state function, cached per
     /// start function. Hook symbols are the state symbol name with the suffix.
@@ -130,13 +125,11 @@ impl crate::script::manager::ScriptManager {
         functions
     }
 
-
     fn resolve_routine_hook(&mut self, start_name: &str, suffix: &str) -> Option<FunctionId> {
         let name = format!("{start_name}{suffix}");
         let symbol = self.try_get_symbol_id(&name)?;
         self.store.data().symbol_table.function(symbol.value())
     }
-
 
     /// Runs the start hook of a routine state.
     pub fn call_routine_start(&mut self, npc: InstanceId, functions: RoutineFunctions) {
@@ -159,7 +152,6 @@ impl crate::script::manager::ScriptManager {
         }
     }
 
-
     /// Runs the loop hook of a routine state, `true` when it returned
     /// `LOOP_END` or the state has no loop hook. The engine ends such states on
     /// the first loop tick for Gothic 2.
@@ -181,7 +173,6 @@ impl crate::script::manager::ScriptManager {
         }
     }
 
-
     /// Runs the end hook of a routine state and clears its active state.
     pub fn call_routine_end(&mut self, npc: InstanceId, functions: RoutineFunctions) {
         if let Some(end_fn) = functions.end_fn {
@@ -199,32 +190,30 @@ impl crate::script::manager::ScriptManager {
         instance.routine.state_time = 0;
     }
 
-
     /// Sets the state time the next `NPC_GetStateTime` call reports.
     pub fn set_routine_state_time(&mut self, npc: InstanceId, seconds: i32) {
         self.routine_state_mut(npc).routine.state_time = seconds;
     }
-
 
     /// Current routine state time, in seconds.
     pub fn routine_state_time(&self, npc: InstanceId) -> Option<i32> {
         self.npc_state(npc).map(|npc| npc.routine.state_time)
     }
 
-
     /// Mutable routine runtime state written without marking the instance as
     /// changed, the loop and state-time systems touch it every frame.
     fn routine_state_mut(&mut self, npc: InstanceId) -> RwLockWriteGuard<'_, NpcRuntime> {
+        let key = crate::script::symbol_id::NpcObjectId::from_instance(npc)
+            .expect("npc runtime state is keyed by a runtime object id");
         self.store
             .data_mut()
             .loaded_state
             .npc_instances
-            .entry(npc)
+            .entry(key)
             .or_default()
             .write()
             .unwrap_or_else(PoisonError::into_inner)
     }
-
 
     pub fn call_npc_routines(&mut self) {
         let npc_indices: Vec<_> = self
@@ -239,10 +228,10 @@ impl crate::script::manager::ScriptManager {
             .map(|(index, _)| *index)
             .collect();
         for index in npc_indices {
+            let index = index.instance();
             self.set_self(index);
             self.set_instance(index);
             self.call_npc_routine(index);
         }
     }
-
 }

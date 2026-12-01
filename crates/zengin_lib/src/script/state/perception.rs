@@ -10,7 +10,6 @@ impl ImportCallState {
             .unwrap_or(default)
     }
 
-
     /// Sight radius of `npc` in world units: the `senses_range` the engine uses
     /// for `Npc_CanSeeNpc`, the default when the script left it unset.
     pub fn sight_range(&self, npc: InstanceId) -> f32 {
@@ -20,7 +19,6 @@ impl ImportCallState {
             .filter(|range| *range > 0.0)
             .unwrap_or(DEFAULT_SIGHT_RANGE_METERS)
     }
-
 
     /// Rebuilds the cached set of npcs `npc` can see: every live npc within
     /// [`sight_range`](Self::sight_range) for which `blocked` reports no static
@@ -39,6 +37,7 @@ impl ImportCallState {
         let range_squared = range * range;
         let mut seen = HashSet::new();
         for (&candidate, runtime) in &self.loaded_state.npc_instances {
+            let candidate = candidate.instance();
             if candidate == npc {
                 continue;
             }
@@ -63,7 +62,6 @@ impl ImportCallState {
         self.store_seen(npc, seen);
     }
 
-
     /// Cached answer to whether `npc` sees `other`, `None` when no set was built
     /// for this npc yet.
     pub fn cached_sight(&self, npc: InstanceId, other: InstanceId) -> Option<bool> {
@@ -73,7 +71,6 @@ impl ImportCallState {
             .as_ref()
             .map(|seen| seen.contains(&other))
     }
-
 
     /// Whether `other` is inside the npc ±100° view cone (`Npc_CanSeeNpc`).
     /// `true` when the facing or a position is unknown, so the cone never hides
@@ -95,7 +92,6 @@ impl ImportCallState {
         facing.dot(to_other) > VIEW_CONE_COS
     }
 
-
     /// Whether `npc` sees `other`: the refreshed sight set (with the view cone
     /// unless `free_los`) or, for npcs never scanned, distance only.
     pub fn can_see(&self, npc: InstanceId, other: InstanceId, free_los: bool) -> bool {
@@ -112,15 +108,16 @@ impl ImportCallState {
         (npc_position - other_position).length() <= self.sight_range(npc)
     }
 
-
     /// Writes the visibility cache without recording the npc as changed, it is
     /// scratch data the ECS side mirrors nothing from.
     fn store_seen(&mut self, npc: InstanceId, seen: HashSet<InstanceId>) {
-        let Some(runtime) = self.loaded_state.npc_instances.get(&npc) else {
+        let Some(key) = crate::script::symbol_id::NpcObjectId::from_instance(npc) else {
+            return;
+        };
+        let Some(runtime) = self.loaded_state.npc_instances.get(&key) else {
             return;
         };
         let mut runtime = runtime.write().unwrap_or_else(PoisonError::into_inner);
         runtime.perception.seen = Some(seen);
     }
-
 }

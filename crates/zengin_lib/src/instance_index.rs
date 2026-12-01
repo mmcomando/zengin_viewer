@@ -3,10 +3,11 @@
 //! [`GameItem`].
 
 use std::collections::HashMap;
+use std::hash::Hash;
 
 use bevy::prelude::*;
 
-use crate::script::symbol_id::InstanceId;
+use crate::script::symbol_id::{InstanceId, ItemObjectId, NpcObjectId};
 use crate::{GameItem, GameNpc, ItemHandle, NpcHandle};
 use dev_util::perf_debug;
 
@@ -26,16 +27,24 @@ impl Plugin for InstanceIndexPlugin {
 /// instance id can be carried by several entities (e.g. duplicated items), so
 /// the forward side holds a list. Only the small per-instance list is scanned on
 /// remove, the maps are never scanned.
-#[derive(Default)]
-struct EntityIndex {
+struct EntityIndex<Id> {
     /// Instance id -> entities carrying it.
-    by_instance: HashMap<InstanceId, Vec<Entity>>,
+    by_instance: HashMap<Id, Vec<Entity>>,
     /// Entity -> its instance id.
-    by_entity: HashMap<Entity, InstanceId>,
+    by_entity: HashMap<Entity, Id>,
 }
 
-impl EntityIndex {
-    fn insert(&mut self, entity: Entity, id: InstanceId) {
+impl<Id> Default for EntityIndex<Id> {
+    fn default() -> Self {
+        Self {
+            by_instance: HashMap::new(),
+            by_entity: HashMap::new(),
+        }
+    }
+}
+
+impl<Id: Copy + Eq + Hash> EntityIndex<Id> {
+    fn insert(&mut self, entity: Entity, id: Id) {
         self.by_instance.entry(id).or_default().push(entity);
         self.by_entity.insert(entity, id);
     }
@@ -55,7 +64,7 @@ impl EntityIndex {
         }
     }
 
-    fn entities(&self, id: InstanceId) -> &[Entity] {
+    fn entities(&self, id: Id) -> &[Entity] {
         self.by_instance.get(&id).map_or(&[], Vec::as_slice)
     }
 
@@ -70,10 +79,10 @@ impl EntityIndex {
 /// with one lookup.
 #[derive(Resource, Default)]
 pub struct InstanceIndex {
-    npcs: EntityIndex,
-    items: EntityIndex,
-    npc_handles: HashMap<InstanceId, NpcHandle>,
-    item_handles: HashMap<InstanceId, ItemHandle>,
+    npcs: EntityIndex<NpcObjectId>,
+    items: EntityIndex<ItemObjectId>,
+    npc_handles: HashMap<NpcObjectId, NpcHandle>,
+    item_handles: HashMap<ItemObjectId, ItemHandle>,
 }
 
 impl InstanceIndex {
@@ -88,18 +97,24 @@ impl InstanceIndex {
 
     /// Entities carrying the given npc instance id.
     pub fn npcs(&self, id: InstanceId) -> &[Entity] {
+        let Some(id) = NpcObjectId::from_instance(id) else {
+            return &[];
+        };
         self.npcs.entities(id)
     }
 
     /// Entities carrying the given item instance id.
     pub fn items(&self, id: InstanceId) -> &[Entity] {
+        let Some(id) = ItemObjectId::from_instance(id) else {
+            return &[];
+        };
         self.items.entities(id)
     }
 
     /// Shared handle of the given npc instance, `None` before the script has
     /// created its handle.
     pub fn npc_handle(&self, id: InstanceId) -> Option<&NpcHandle> {
-        self.npc_handles.get(&id)
+        self.npc_handles.get(&NpcObjectId::from_instance(id)?)
     }
 
     /// All shared npc handles, including instances without a spawned entity.
@@ -111,7 +126,7 @@ impl InstanceIndex {
     /// Registers a shared npc handle, replacing an older handle of the same
     /// instance.
     pub fn insert_npc_handle(&mut self, handle: NpcHandle) {
-        self.npc_handles.insert(handle.instance_id(), handle);
+        self.npc_handles.insert(handle.object_id(), handle);
     }
 
     /// Registers the handles created by a script load, replacing any handles
@@ -131,13 +146,13 @@ impl InstanceIndex {
     /// Shared handle of the given item instance, `None` before the script has
     /// created its handle.
     pub fn item_handle(&self, id: InstanceId) -> Option<&ItemHandle> {
-        self.item_handles.get(&id)
+        self.item_handles.get(&ItemObjectId::from_instance(id)?)
     }
 
     /// Registers a shared item handle, replacing an older handle of the same
     /// instance.
     pub fn insert_item_handle(&mut self, handle: ItemHandle) {
-        self.item_handles.insert(handle.instance_id(), handle);
+        self.item_handles.insert(handle.object_id(), handle);
     }
 
     /// Registers the item handles created by a script load, replacing any
@@ -166,7 +181,9 @@ fn track_npcs(
     for (entity, npc) in &npcs {
         // Drop any previous mapping first, the instance id may have changed
         index.npcs.remove(entity);
-        index.npcs.insert(entity, npc.instance_id());
+        if let Some(id) = NpcObjectId::from_instance(npc.instance_id()) {
+            index.npcs.insert(entity, id);
+        }
     }
     for entity in removed.read() {
         index.npcs.remove(entity);
@@ -184,7 +201,9 @@ fn track_items(
     for (entity, item) in &items {
         // Drop any previous mapping first, the instance id may have changed
         index.items.remove(entity);
-        index.items.insert(entity, item.instance_id());
+        if let Some(id) = ItemObjectId::from_instance(item.instance_id()) {
+            index.items.insert(entity, id);
+        }
     }
     for entity in removed.read() {
         index.items.remove(entity);

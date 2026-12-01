@@ -86,13 +86,16 @@ impl mmcomando::zengine_scripts::misc_scripts::Host for ImportCallState {
         let Some(item) = self.symbol_table.instance(item) else {
             return;
         };
+        let Some(item_object) = self.resolve_item(item_raw) else {
+            return;
+        };
         self.ensure_npc_item(npc, item);
         let mainflag = self
             .typed
-            .item(item.value() as u32)
+            .item(item_object.value() as u32)
             .map_or(0, |data| data.mainflag);
         if mainflag & ITEM_MAINFLAG_ARMOR != 0 {
-            self.set_npc_armor(npc, Some(item));
+            self.set_npc_armor(npc, Some(item_object));
             return;
         }
         let kind = self
@@ -110,8 +113,10 @@ impl mmcomando::zengine_scripts::misc_scripts::Host for ImportCallState {
         {
             let mut instance = self.npc_state_mut(npc);
             match kind {
-                WeaponKind::Melee => instance.equipment.melee = Some(item),
-                WeaponKind::Bow | WeaponKind::Crossbow => instance.equipment.ranged = Some(item),
+                WeaponKind::Melee => instance.equipment.melee = Some(item_object),
+                WeaponKind::Bow | WeaponKind::Crossbow => {
+                    instance.equipment.ranged = Some(item_object);
+                }
             }
         }
     }

@@ -18,9 +18,9 @@ impl mmcomando::zengine_scripts::mdl_scripts::Host for ImportCallState {
         let body_model_id = self.symbol_table.string(body_model);
         let head_model_id = self.symbol_table.string(head_model);
         // The armor argument is an item instance symbol, not a string literal
-        let armor = InstanceId::new(armor_model);
+        let armor = self.resolve_item(armor_model);
         if let Some(armor) = armor {
-            self.ensure_npc_item(npc_index, armor);
+            self.ensure_npc_item(npc_index, armor.instance());
         }
         self.set_npc_armor(npc_index, armor);
         let mut entry = self.npc_state_mut(npc_index);

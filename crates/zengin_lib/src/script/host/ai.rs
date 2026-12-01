@@ -1,4 +1,5 @@
 use super::*;
+use crate::script::symbol_id::ItemObjectId;
 
 impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
     fn ai_playani(&mut self, npc_index: i32, ani_id: i32) {
@@ -454,13 +455,15 @@ impl ImportCallState {
     ///
     /// Item conditions (`cond_atr`/`cond_value`) are not evaluated because the
     /// runtime state does not track the required attributes.
-    fn best_melee_weapon(&self, npc: InstanceId) -> Option<InstanceId> {
+    fn best_melee_weapon(&self, npc: InstanceId) -> Option<ItemObjectId> {
         let items = self.npc_state(npc)?.inventory.items();
         items
             .into_iter()
             .filter(|(item, _)| {
-                self.symbol_table
-                    .symbol_name(item.value())
+                let source = self.typed.source_of(item.raw_u32());
+                source
+                    .and_then(|source| i32::try_from(source).ok())
+                    .and_then(|source| self.symbol_table.symbol_name(source))
                     .is_some_and(|name| {
                         WeaponKind::from_symbol_name(&name) == Some(WeaponKind::Melee)
                     })

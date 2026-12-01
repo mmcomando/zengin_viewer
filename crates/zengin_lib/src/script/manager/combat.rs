@@ -6,7 +6,7 @@ use daedalus_typed::{
 };
 
 use crate::script::state::WeaponMode;
-use crate::script::symbol_id::InstanceId;
+use crate::script::symbol_id::{InstanceId, ItemObjectId};
 
 use super::ScriptManager;
 
@@ -161,7 +161,7 @@ impl ScriptManager {
             AttackKind::Melee => {
                 let weapon = self
                     .drawn_melee_weapon(attacker)
-                    .and_then(|weapon| self.weapon_stats(weapon));
+                    .and_then(|weapon| self.weapon_stats(weapon.instance()));
                 let crit_roll = self.store.data_mut().combat_rng.roll(HIT_CHANCE_BOUND);
                 Some(melee_damage(
                     &stats,
@@ -199,7 +199,7 @@ impl ScriptManager {
         })
     }
 
-    fn drawn_melee_weapon(&self, npc: InstanceId) -> Option<InstanceId> {
+    fn drawn_melee_weapon(&self, npc: InstanceId) -> Option<ItemObjectId> {
         let state = self.npc_state(npc)?;
         (state.equipment.weapon_mode == Some(WeaponMode::Melee))
             .then_some(state.equipment.melee)

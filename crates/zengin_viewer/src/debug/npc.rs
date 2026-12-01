@@ -12,9 +12,9 @@ use zengin_lib::AnimationController;
 use zengin_lib::PlayerCharacter;
 use zengin_lib::{
     AttackAction, ClearAiQueueChange, GameMob, GameNpc, GoToNpcAction, GoToWaypointAction,
-    InstanceId, MobBase, MobPose, MobUsePose, NpcDied, NpcEntitiesChanged, NpcEquippedWeapon,
-    NpcHealth, NpcMobUse, NpcWeaponMode, ScriptManager, ScriptResource, StandUpAction,
-    UseItemStateAction, UseMobAction, WeaponMode,
+    InstanceId, ItemObjectId, MobBase, MobPose, MobUsePose, NpcDied, NpcEntitiesChanged,
+    NpcEquippedWeapon, NpcHealth, NpcMobUse, NpcWeaponMode, ScriptManager, ScriptResource,
+    StandUpAction, UseItemStateAction, UseMobAction, WeaponMode,
 };
 
 /// Adds the [`DebugNpc`] trace systems.
@@ -112,7 +112,7 @@ struct DebugNpcTrace {
     health: Option<i32>,
     weapon_seen: bool,
     weapon_mode: Option<WeaponMode>,
-    weapon_items: (Option<InstanceId>, Option<InstanceId>),
+    weapon_items: (Option<ItemObjectId>, Option<ItemObjectId>),
 }
 
 impl Default for DebugNpcTrace {
@@ -380,9 +380,9 @@ fn log_weapon_changes(
 fn log_weapon_change(
     entity: Entity,
     previous_mode: Option<WeaponMode>,
-    previous_items: (Option<InstanceId>, Option<InstanceId>),
+    previous_items: (Option<ItemObjectId>, Option<ItemObjectId>),
     mode: Option<WeaponMode>,
-    items: (Option<InstanceId>, Option<InstanceId>),
+    items: (Option<ItemObjectId>, Option<ItemObjectId>),
 ) {
     if previous_mode == mode && previous_items == items {
         return;

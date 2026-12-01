@@ -1,4 +1,5 @@
 use super::*;
+use crate::script::symbol_id::ItemSymbolId;
 
 impl mmcomando::zengine_scripts::mob_scripts::Host for ImportCallState {
     fake_impl!(mob_createitems(_0, _1, _2));
@@ -13,6 +14,9 @@ impl mmcomando::zengine_scripts::mob_scripts::Host for ImportCallState {
             return 0;
         };
         let Some(item) = self.symbol_table.instance(item) else {
+            return 0;
+        };
+        let Some(item) = ItemSymbolId::new(item.value()) else {
             return 0;
         };
         self.container_item_count(mob_name.as_str(), item)

@@ -17,7 +17,7 @@ use crate::{
     common::*,
     loaders::{ZenginMat3ToGlam, ZenginQuatToGlam, ZenginVec3ToGlam, asset_paths::find_mesh_path},
     script::state::SpawnItem,
-    script::symbol_id::InstanceId,
+    script::symbol_id::ItemSymbolId,
     visual::mesh::meshes_from_zengin_mesh,
     waypoint_graph::load_way_net_points,
     world_spawn::{
@@ -38,7 +38,7 @@ const PLARCEHOLDER_MESH: &str = "/_WORK/DATA/MESHES/_COMPILED/SPHERE.MRM";
 pub fn load_zengin_world_data(
     vfs: &Vfs,
     world_path: &str,
-    item_ids: &HashMap<String, InstanceId>,
+    item_ids: &HashMap<String, ItemSymbolId>,
     spawns: &WorldSpawnMessages,
     spawn_mesh: bool,
 ) -> ZenGinWorldData {
@@ -89,7 +89,7 @@ pub fn load_zengin_world_data(
 fn load_objects(
     vfs: &Vfs,
     data: &mut ZenGinWorldData,
-    item_ids: &HashMap<String, InstanceId>,
+    item_ids: &HashMap<String, ItemSymbolId>,
     obj: &VirtualObject,
 ) {
     let name = obj.name();

@@ -1,5 +1,7 @@
 use bevy::prelude::*;
 
+use crate::ItemObjectId;
+
 use dev_util::ui_kit::{set_display, set_text, set_visibility};
 
 use super::spawn::{
@@ -140,9 +142,10 @@ pub fn sync_inventory_ui(
             continue;
         }
         let entry = &window.items[slot.index];
-        let is_equipped = window.equipped_melee == Some(entry.instance_id)
-            || window.equipped_ranged == Some(entry.instance_id)
-            || window.equipped_armor == Some(entry.instance_id);
+        let equipped_here = ItemObjectId::from_instance(entry.instance_id);
+        let is_equipped = window.equipped_melee == equipped_here
+            || window.equipped_ranged == equipped_here
+            || window.equipped_armor == equipped_here;
         let focused = slot.window == state.active_window && slot.index == window.selected;
         let texture = if focused {
             &textures.focus

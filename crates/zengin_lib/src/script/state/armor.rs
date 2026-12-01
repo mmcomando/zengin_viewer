@@ -3,13 +3,13 @@ use std::sync::PoisonError;
 use daedalus_typed::{TypedInstance, TypedRegistry};
 
 use super::ImportCallState;
-use crate::script::symbol_id::InstanceId;
+use crate::script::symbol_id::{InstanceId, ItemObjectId};
 
 impl ImportCallState {
     /// Equips `armor` on the npc, adding its `C_Item.protection` to the npc's
     /// `C_Npc.protection` and removing the protection of the armor it replaces.
     /// `None` unequips without adding anything.
-    pub fn set_npc_armor(&mut self, npc: InstanceId, armor: Option<InstanceId>) {
+    pub fn set_npc_armor(&mut self, npc: InstanceId, armor: Option<ItemObjectId>) {
         let old = self.npc_state(npc).and_then(|state| state.equipment.armor);
         if old == armor {
             return;
@@ -25,7 +25,7 @@ impl ImportCallState {
 fn apply_armor_protection(
     typed: &TypedRegistry,
     npc: InstanceId,
-    armor: Option<InstanceId>,
+    armor: Option<ItemObjectId>,
     sign: i32,
 ) {
     let Some(armor) = armor else {

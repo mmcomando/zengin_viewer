@@ -7,13 +7,13 @@
 use bevy::prelude::Transform;
 use serde::{Deserialize, Serialize};
 
-use crate::InstanceId;
 use crate::JournalTopic;
 use crate::gameplay::game_time::GameTime;
 use crate::{
     GameChest, GameItem, GameNpc, ItemRuntime, MobBase, MobRoutineEntry, NpcOverlay, NpcRuntime,
     PlayerCharacter, StaticMesh,
 };
+use crate::{InstanceId, ItemSymbolId};
 
 pub use dev_util::time_format::{
     format_game_time, format_play_time, format_unix_utc, format_unix_utc_minutes,
@@ -352,7 +352,7 @@ pub struct SavedChest {
     /// Defaults to the world-definition value when absent from the save.
     #[serde(default)]
     pub locked: bool,
-    pub items: Vec<(InstanceId, i32)>,
+    pub items: Vec<(ItemSymbolId, i32)>,
     /// Defaults to `false` (still locked) when absent from the save.
     #[serde(default)]
     pub cracked: bool,
@@ -405,7 +405,7 @@ pub struct GuildsSave {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{JournalSection, JournalStatus};
+    use crate::{ItemObjectId, JournalSection, JournalStatus};
 
     fn metadata() -> SaveMetadata {
         SaveMetadata {
@@ -463,7 +463,7 @@ mod tests {
     #[test]
     fn npc_runtime_round_trips_without_routine_state() {
         let instance = InstanceId::new(5).expect("instance id");
-        let item = InstanceId::new(9).expect("item id");
+        let item = ItemObjectId::new(InstanceId::FIRST + 9).expect("item object id");
         let mut runtime = NpcRuntime::default();
         runtime.routine.state_time = 123;
         runtime.inventory.create(item, 2);
@@ -508,6 +508,7 @@ mod tests {
     fn saved_objects_round_trip_component_payloads() {
         let npc_id = InstanceId::new(5).expect("npc id");
         let item_id = InstanceId::new(9).expect("item id");
+        let chest_item = ItemSymbolId::new(9).expect("item symbol id");
         let part = WorldSave {
             objects: vec![
                 SavedObjectBuilder::new(Transform::IDENTITY)
@@ -522,7 +523,7 @@ mod tests {
                     .mob_base(42)
                     .chest(SavedChest {
                         locked: true,
-                        items: vec![(item_id, 3)],
+                        items: vec![(chest_item, 3)],
                         cracked: true,
                     })
                     .build(),
@@ -564,7 +565,7 @@ mod tests {
             Some(42)
         );
         assert!(chest.locked);
-        assert_eq!(chest.items, vec![(item_id, 3)]);
+        assert_eq!(chest.items, vec![(chest_item, 3)]);
         assert!(chest.cracked);
         assert!(restored.objects[3].static_object.is_some());
         assert_eq!(

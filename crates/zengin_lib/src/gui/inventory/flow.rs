@@ -11,7 +11,7 @@ use dev_util::test_log;
 use crate::gui::GameLog;
 use crate::script::async_runtime::{ScriptFlowRuntime, ScriptRuntimeContext};
 use crate::script::worker::ScriptCallError;
-use crate::{GameChest, InstanceId, WeaponKind};
+use crate::{GameChest, InstanceId, ItemObjectId, ItemSymbolId, WeaponKind};
 
 use super::data::{
     chest_add_item, chest_inventory_window, chest_remove_item, corpse_inventory_window,
@@ -34,7 +34,7 @@ pub(super) enum InventoryRequest {
     OpenChestLoot {
         player: InstanceId,
         chest: Entity,
-        items: Vec<(InstanceId, i32)>,
+        items: Vec<(ItemSymbolId, i32)>,
         focus_name: String,
     },
     OpenCorpseLoot {
@@ -57,7 +57,7 @@ pub(super) enum InventoryRequest {
     ChestLoot {
         player: InstanceId,
         chest: Entity,
-        items: Vec<(InstanceId, i32)>,
+        items: Vec<(ItemSymbolId, i32)>,
         item: InstanceId,
         item_name: String,
         taking: bool,
@@ -92,8 +92,8 @@ pub(super) enum InventoryResult {
     Updated {
         player: Option<InventoryWindowState>,
         other: Option<InventoryWindowState>,
-        chest: Option<(Entity, Vec<(InstanceId, i32)>)>,
-        equipped: Option<(Option<InstanceId>, Option<InstanceId>, Option<InstanceId>)>,
+        chest: Option<(Entity, Vec<(ItemSymbolId, i32)>)>,
+        equipped: Option<EquippedInstances>,
         log: Option<String>,
     },
 }
@@ -295,7 +295,8 @@ async fn inventory_flow(
                 .worker()
                 .submit(move |script| {
                     let log = if taking {
-                        if chest_remove_item(&mut items, item, 1) == 0 {
+                        let chest_item = ItemSymbolId::new(item.value())?;
+                        if chest_remove_item(&mut items, chest_item, 1) == 0 {
                             return None;
                         }
                         script.add_inventory(player, item, 1);
@@ -306,7 +307,7 @@ async fn inventory_flow(
                         }
                         // Chest contents are keyed by the item source symbol, the
                         // player inventory by the item type object.
-                        let chest_item = script.item_source_symbol(item).unwrap_or(item);
+                        let chest_item = script.item_source_symbol(item)?;
                         chest_add_item(&mut items, chest_item, 1);
                         format!("Stored {item_name}")
                     };
@@ -475,7 +476,11 @@ fn clamp_window(window: &mut InventoryWindowState, selected: usize) {
     window.selected = selected.min(window.items.len().saturating_sub(1));
 }
 
-type EquippedInstances = (Option<InstanceId>, Option<InstanceId>, Option<InstanceId>);
+type EquippedInstances = (
+    Option<ItemObjectId>,
+    Option<ItemObjectId>,
+    Option<ItemObjectId>,
+);
 
 /// Equips or unequips `entry` and returns the equipped instances plus the log
 /// line, matching the old inventory confirm behaviour.
@@ -499,7 +504,7 @@ fn equip_item(
         .unwrap_or_default()
         .to_lowercase();
     if script.item_is_armor(entry.instance_id) {
-        if armor == Some(entry.instance_id) {
+        if armor == ItemObjectId::from_instance(entry.instance_id) {
             script.unequip_armor(player);
             return (equipped(script), Some(format!("Removed {}", entry.name)));
         }
@@ -516,7 +521,7 @@ fn equip_item(
         WeaponKind::Melee => melee,
         WeaponKind::Bow | WeaponKind::Crossbow => ranged,
     };
-    if currently == Some(entry.instance_id) {
+    if currently == ItemObjectId::from_instance(entry.instance_id) {
         script.unequip_weapon_kind(player, kind);
         return (equipped(script), Some(format!("Unequipped {}", entry.name)));
     }

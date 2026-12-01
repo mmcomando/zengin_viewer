@@ -93,9 +93,8 @@ fn debug_exchange_routine() {
 
     executor.exchange_routine(npc, "START");
 
-    let entries = executor
-        .npc_instances()
-        .get(&npc)
+    let entries = crate::script::symbol_id::NpcObjectId::from_instance(npc)
+        .and_then(|key| executor.npc_instances().get(&key))
         .map_or_default(|instance| {
             instance
                 .read()
@@ -190,7 +189,11 @@ fn debug_npc_hitpoints() {
 fn debug_npc_routine(executor: &mut ScriptManager, npc_id: InstanceId) {
     let hour = 8;
     let debug_info = {
-        let Some(instance) = executor.npc_instances().get(&npc_id) else {
+        let Some(key) = crate::script::symbol_id::NpcObjectId::from_instance(npc_id) else {
+            println!("npc {npc_id} is not an object id");
+            return;
+        };
+        let Some(instance) = executor.npc_instances().get(&key) else {
             println!("npc {npc_id} has NO loaded_state.npc_instances entry");
             return;
         };

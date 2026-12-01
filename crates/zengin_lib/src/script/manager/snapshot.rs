@@ -124,7 +124,7 @@ impl super::ScriptManager {
             .iter()
             .map(|(id, runtime)| {
                 let runtime = runtime.read().unwrap_or_else(PoisonError::into_inner);
-                (*id, runtime.clone())
+                (id.instance(), runtime.clone())
             })
             .collect();
         npc_runtimes.sort_by_key(|(id, _)| id.value());
@@ -347,10 +347,14 @@ impl super::ScriptManager {
     fn restore_npc_runtimes(&mut self, saved: &[(InstanceId, NpcRuntime)]) {
         let data = self.store.data_mut();
         for (instance, saved) in saved {
+            let Some(instance) = crate::script::symbol_id::NpcObjectId::from_instance(*instance)
+            else {
+                continue;
+            };
             let runtime = data
                 .loaded_state
                 .npc_instances
-                .entry(*instance)
+                .entry(instance)
                 .or_default()
                 .clone();
             let mut npc = runtime.write().unwrap_or_else(PoisonError::into_inner);

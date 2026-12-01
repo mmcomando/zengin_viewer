@@ -8,14 +8,14 @@ use super::super::state::{
     ChapterIntro, DialogLine, ItemRuntime, LoadedState, NpcRuntime, PendingChanges,
     RoutineExchange, ScriptMessages,
 };
-use super::super::symbol_id::InstanceId;
+use super::super::symbol_id::{InstanceId, NpcObjectId};
 
 impl super::ScriptManager {
     pub fn get_loaded_state(&self) -> &LoadedState {
         &self.store.data().loaded_state
     }
 
-    pub fn npc_instances(&self) -> &HashMap<InstanceId, Arc<RwLock<NpcRuntime>>> {
+    pub fn npc_instances(&self) -> &HashMap<NpcObjectId, Arc<RwLock<NpcRuntime>>> {
         &self.store.data().loaded_state.npc_instances
     }
 

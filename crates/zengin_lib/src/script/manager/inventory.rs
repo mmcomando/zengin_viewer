@@ -1,7 +1,7 @@
 use bevy::log::warn;
 
 use super::super::state::{ITEM_MAINFLAG_ARMOR, WeaponClass, WeaponKind, WeaponMode};
-use super::super::symbol_id::InstanceId;
+use super::super::symbol_id::{InstanceId, ItemObjectId};
 
 impl super::ScriptManager {
     pub fn add_inventory(&mut self, npc: InstanceId, item: InstanceId, count: i32) {
@@ -35,7 +35,7 @@ impl super::ScriptManager {
             return;
         }
         let kind = self
-            .instance_symbol_name(item)
+            .instance_symbol_name(item.instance())
             .as_deref()
             .and_then(WeaponKind::from_symbol_name);
         let Some(kind) = kind else {
@@ -144,7 +144,7 @@ impl super::ScriptManager {
 
     /// Contents of an npc's inventory as `(item, count)` pairs, empty when the
     /// npc has no inventory.
-    pub fn inventory(&self, npc: InstanceId) -> Vec<(InstanceId, i32)> {
+    pub fn inventory(&self, npc: InstanceId) -> Vec<(ItemObjectId, i32)> {
         self.npc_state(npc)
             .map_or_default(|npc| npc.inventory.items())
     }

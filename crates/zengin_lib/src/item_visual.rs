@@ -120,7 +120,7 @@ mod tests {
     use super::*;
     use crate::ItemHandle;
     use crate::script::state::ItemRuntime;
-    use crate::script::symbol_id::InstanceId;
+    use crate::script::symbol_id::{InstanceId, ItemObjectId};
     use daedalus_typed::Item;
     use std::sync::{Arc, RwLock};
 
@@ -132,7 +132,7 @@ mod tests {
 
         let entity = app.world_mut().spawn_empty().id();
         let handle = ItemHandle::new(
-            InstanceId::new(42).expect("valid instance id"),
+            ItemObjectId::new(InstanceId::FIRST + 42).expect("valid instance id"),
             Arc::new(RwLock::new(Item::default())),
             Arc::new(RwLock::new(ItemRuntime {
                 name: "ITMI_TEST".to_string(),

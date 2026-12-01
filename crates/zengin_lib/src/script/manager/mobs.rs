@@ -4,7 +4,7 @@ use bevy::log::{debug, warn};
 
 use super::ScriptManager;
 use crate::script::state::ScriptMob;
-use crate::script::symbol_id::{FunctionId, InstanceId};
+use crate::script::symbol_id::{FunctionId, InstanceId, ItemObjectId, ItemSymbolId};
 
 impl ScriptManager {
     /// Replaces the mob table. Keys must be lowercased schemes.
@@ -18,7 +18,7 @@ impl ScriptManager {
 
     /// Replaces the container contents table. Keys must be lowercased vob
     /// names. A name shared by several chests resolves to the first one.
-    pub fn set_containers(&mut self, containers: Vec<(String, Vec<(InstanceId, i32)>)>) {
+    pub fn set_containers(&mut self, containers: Vec<(String, Vec<(ItemSymbolId, i32)>)>) {
         let mut by_name = std::collections::HashMap::new();
         for (name, items) in containers {
             by_name.entry(name).or_insert(items);
@@ -54,6 +54,9 @@ impl ScriptManager {
         }
         let Some(item) = self.symbol_object(&use_with_item.to_lowercase()) else {
             warn!("mob useWithItem({use_with_item}) is not a script instance");
+            return false;
+        };
+        let Some(item) = ItemObjectId::from_instance(item) else {
             return false;
         };
         if self

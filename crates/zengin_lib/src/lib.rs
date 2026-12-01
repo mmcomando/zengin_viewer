@@ -180,7 +180,9 @@ pub use crate::script::state::WeaponMode;
 pub use crate::script::state::{ClearAiQueueChange, NpcEntitiesChanged};
 pub use crate::script::state::{ScriptMessages, UseMobChange};
 pub use crate::script::string_value::StringCanon;
-pub use crate::script::symbol_id::InstanceId;
+pub use crate::script::symbol_id::{
+    InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, NpcSymbolId,
+};
 pub use crate::script::worker::{
     CallFuture, CallScriptFunctMessage, ScriptCallError, ScriptCallWorker, ScriptWorkerHandle,
 };

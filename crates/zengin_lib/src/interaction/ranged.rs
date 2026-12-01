@@ -11,7 +11,7 @@ use crate::resources::{ARROW, NPC_BODY, NamedModels, ZenGinModelComponent};
 use crate::script::async_runtime::{ScriptDamageEvent, ScriptFlowRuntime};
 use crate::script::component::ScriptResource;
 use crate::script::manager::AttackKind;
-use crate::script::symbol_id::InstanceId;
+use crate::script::symbol_id::{InstanceId, ItemObjectId};
 use crate::world_entity::Arrow;
 use avian3d::prelude::*;
 
@@ -133,7 +133,7 @@ fn spawn_shot(
         let script = gothic_script.lock();
         script
             .npc_state(shooter)
-            .and_then(|player| player.equipment.ranged)
+            .and_then(|player| player.equipment.ranged.map(ItemObjectId::instance))
     };
     let Some(weapon) = weapon else {
         warn!(

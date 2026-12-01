@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use super::super::inventory::Inventory;
 use super::super::string_value::StringCanon;
-use super::super::symbol_id::{FunctionId, InstanceId, StringId};
+use super::super::symbol_id::{FunctionId, InstanceId, ItemObjectId, StringId};
 use super::weapons::WeaponMode;
 #[derive(Debug, Default, Clone, PartialEq, Component)]
 pub struct RoutineEntry {
@@ -132,11 +132,11 @@ pub struct NpcRoutineState {
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub struct NpcEquipmentState {
     /// Melee weapon equipped (`EquipItem` with an `itmw_*` item).
-    pub melee: Option<InstanceId>,
+    pub melee: Option<ItemObjectId>,
     /// Ranged weapon equipped (`EquipItem` with an `itrw_*` item).
-    pub ranged: Option<InstanceId>,
+    pub ranged: Option<ItemObjectId>,
     /// Armor equipped (`EquipItem` with an `itar_*` item).
-    pub armor: Option<InstanceId>,
+    pub armor: Option<ItemObjectId>,
     /// Weapon mode (`Npc_SetToFightMode`/`SetToFistMode`/weapon AI).
     pub weapon_mode: Option<WeaponMode>,
     /// Last non-fist weapon mode drawn, `None` when no weapon was drawn yet.
@@ -411,9 +411,9 @@ mod tests {
     #[test]
     fn unequip_weapons_clears_weapons_and_keeps_armor() {
         let mut equipment = NpcEquipmentState {
-            melee: InstanceId::new(1),
-            ranged: InstanceId::new(2),
-            armor: InstanceId::new(3),
+            melee: ItemObjectId::new(InstanceId::FIRST + 1),
+            ranged: ItemObjectId::new(InstanceId::FIRST + 2),
+            armor: ItemObjectId::new(InstanceId::FIRST + 3),
             weapon_mode: Some(WeaponMode::Ranged),
             ..Default::default()
         };
@@ -422,7 +422,7 @@ mod tests {
 
         assert_eq!(equipment.melee, None);
         assert_eq!(equipment.ranged, None);
-        assert_eq!(equipment.armor, InstanceId::new(3));
+        assert_eq!(equipment.armor, ItemObjectId::new(InstanceId::FIRST + 3));
         assert_eq!(equipment.weapon_mode, Some(WeaponMode::Fists));
     }
 }

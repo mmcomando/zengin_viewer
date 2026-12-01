@@ -1,19 +1,34 @@
 use super::*;
+use crate::script::symbol_id::{ItemObjectId, NpcObjectId};
 
 impl ImportCallState {
+    /// Runtime object key of a script npc handle. Object ids pass through, a
+    /// definition symbol is followed to the object it is bound to.
+    fn npc_object_key(&self, instance: InstanceId) -> Option<NpcObjectId> {
+        if let Some(key) = NpcObjectId::from_instance(instance) {
+            return Some(key);
+        }
+        let object = self.typed.resolve_object(instance.raw_u32())?;
+        NpcObjectId::from_instance(InstanceId::from_raw_u32(object)?)
+    }
+
     /// Mutable runtime state of an npc, records the instance as changed.
     pub fn npc_state_mut(&mut self, instance: InstanceId) -> RwLockWriteGuard<'_, NpcRuntime> {
         self.pending.npc_changed.insert(instance);
-        let state = self.loaded_state.npc_instances.entry(instance).or_default();
+        let key = self
+            .npc_object_key(instance)
+            .expect("npc runtime state is keyed by a runtime object id");
+        let state = self.loaded_state.npc_instances.entry(key).or_default();
         state.write().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Runtime state of an npc, `None` when the instance has none.
     pub fn npc_state(&self, instance: InstanceId) -> Option<RwLockReadGuard<'_, NpcRuntime>> {
+        let key = self.npc_object_key(instance)?;
         Some(
             self.loaded_state
                 .npc_instances
-                .get(&instance)?
+                .get(&key)?
                 .read()
                 .unwrap_or_else(PoisonError::into_inner),
         )
@@ -75,6 +90,7 @@ impl ImportCallState {
         let player = self.player_instance;
         let mut best: Option<(InstanceId, f32)> = None;
         for (&candidate, runtime) in &self.loaded_state.npc_instances {
+            let candidate = candidate.instance();
             if candidate == npc {
                 continue;
             }
@@ -192,18 +208,19 @@ impl ImportCallState {
     /// Resolves an item argument to its type object. Inventory and equipment
     /// are keyed by that object, exactly like npc handles; a world item object
     /// is normalized to the type object of the symbol it was created from.
-    pub fn resolve_item(&mut self, raw: i32) -> Option<InstanceId> {
+    pub fn resolve_item(&mut self, raw: i32) -> Option<ItemObjectId> {
         let raw_u32 = u32::try_from(raw).ok()?;
         let source = self
             .typed
             .source_of(raw_u32)
             .or_else(|| self.typed.is_instance_symbol(raw_u32).then_some(raw_u32))?;
-        self.resolve_object(i32::try_from(source).ok()?)
+        let object = self.resolve_object(i32::try_from(source).ok()?)?;
+        ItemObjectId::from_instance(object)
     }
 
     /// Resolves both ids as npc/item objects, `None` when either is not valid.
-    /// The item id is the item type symbol id inventory is keyed by.
-    pub fn npc_item_pair(&mut self, npc: i32, item: i32) -> Option<(InstanceId, InstanceId)> {
+    /// The item id is the item type object inventory is keyed by.
+    pub fn npc_item_pair(&mut self, npc: i32, item: i32) -> Option<(InstanceId, ItemObjectId)> {
         let npc = self.resolve_object(npc)?;
         let item = self.resolve_item(item)?;
         Some((npc, item))

@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use crate::{InstanceId, ScriptManager};
+use crate::{InstanceId, ItemObjectId, ItemSymbolId, ScriptManager};
 
 use super::state::{InventoryEntry, InventoryOwner, InventoryWindowState};
 
@@ -47,7 +47,7 @@ pub fn npc_inventory_window(
     let mut items: Vec<InventoryEntry> = script
         .inventory(npc)
         .into_iter()
-        .map(|(instance_id, count)| inventory_entry(script, instance_id, count))
+        .map(|(item, count)| inventory_entry(script, item.instance(), count))
         .collect();
     let gold_count = gold_sum(&items);
     let (equipped_melee, equipped_ranged, equipped_armor) =
@@ -62,10 +62,13 @@ pub fn npc_inventory_window(
         items.retain(|entry| !entry.is_gold);
     }
     if hide_equipped {
+        let melee = equipped_melee.map(ItemObjectId::instance);
+        let ranged = equipped_ranged.map(ItemObjectId::instance);
+        let armor = equipped_armor.map(ItemObjectId::instance);
         items.retain(|entry| {
-            Some(entry.instance_id) != equipped_melee
-                && Some(entry.instance_id) != equipped_ranged
-                && Some(entry.instance_id) != equipped_armor
+            Some(entry.instance_id) != melee
+                && Some(entry.instance_id) != ranged
+                && Some(entry.instance_id) != armor
         });
     }
     build_window(
@@ -82,9 +85,13 @@ pub fn npc_inventory_window(
 pub fn chest_inventory_window(
     script: &mut ScriptManager,
     title: String,
-    items: &[(InstanceId, i32)],
+    items: &[(ItemSymbolId, i32)],
 ) -> InventoryWindowState {
-    loot_inventory_window(script, InventoryOwner::Chest, title, items)
+    let items: Vec<(InstanceId, i32)> = items
+        .iter()
+        .map(|(item, count)| (item.instance(), *count))
+        .collect();
+    loot_inventory_window(script, InventoryOwner::Chest, title, &items)
 }
 
 /// Corpse contents have no equipped marker: a dead npc's equipment references
@@ -94,7 +101,11 @@ pub fn corpse_inventory_window(
     npc: InstanceId,
     title: String,
 ) -> InventoryWindowState {
-    let items = script.inventory(npc);
+    let items: Vec<(InstanceId, i32)> = script
+        .inventory(npc)
+        .into_iter()
+        .map(|(item, count)| (item.instance(), count))
+        .collect();
     loot_inventory_window(script, InventoryOwner::Npc(npc), title, &items)
 }
 
@@ -106,7 +117,7 @@ fn loot_inventory_window(
 ) -> InventoryWindowState {
     let items: Vec<InventoryEntry> = items
         .iter()
-        .map(|(instance_id, count)| inventory_entry(script, *instance_id, *count))
+        .map(|(item, count)| inventory_entry(script, *item, *count))
         .collect();
     let gold_count = gold_sum(&items);
     build_window(owner, title, items, None, None, None, gold_count)
@@ -124,9 +135,9 @@ fn build_window(
     owner: InventoryOwner,
     title: String,
     mut items: Vec<InventoryEntry>,
-    equipped_melee: Option<InstanceId>,
-    equipped_ranged: Option<InstanceId>,
-    equipped_armor: Option<InstanceId>,
+    equipped_melee: Option<ItemObjectId>,
+    equipped_ranged: Option<ItemObjectId>,
+    equipped_armor: Option<ItemObjectId>,
     gold_count: i32,
 ) -> InventoryWindowState {
     sort_inventory_items(&mut items);
@@ -174,15 +185,21 @@ pub fn resolve_gold_item(
         .into_iter()
         .chain(script.inventory(trader));
     for (item, _count) in stacks {
-        let name = script.instance_symbol_name(item).unwrap_or_default();
+        let name = script
+            .instance_symbol_name(item.instance())
+            .unwrap_or_default();
         if name.to_lowercase().contains("gold") {
-            return Some(item);
+            return Some(item.instance());
         }
     }
     None
 }
 
-pub fn chest_remove_item(items: &mut Vec<(InstanceId, i32)>, item: InstanceId, count: i32) -> i32 {
+pub fn chest_remove_item(
+    items: &mut Vec<(ItemSymbolId, i32)>,
+    item: ItemSymbolId,
+    count: i32,
+) -> i32 {
     let Some(index) = items.iter().position(|(entry, _)| *entry == item) else {
         return 0;
     };
@@ -194,7 +211,7 @@ pub fn chest_remove_item(items: &mut Vec<(InstanceId, i32)>, item: InstanceId, c
     removed
 }
 
-pub fn chest_add_item(items: &mut Vec<(InstanceId, i32)>, item: InstanceId, count: i32) {
+pub fn chest_add_item(items: &mut Vec<(ItemSymbolId, i32)>, item: ItemSymbolId, count: i32) {
     if let Some(entry) = items.iter_mut().find(|(entry, _)| *entry == item) {
         entry.1 += count;
         return;
