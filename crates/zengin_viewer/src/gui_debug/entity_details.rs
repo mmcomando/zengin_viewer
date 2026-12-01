@@ -255,8 +255,14 @@ fn npc_details(
     reflect_component(ui, details.npc_weapon_mode, type_registry, "Weapon mode");
     if let Some(equipped) = details.npc_equipped_weapon {
         let view = EquippedView {
-            melee: equipped.melee.map(|id| id.to_string()),
-            ranged: equipped.ranged.map(|id| id.to_string()),
+            melee: equipped
+                .melee
+                .as_ref()
+                .map(|handle| handle.instance_id().to_string()),
+            ranged: equipped
+                .ranged
+                .as_ref()
+                .map(|handle| handle.instance_id().to_string()),
         };
         reflect_view(ui, "Equipped", "npc_equipped", &view, type_registry, true);
     }

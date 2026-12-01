@@ -32,6 +32,7 @@ use crate::script::worker::ScriptCallWorker;
 use crate::world_spawn::WorldSpawnMessages;
 use dev_util::external_messages::{ExternalMessageAppExt, pump_external_messages};
 use dev_util::perf_debug;
+use dev_util::warn_once;
 
 pub struct ScriptBridgePlugin;
 
@@ -219,7 +220,13 @@ fn expand_npc_changes(
 }
 
 /// Drains item data edits recorded by the script and forwards them as messages.
-fn send_item_changes(mut changed: MessageWriter<ItemChanged>, gothic_script: Res<ScriptResource>) {
+/// Newly materialized item objects are registered in the index so the equipped
+/// weapon sync can resolve their typed handles.
+fn send_item_changes(
+    mut changed: MessageWriter<ItemChanged>,
+    gothic_script: Res<ScriptResource>,
+    mut index: ResMut<InstanceIndex>,
+) {
     let _perf = perf_debug!();
     let mut script = gothic_script.lock();
     let changed_ids = script.drain_item_changes();
@@ -230,6 +237,9 @@ fn send_item_changes(mut changed: MessageWriter<ItemChanged>, gothic_script: Res
     for instance_id in changed_ids {
         // Resolve the typed members into the runtime strings the consumers read.
         script.refresh_item_runtime(instance_id);
+        if let Some(handle) = script.item_handle(instance_id) {
+            index.insert_item_handle(handle);
+        }
         changed.write(ItemChanged { instance_id });
     }
 }
@@ -490,7 +500,7 @@ fn sync_npc_equipped_weapon(
     mut commands: Commands,
     mut changes: MessageReader<NpcEntitiesChanged>,
     npcs: Query<&NpcEquippedWeapon>,
-    gothic_script: Res<ScriptResource>,
+    index: Res<InstanceIndex>,
 ) {
     let _perf = perf_debug!();
     for change in changes.read() {
@@ -500,24 +510,19 @@ fn sync_npc_equipped_weapon(
                 .runtime()
                 .read()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            (
-                runtime.equipment.melee.map(ItemObjectId::instance),
-                runtime.equipment.ranged.map(ItemObjectId::instance),
-            )
+            (runtime.equipment.melee, runtime.equipment.ranged)
         };
-        let melee_class = melee.and_then(|item| gothic_script.lock().item_melee_class(item));
-        let equipped = (melee.is_some() || ranged.is_some()).then_some(NpcEquippedWeapon {
-            melee,
-            ranged,
-            melee_class,
-        });
+        let equipped = match equipped_weapon(&index, melee, ranged) {
+            Equipped::Unresolved => {
+                warn_once!("Equipped weapon item handle is not indexed yet");
+                continue;
+            }
+            Equipped::Empty => None,
+            Equipped::Weapons(weapon) => Some(weapon),
+        };
         for &entity in &change.entities {
             let needs_update = match (&equipped, npcs.get(entity).ok()) {
-                (Some(equipped), Some(current)) => {
-                    equipped.melee != current.melee
-                        || equipped.ranged != current.ranged
-                        || equipped.melee_class != current.melee_class
-                }
+                (Some(equipped), Some(current)) => equipped != current,
                 (None, None) => false,
                 _ => true,
             };
@@ -527,6 +532,34 @@ fn sync_npc_equipped_weapon(
             set_equipped_weapon(&mut commands, entity, equipped.clone());
         }
     }
+}
+
+/// Equipped weapons of an npc, or why they could not be resolved.
+enum Equipped {
+    /// Nothing equipped.
+    Empty,
+    /// Equipped weapon handles.
+    Weapons(NpcEquippedWeapon),
+    /// An equipped item has no indexed handle yet.
+    Unresolved,
+}
+
+fn equipped_weapon(
+    index: &InstanceIndex,
+    melee: Option<ItemObjectId>,
+    ranged: Option<ItemObjectId>,
+) -> Equipped {
+    let missing = melee.is_some_and(|id| index.item_handle(id.instance()).is_none())
+        || ranged.is_some_and(|id| index.item_handle(id.instance()).is_none());
+    if missing {
+        return Equipped::Unresolved;
+    }
+    let melee = melee.and_then(|id| index.item_handle(id.instance()).cloned());
+    let ranged = ranged.and_then(|id| index.item_handle(id.instance()).cloned());
+    if melee.is_none() && ranged.is_none() {
+        return Equipped::Empty;
+    }
+    Equipped::Weapons(NpcEquippedWeapon { melee, ranged })
 }
 
 /// Refreshes the armor component of the entities of a changed npc.
@@ -670,7 +703,6 @@ fn seed_npc_components_on_add(
     added_npcs: Query<(Entity, &GameNpc), Added<GameNpc>>,
     index: Res<InstanceIndex>,
     game_time: Res<GameTime>,
-    gothic_script: Res<ScriptResource>,
 ) {
     let _perf = perf_debug!();
     if added_npcs.is_empty() {
@@ -710,17 +742,16 @@ fn seed_npc_components_on_add(
             commands.entity(entity).try_insert(NpcArmorItem(
                 instance.equipment.armor.map(ItemObjectId::instance),
             ));
-            (
-                instance.equipment.melee.map(ItemObjectId::instance),
-                instance.equipment.ranged.map(ItemObjectId::instance),
-            )
+            (instance.equipment.melee, instance.equipment.ranged)
         };
-        let melee_class = melee.and_then(|item| gothic_script.lock().item_melee_class(item));
-        let equipped = (melee.is_some() || ranged.is_some()).then_some(NpcEquippedWeapon {
-            melee,
-            ranged,
-            melee_class,
-        });
+        let equipped = match equipped_weapon(&index, melee, ranged) {
+            Equipped::Unresolved => {
+                warn_once!("Equipped weapon item handle is not indexed yet");
+                continue;
+            }
+            Equipped::Empty => None,
+            Equipped::Weapons(weapon) => Some(weapon),
+        };
         set_equipped_weapon(&mut commands, entity, equipped);
     }
 }

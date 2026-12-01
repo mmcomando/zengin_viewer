@@ -116,7 +116,7 @@ pub fn player_melee_combo(
         return;
     }
     let mode = weapon_mode.map_or(WeaponMode::Fists, |mode| mode.0);
-    let melee_class = equipped.and_then(|equipped| equipped.melee_class);
+    let melee_class = equipped.and_then(NpcEquippedWeapon::melee_class);
     let current = controller.current().clone();
     let is_melee_attack = is_melee_attack_animation(&current);
     let combo_ident = current

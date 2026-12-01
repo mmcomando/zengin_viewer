@@ -232,7 +232,7 @@ fn apply_forced_change(
             continue;
         }
         let scheme = animation_scheme(model);
-        let melee_class = equipped.and_then(|equipped| equipped.melee_class);
+        let melee_class = equipped.and_then(NpcEquippedWeapon::melee_class);
         let Some(desired) = resolve_animation(
             graph,
             scheme,
@@ -307,7 +307,7 @@ fn advance_on_animation_ends(
             &mut controller,
             animation_scheme(model),
             weapon_mode,
-            equipped.and_then(|equipped| equipped.melee_class),
+            equipped.and_then(NpcEquippedWeapon::melee_class),
             talent_overlay,
             &mut arrows,
             &mut handles,
@@ -533,6 +533,28 @@ mod tests {
     use crate::animation::components::AnimationTrigger;
 
     use super::*;
+
+    /// Equipped melee weapon carrying the two-handed `C_Item.flags`.
+    fn two_handed_weapon() -> NpcEquippedWeapon {
+        use std::sync::{Arc, RwLock};
+
+        use daedalus_typed::{ITEM_2HD_SWD, Item};
+
+        use crate::{ItemHandle, ItemObjectId, ItemRuntime};
+
+        let object = ItemObjectId::new(InstanceId::FIRST + 1).expect("object id");
+        NpcEquippedWeapon {
+            melee: Some(ItemHandle::new(
+                object,
+                Arc::new(RwLock::new(Item {
+                    flags: ITEM_2HD_SWD,
+                    ..default()
+                })),
+                Arc::new(RwLock::new(ItemRuntime::default())),
+            )),
+            ranged: None,
+        }
+    }
 
     /// A minimal asset server for the sequencer tests; assets are never
     /// actually loaded, only handles are compared.
@@ -1011,14 +1033,9 @@ mod tests {
     #[test]
     fn two_handed_default_swing_uses_the_2h_animation() {
         let (mut world, model) = run_sequencer_world("S_RUN");
-        world.entity_mut(model).insert((
-            NpcWeaponMode(WeaponMode::Melee),
-            NpcEquippedWeapon {
-                melee: InstanceId::new(1),
-                ranged: None,
-                melee_class: Some(WeaponClass::TwoHanded),
-            },
-        ));
+        world
+            .entity_mut(model)
+            .insert((NpcWeaponMode(WeaponMode::Melee), two_handed_weapon()));
         let attack = animation_handle(&mut world, "T_2HATTACKR");
 
         send_desired_force(
@@ -1035,14 +1052,9 @@ mod tests {
     #[test]
     fn two_handed_left_swing_uses_the_2h_left_animation() {
         let (mut world, model) = run_sequencer_world("S_RUN");
-        world.entity_mut(model).insert((
-            NpcWeaponMode(WeaponMode::Melee),
-            NpcEquippedWeapon {
-                melee: InstanceId::new(1),
-                ranged: None,
-                melee_class: Some(WeaponClass::TwoHanded),
-            },
-        ));
+        world
+            .entity_mut(model)
+            .insert((NpcWeaponMode(WeaponMode::Melee), two_handed_weapon()));
         let attack = animation_handle(&mut world, "T_2HATTACKL");
 
         send_desired_force(
@@ -1061,11 +1073,7 @@ mod tests {
         let (mut world, model) = run_sequencer_world("S_RUN");
         world.entity_mut(model).insert((
             NpcWeaponMode(WeaponMode::Melee),
-            NpcEquippedWeapon {
-                melee: InstanceId::new(1),
-                ranged: None,
-                melee_class: Some(WeaponClass::TwoHanded),
-            },
+            two_handed_weapon(),
             NpcTalentOverlay {
                 one_hand: None,
                 two_hand: Some("HUMANS_2HST1".to_string()),

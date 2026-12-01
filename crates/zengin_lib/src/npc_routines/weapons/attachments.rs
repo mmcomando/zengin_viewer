@@ -1,4 +1,8 @@
+use std::sync::PoisonError;
+
 use super::*;
+
+use crate::ItemHandle;
 
 /// One attachment slot of an npc: the managed child entity and the source
 /// values it was last built from.
@@ -24,10 +28,30 @@ pub struct NpcAttachmentMarker;
 /// A melee and a ranged weapon can be equipped at the same time.
 #[derive(Component, Clone)]
 pub struct NpcEquippedWeapon {
-    pub melee: Option<InstanceId>,
-    pub ranged: Option<InstanceId>,
+    pub melee: Option<ItemHandle>,
+    pub ranged: Option<ItemHandle>,
+}
+
+impl NpcEquippedWeapon {
     /// Class of the equipped melee weapon, `None` when there is none.
-    pub melee_class: Option<WeaponClass>,
+    pub fn melee_class(&self) -> Option<WeaponClass> {
+        let typed = self
+            .melee
+            .as_ref()?
+            .typed()
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        WeaponClass::from_item_flags(typed.flags)
+    }
+}
+
+impl PartialEq for NpcEquippedWeapon {
+    fn eq(&self, other: &Self) -> bool {
+        self.melee.as_ref().map(ItemHandle::instance_id)
+            == other.melee.as_ref().map(ItemHandle::instance_id)
+            && self.ranged.as_ref().map(ItemHandle::instance_id)
+                == other.ranged.as_ref().map(ItemHandle::instance_id)
+    }
 }
 
 type NpcAttachmentQueryData = (
@@ -76,8 +100,12 @@ pub fn update_npc_attachments(
             entity,
             slots,
             attachments,
-            equipped.and_then(|equipped| equipped.melee),
-            equipped.and_then(|equipped| equipped.ranged),
+            equipped
+                .and_then(|equipped| equipped.melee.as_ref())
+                .map(ItemHandle::instance_id),
+            equipped
+                .and_then(|equipped| equipped.ranged.as_ref())
+                .map(ItemHandle::instance_id),
             mode.map_or(WeaponMode::Fists, |mode| mode.0),
         );
     }
@@ -237,7 +265,11 @@ pub(super) fn update_attachment(
 
 /// Despawns the attachment child when it is still alive and clears the tracked
 /// state.
-pub(super) fn detach_attachment(commands: &mut Commands, entities: &Entities, attachment: &mut NpcAttachment) {
+pub(super) fn detach_attachment(
+    commands: &mut Commands,
+    entities: &Entities,
+    attachment: &mut NpcAttachment,
+) {
     if let Some(child) = attachment.entity.take()
         && entities.contains(child)
     {

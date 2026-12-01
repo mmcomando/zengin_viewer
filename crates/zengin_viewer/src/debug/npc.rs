@@ -464,12 +464,16 @@ fn log_periodic_state(
         let position = transform.translation();
         let weapon_mode = mode.map_or_else(|| "none".to_string(), |mode| format!("{:?}", mode.0));
         let mut script = scripts.lock();
-        let melee = weapon
-            .and_then(|weapon| weapon.melee)
-            .map_or_else(|| "none".to_string(), |item| item_name(&mut script, item));
+        let melee = weapon.and_then(|weapon| weapon.melee.as_ref()).map_or_else(
+            || "none".to_string(),
+            |item| item_name(&mut script, item.instance_id()),
+        );
         let ranged = weapon
-            .and_then(|weapon| weapon.ranged)
-            .map_or_else(|| "none".to_string(), |item| item_name(&mut script, item));
+            .and_then(|weapon| weapon.ranged.as_ref())
+            .map_or_else(
+                || "none".to_string(),
+                |item| item_name(&mut script, item.instance_id()),
+            );
         test_log!(
             "DebugNPC: state position=({:.2}, {:.2}, {:.2}) weapon_mode={weapon_mode} melee={melee} ranged={ranged}",
             position.x,

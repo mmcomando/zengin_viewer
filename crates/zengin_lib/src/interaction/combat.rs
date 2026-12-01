@@ -349,8 +349,12 @@ pub fn handle_npc_death(
         // Only the drawn weapon drops on the ground; sheathed weapons stay in
         // the corpse inventory.
         let dropped = match weapon_mode.map_or(WeaponMode::Fists, |mode| mode.0) {
-            WeaponMode::Melee => equipped.and_then(|equipped| equipped.melee),
-            WeaponMode::Ranged => equipped.and_then(|equipped| equipped.ranged),
+            WeaponMode::Melee => equipped
+                .and_then(|equipped| equipped.melee.as_ref())
+                .map(|handle| handle.instance_id()),
+            WeaponMode::Ranged => equipped
+                .and_then(|equipped| equipped.ranged.as_ref())
+                .map(|handle| handle.instance_id()),
             WeaponMode::Fists => None,
         };
 
