@@ -3,7 +3,7 @@ use super::*;
 use dev_util::{ResidencyHandle, RoughPositionXZ, StreamingProxy};
 
 use crate::{
-    ResidencyBoost, ResidencyManagedMarker, ResidencyMovingMarker,
+    ItemHandle, ResidencyBoost, ResidencyManagedMarker, ResidencyMovingMarker,
     resources::SKINNED_MESH_BOUNDS_MARGIN,
 };
 
@@ -611,6 +611,10 @@ struct NpcSpawnScript {
     /// the spawn location.
     routine_entry: Option<RoutineEntry>,
     location_name: Option<StringCanon>,
+    /// Handles of the items equipped at spawn. Registering them in the
+    /// `InstanceIndex` lets the armor/weapon sync resolve them before the item
+    /// change drain has run.
+    equipped_items: Vec<ItemHandle>,
 }
 
 fn npc_spawn_script_data(
@@ -620,6 +624,9 @@ fn npc_spawn_script_data(
 ) -> Option<NpcSpawnScript> {
     let mut script = scripts.lock_script();
     script.ensure_object_initialized(spawn.instance_id);
+    // The npc init may have created its armor/weapon item objects; run their
+    // queued init bodies so their runtime mirrors (visuals) are ready.
+    script.drain_instance_inits();
     let symbol_name = script
         .instance_symbol_name(spawn.instance_id)
         .unwrap_or_default();
@@ -630,28 +637,42 @@ fn npc_spawn_script_data(
     let location_name = spawn.location_name.as_deref().map(StringCanon::new);
     let handle = script.npc_handle(spawn.instance_id)?;
     script.ensure_npc_routine(spawn.instance_id);
-    let state = script.get_loaded_state();
-    let key = crate::script::symbol_id::NpcObjectId::from_instance(spawn.instance_id)?;
-    let instance = state.npc_instances.get(&key)?;
-    let instance = instance
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let routine_entry = instance.get_routine_entry(minutes_of_day).cloned();
-    Some(NpcSpawnScript {
-        symbol_name,
-        display_name,
-        spawn_name,
-        handle,
-        body_model: instance.visual.body_model.clone(),
-        body_texture: instance.visual.body_texture.clone(),
-        head_model: instance.visual.head_model.clone(),
-        face_texture: instance.visual.face_texture.clone(),
-        hierarchy: instance.visual.hierarchy.clone(),
-        model_scale: instance.visual.model_scale,
-        model_fatness: instance.visual.model_fatness,
-        routine_entry,
-        location_name,
-    })
+    let (mut spawn_data, equipped_ids) = {
+        let state = script.get_loaded_state();
+        let key = crate::script::symbol_id::NpcObjectId::from_instance(spawn.instance_id)?;
+        let instance = state.npc_instances.get(&key)?;
+        let instance = instance
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let data = NpcSpawnScript {
+            symbol_name,
+            display_name,
+            spawn_name,
+            handle,
+            body_model: instance.visual.body_model.clone(),
+            body_texture: instance.visual.body_texture.clone(),
+            head_model: instance.visual.head_model.clone(),
+            face_texture: instance.visual.face_texture.clone(),
+            hierarchy: instance.visual.hierarchy.clone(),
+            model_scale: instance.visual.model_scale,
+            model_fatness: instance.visual.model_fatness,
+            routine_entry: instance.get_routine_entry(minutes_of_day).cloned(),
+            location_name,
+            equipped_items: Vec::new(),
+        };
+        let equipped = [
+            instance.equipment.melee,
+            instance.equipment.ranged,
+            instance.equipment.armor,
+        ];
+        (data, equipped)
+    };
+    spawn_data.equipped_items = equipped_ids
+        .into_iter()
+        .flatten()
+        .filter_map(|item| script.item_handle(item.instance()))
+        .collect();
+    Some(spawn_data)
 }
 
 /// NPC are heavy on CPU so make them spawn closer, static objects can be visible from far away
@@ -681,6 +702,9 @@ pub(crate) fn spawn_npc_entities(
             continue;
         };
         instance_index.insert_npc_handle(script.handle.clone());
+        for handle in &script.equipped_items {
+            instance_index.insert_item_handle(handle.clone());
+        }
         if !npc_filter.allows(&script.symbol_name, script.display_name.as_deref()) {
             debug!(
                 "Skipping npc({}) {} spawn, filtered by name",

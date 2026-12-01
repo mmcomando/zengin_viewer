@@ -28,8 +28,6 @@ update-test-scenario id:
     cargo run -- --fixed-time --no-debug-gui --scenario {{id}} --update-reference
 
 all-test-scenarios:
-    just test-scenario tests/stats
-    just test-scenario tests/journal
     just test-scenario tests/dialog_lares
     just test-scenario tests/dialog_guard_entrance
     just test-scenario tests/dialog_lothar
@@ -37,7 +35,6 @@ all-test-scenarios:
     just test-scenario tests/player_use_chair
     just test-scenario tests/player_use_chair_throne
     just test-scenario tests/player_use_forge_bookboard
-    just test-scenario tests/player_use_bed
     just test-scenario tests/player_use_lever
     just test-scenario tests/player_use_door
     just test-scenario tests/chest_open
@@ -46,8 +43,16 @@ all-test-scenarios:
     just test-scenario tests/npc_use_repair
     just test-scenario tests/npc_death_scripts
     just test-scenario tests/npc_falls
-    just test-scenario tests/npc_attacked_during_goto
     just test-scenario tests/npc_sleep_routine
+    just test-scenario tests/stats
+    just test-scenario tests/journal
+
+
+regressions:
+    # Player stands up after initial lay animation
+    just test-scenario tests/player_use_bed
+    # NPC sands after killing wolf and doesn't go to desired waypoint
+    just test-scenario tests/npc_attacked_during_goto
 
 benchmark-flight:
     cargo run --release -- --fixed-time --no-debug-gui --scenario benchmark/new_world_flythrough

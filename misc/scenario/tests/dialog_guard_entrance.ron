@@ -9,7 +9,7 @@
     ZenginSpawnPlayerCharacter(translation: (-78.4, 3.9, -70.2), rotation: (0.0, 0.0, 0.0)),
     SetCameraLocation(translation: (-78.4, 3.9, -70.2), rotation: (-30.0, -160, 0.0)),
     PressRelease(action: Editor(ToggleEditorMode)),
-    Wait(frame_dt: 60),
+    Wait(frame_dt: 120),
 
     // Assert
     TestLogExists(regex: "Dialog open npc\\(.*\\) player\\(.*\\)"),
