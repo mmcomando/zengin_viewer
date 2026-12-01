@@ -597,6 +597,8 @@ struct NpcSpawnScript {
     symbol_name: String,
     /// Localized display name, matched by [`NpcSpawnNameFilter`].
     display_name: Option<String>,
+    /// Display name with the guest `get-name` fallback, drawn by selection.
+    spawn_name: String,
     handle: NpcHandle,
     body_model: String,
     body_texture: Option<String>,
@@ -622,6 +624,9 @@ fn npc_spawn_script_data(
         .instance_symbol_name(spawn.instance_id)
         .unwrap_or_default();
     let display_name = script.npc_display_name(spawn.instance_id);
+    let spawn_name = display_name
+        .clone()
+        .unwrap_or_else(|| script.call_get_name_instance(spawn.instance_id));
     let location_name = spawn.location_name.as_deref().map(StringCanon::new);
     let handle = script.npc_handle(spawn.instance_id)?;
     script.ensure_npc_routine(spawn.instance_id);
@@ -635,6 +640,7 @@ fn npc_spawn_script_data(
     Some(NpcSpawnScript {
         symbol_name,
         display_name,
+        spawn_name,
         handle,
         body_model: instance.visual.body_model.clone(),
         body_texture: instance.visual.body_texture.clone(),
@@ -763,6 +769,7 @@ pub(crate) fn spawn_npc_entities(
         };
         let mut entity = commands.spawn((
             Name::new(npc_name),
+            DisplayName(script.spawn_name.clone()),
             Visibility::default(),
             GameNpc::new(script.handle.clone()),
             ResidencyManagedMarker,
@@ -811,7 +818,7 @@ pub(crate) fn spawn_item_entities(
 ) {
     let _perf = perf_debug!();
     for spawn in spawns.read() {
-        let Some((object, handle, name)) = ({
+        let Some((object, handle, name, display_name)) = ({
             let mut script = gothic_scripts.lock();
             let Some(object) = script.ensure_object_raw(spawn.instance_id.value()) else {
                 warn!(
@@ -824,7 +831,11 @@ pub(crate) fn spawn_item_entities(
                 let name = script
                     .instance_symbol_name(object)
                     .unwrap_or_else(|| spawn.instance_id.to_string());
-                (object, handle, name)
+                let display_name = script
+                    .item_display_name(object)
+                    .or_else(|| script.get_name_by_id(object.value()))
+                    .unwrap_or_else(|| name.clone());
+                (object, handle, name, display_name)
             })
         }) else {
             warn!(
@@ -854,6 +865,7 @@ pub(crate) fn spawn_item_entities(
 
         let mut entity = commands.spawn((
             Name::new(name),
+            DisplayName(display_name),
             ResidencyManagedMarker,
             ZenGinModelComponent {
                 model_handle,

@@ -101,6 +101,10 @@ impl GameItem {
     }
 }
 
+/// Localized name shown above the object when it is selected.
+#[derive(Component, Debug, Clone, Default)]
+pub struct DisplayName(pub String);
+
 /// Interactive mob vob (`oCMobInter` and its subtypes).
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Debug, Component, Reflect)]

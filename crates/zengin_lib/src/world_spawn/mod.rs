@@ -52,7 +52,10 @@ use crate::script::state::{RoutineEntry, SpawnNpc};
 use crate::script::string_value::StringCanon;
 use crate::visual::world::load_zengin_world_data;
 use crate::waypoint_graph::{Spots, spawn_waypoint_entities};
-use crate::{GameItem, GameNpc, MusicZones, NpcHandle, NpcOverlay, ZenginVfs, talent_overlay_for};
+use crate::{
+    DisplayName, GameItem, GameNpc, MusicZones, NpcHandle, NpcOverlay, ZenginVfs,
+    talent_overlay_for,
+};
 use crate::{NpcAnimations, PlayerMeleeCombo};
 use dev_util::warn_once;
 use input_core::Options;

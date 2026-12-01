@@ -10,9 +10,8 @@ use crate::AppState;
 use crate::PlayerCharacter;
 use crate::npc_routines::NpcWeaponMode;
 use crate::resources::{ARROW, NPC_BODY, SELECTABLE};
-use crate::script::component::ScriptResource;
 use crate::script::state::WeaponMode;
-use crate::{GameChest, GameItem, GameMob, GameNpc, MobBase, NpcCorpseMarker};
+use crate::{DisplayName, GameChest, GameItem, GameMob, GameNpc, NpcCorpseMarker};
 use dev_util::perf_debug;
 
 /// Distance (meters) within which a world object can be selected.
@@ -174,26 +173,17 @@ fn keep_nearest(best: &mut Option<(Entity, f32)>, entity: Entity, distance: f32)
     }
 }
 
-/// Localized label of a mob vob, empty when the entity has no `MobBase`.
-fn focus_name(gothic_script: &ScriptResource, base: Option<&MobBase>) -> String {
-    let Some(base) = base else {
-        return String::new();
-    };
-    gothic_script.lock().mob_focus_name(&base.focus_name)
-}
-
 /// Selects the in-range npc/corpse/item/chest/mob best matching the aim
 /// direction (camera forward) weighted over distance — direction matters more
 /// than raw distance. With a weapon drawn only living npcs are selectable; a
 /// drawn ranged weapon extends the range to [`RANGED_SELECTION_RANGE`].
 /// Candidate entities are found with an avian spatial query over the AABBs of
 /// their selection colliders, which must be on the queried entities themselves
-/// so the returned entities match `GameNpc`/`GameItem`. The npc name is
-/// resolved through the script only when the selection changes, so the
-/// per-frame cost is just the query and the distance scan of its hits.
+/// so the returned entities match `GameNpc`/`GameItem`. The name comes from the
+/// [`DisplayName`] set when the object spawned, so the per-frame cost is just
+/// the query and the distance scan of its hits.
 #[allow(clippy::type_complexity)]
 fn update_selection(
-    gothic_script: Res<ScriptResource>,
     mut selection: ResMut<Selection>,
     spatial_query: SpatialQuery,
     player: Query<(Entity, &GlobalTransform), With<PlayerCharacter>>,
@@ -208,7 +198,7 @@ fn update_selection(
         Option<&GameItem>,
         Option<&GameChest>,
         Option<&GameMob>,
-        Option<&MobBase>,
+        Option<&DisplayName>,
         Has<PlayerCharacter>,
         Has<NpcCorpseMarker>,
         &GlobalTransform,
@@ -250,7 +240,7 @@ fn update_selection(
         if entity == player_entity {
             continue;
         }
-        let Ok((_, npc, item, chest, mob, _base, is_player, is_corpse, tr)) =
+        let Ok((_, npc, item, chest, mob, _display, is_player, is_corpse, tr)) =
             candidates.get(entity)
         else {
             continue;
@@ -289,38 +279,23 @@ fn update_selection(
         return;
     }
 
-    let Ok((_, npc, item, chest, mob, base, _, is_corpse, _)) = candidates.get(entity) else {
+    let Ok((_, npc, item, chest, mob, display, _, is_corpse, _)) = candidates.get(entity) else {
         return;
     };
-    if let Some(item) = item {
+    if item.is_some() {
         selection.kind = Some(SelectionKind::Item);
-        let raw = item.instance_id().value();
-        selection.name = gothic_script
-            .lock()
-            .item_display_name(item.instance_id())
-            .or_else(|| gothic_script.lock().get_name_by_id(raw))
-            .unwrap_or_else(|| raw.to_string());
     } else if chest.is_some() {
         selection.kind = Some(SelectionKind::Chest);
-        selection.name = focus_name(&gothic_script, base);
     } else if mob.is_some() {
         selection.kind = Some(SelectionKind::Mob);
-        selection.name = focus_name(&gothic_script, base);
-    } else if let Some(npc) = npc {
+    } else if npc.is_some() {
         selection.kind = Some(if is_corpse {
             SelectionKind::Corpse
         } else {
             SelectionKind::Npc
         });
-        selection.name = gothic_script
-            .lock()
-            .npc_display_name(npc.instance_id())
-            .unwrap_or_else(|| {
-                gothic_script
-                    .lock()
-                    .call_get_name_instance(npc.instance_id())
-            });
     }
+    selection.name = display.map_or_else(String::new, |name| name.0.clone());
     selection.target = Some(entity);
 }
 
