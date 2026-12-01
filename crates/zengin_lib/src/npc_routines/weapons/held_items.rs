@@ -329,14 +329,14 @@ fn sync_held_items(
             Some(index) => remaining.remove(index),
             None => NpcAttachment::default(),
         };
+        let model_path = item_model_path(gothic_scripts, vfs, item);
         update_attachment(
             commands,
             entities,
             &mut attachment,
             Some(item),
+            model_path,
             Some(slot),
-            gothic_scripts,
-            vfs,
             handles,
             asset_server,
         );

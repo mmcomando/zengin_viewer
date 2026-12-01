@@ -74,7 +74,6 @@ type ChangedWeaponAttachment = Or<(
 #[allow(clippy::too_many_arguments)]
 pub fn update_npc_attachments(
     mut commands: Commands,
-    gothic_scripts: Res<ScriptResource>,
     vfs: Res<ZenginVfs>,
     mut handles: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
@@ -93,19 +92,14 @@ pub fn update_npc_attachments(
         sync_npc_attachments(
             &mut commands,
             entities,
-            &gothic_scripts,
             &vfs,
             &mut handles,
             &asset_server,
             entity,
             slots,
             attachments,
-            equipped
-                .and_then(|equipped| equipped.melee.as_ref())
-                .map(ItemHandle::instance_id),
-            equipped
-                .and_then(|equipped| equipped.ranged.as_ref())
-                .map(ItemHandle::instance_id),
+            equipped.and_then(|equipped| equipped.melee.as_ref()),
+            equipped.and_then(|equipped| equipped.ranged.as_ref()),
             mode.map_or(WeaponMode::Fists, |mode| mode.0),
         );
     }
@@ -117,15 +111,14 @@ pub fn update_npc_attachments(
 fn sync_npc_attachments(
     commands: &mut Commands,
     entities: &Entities,
-    gothic_scripts: &ScriptResource,
     vfs: &ZenginVfs,
     handles: &mut CachedAssetHandles,
     asset_server: &Res<AssetServer>,
     entity: Entity,
     slots: &NpcWeaponSlots,
     attachments: Option<Mut<'_, NpcAttachments>>,
-    melee_item: Option<InstanceId>,
-    ranged_item: Option<InstanceId>,
+    melee_item: Option<&ItemHandle>,
+    ranged_item: Option<&ItemHandle>,
     mode: WeaponMode,
 ) {
     // Work on a plain copy, written back at the end, so the component does not
@@ -136,11 +129,13 @@ fn sync_npc_attachments(
     // on humanoid models, so the kind is resolved from the item's symbol name,
     // not from the slot the model provides
     let ranged_kind = ranged_item
-        .and_then(|item| {
-            let mut script = gothic_scripts.lock();
-            script.get_name_by_id(item.value())
+        .map(|item| {
+            let runtime = item
+                .runtime()
+                .read()
+                .unwrap_or_else(PoisonError::into_inner);
+            runtime.name.to_lowercase()
         })
-        .map(|name| name.to_lowercase())
         .and_then(|name| WeaponKind::from_symbol_name(&name))
         .filter(|kind| *kind != WeaponKind::Melee)
         .unwrap_or(WeaponKind::Bow);
@@ -156,14 +151,15 @@ fn sync_npc_attachments(
         let target_slot = slots
             .slot_for(kind, drawn)
             .filter(|slot| entities.contains(*slot));
+        let item_id = item.map(ItemHandle::instance_id);
+        let model_path = item.and_then(|handle| item_model_path_from_handle(handle, vfs));
         update_attachment(
             commands,
             entities,
             attachment,
-            item,
+            item_id,
+            model_path,
             target_slot,
-            gothic_scripts,
-            vfs,
             handles,
             asset_server,
         );
@@ -183,9 +179,8 @@ pub(super) fn update_attachment(
     entities: &Entities,
     attachment: &mut NpcAttachment,
     item: Option<InstanceId>,
+    model_path: Option<String>,
     target_slot: Option<Entity>,
-    gothic_scripts: &ScriptResource,
-    vfs: &ZenginVfs,
     handles: &mut CachedAssetHandles,
     asset_server: &Res<AssetServer>,
 ) {
@@ -205,7 +200,7 @@ pub(super) fn update_attachment(
         return;
     }
 
-    let Some(path) = item_model_path(gothic_scripts, vfs, item) else {
+    let Some(path) = model_path else {
         // Nothing equipped, or its mesh is unknown
         detach_attachment(commands, entities, attachment);
         return;

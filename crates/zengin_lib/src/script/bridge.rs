@@ -7,6 +7,7 @@ use bevy::prelude::*;
 
 use crate::AppState;
 use crate::GameNpc;
+use crate::ItemHandle;
 use crate::ItemObjectId;
 use crate::PlayerCharacter;
 use crate::gameplay::game_time::{GameTime, advance_game_time};
@@ -547,18 +548,44 @@ enum Equipped {
     Unresolved,
 }
 
+/// One equipped item slot resolved through the index.
+enum ResolvedItem {
+    /// Slot is empty.
+    Empty,
+    /// Resolved handle.
+    Handle(ItemHandle),
+    /// Slot has an item whose handle is not indexed yet.
+    Missing,
+}
+
+fn resolve_item(index: &InstanceIndex, item: Option<ItemObjectId>) -> ResolvedItem {
+    let Some(item) = item else {
+        return ResolvedItem::Empty;
+    };
+    match index.item_handle(item.instance()) {
+        Some(handle) => ResolvedItem::Handle(handle.clone()),
+        None => ResolvedItem::Missing,
+    }
+}
+
 fn equipped_weapon(
     index: &InstanceIndex,
     melee: Option<ItemObjectId>,
     ranged: Option<ItemObjectId>,
 ) -> Equipped {
-    let missing = melee.is_some_and(|id| index.item_handle(id.instance()).is_none())
-        || ranged.is_some_and(|id| index.item_handle(id.instance()).is_none());
-    if missing {
+    let melee = resolve_item(index, melee);
+    let ranged = resolve_item(index, ranged);
+    if matches!(melee, ResolvedItem::Missing) || matches!(ranged, ResolvedItem::Missing) {
         return Equipped::Unresolved;
     }
-    let melee = melee.and_then(|id| index.item_handle(id.instance()).cloned());
-    let ranged = ranged.and_then(|id| index.item_handle(id.instance()).cloned());
+    let melee = match melee {
+        ResolvedItem::Handle(handle) => Some(handle),
+        ResolvedItem::Empty | ResolvedItem::Missing => None,
+    };
+    let ranged = match ranged {
+        ResolvedItem::Handle(handle) => Some(handle),
+        ResolvedItem::Empty | ResolvedItem::Missing => None,
+    };
     if melee.is_none() && ranged.is_none() {
         return Equipped::Empty;
     }
@@ -570,6 +597,7 @@ fn sync_npc_armor(
     mut commands: Commands,
     mut changes: MessageReader<NpcEntitiesChanged>,
     npcs: Query<&NpcArmorItem>,
+    index: Res<InstanceIndex>,
 ) {
     let _perf = perf_debug!();
     for change in changes.read() {
@@ -579,13 +607,28 @@ fn sync_npc_armor(
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .equipment
-            .armor
-            .map(ItemObjectId::instance);
-        for &entity in &change.entities {
-            if npcs.get(entity).ok().map(|current| current.0) == Some(armor) {
+            .armor;
+        let armor = match resolve_item(&index, armor) {
+            ResolvedItem::Missing => {
+                warn_once!("Armor item handle is not indexed yet");
                 continue;
             }
-            commands.entity(entity).try_insert(NpcArmorItem(armor));
+            ResolvedItem::Empty => None,
+            ResolvedItem::Handle(handle) => Some(handle),
+        };
+        let armor_id = armor.as_ref().map(ItemHandle::instance_id);
+        for &entity in &change.entities {
+            let current_id = npcs
+                .get(entity)
+                .ok()
+                .and_then(|current| current.0.as_ref())
+                .map(ItemHandle::instance_id);
+            if current_id == armor_id {
+                continue;
+            }
+            commands
+                .entity(entity)
+                .try_insert(NpcArmorItem(armor.clone()));
         }
     }
 }
@@ -726,7 +769,7 @@ fn seed_npc_components_on_add(
             .entity(entity)
             .try_insert(NpcHealth::new(hitpoints, hitpoints_max));
 
-        let (melee, ranged) = {
+        let (melee, ranged, armor) = {
             let instance = npc
                 .handle()
                 .runtime()
@@ -742,11 +785,23 @@ fn seed_npc_components_on_add(
             commands
                 .entity(entity)
                 .try_insert(NpcWalkMode(instance.live.walk_mode));
-            commands.entity(entity).try_insert(NpcArmorItem(
-                instance.equipment.armor.map(ItemObjectId::instance),
-            ));
-            (instance.equipment.melee, instance.equipment.ranged)
+            (
+                instance.equipment.melee,
+                instance.equipment.ranged,
+                instance.equipment.armor,
+            )
         };
+        match resolve_item(&index, armor) {
+            ResolvedItem::Missing => warn_once!("Armor item handle is not indexed yet"),
+            ResolvedItem::Empty => {
+                commands.entity(entity).try_insert(NpcArmorItem(None));
+            }
+            ResolvedItem::Handle(handle) => {
+                commands
+                    .entity(entity)
+                    .try_insert(NpcArmorItem(Some(handle)));
+            }
+        }
         let equipped = match equipped_weapon(&index, melee, ranged) {
             Equipped::Unresolved => {
                 warn_once!("Equipped weapon item handle is not indexed yet");

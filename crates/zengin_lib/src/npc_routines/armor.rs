@@ -5,19 +5,18 @@ use bevy::ecs::system::SystemParam;
 use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
 use bevy::prelude::*;
 
+use crate::ItemHandle;
 use crate::ZenginVfs;
 use crate::gameplay::objects::NpcModel;
-use crate::loaders::asset_paths::item_model_path;
+use crate::loaders::asset_paths::item_model_path_from_handle;
 use crate::resources::{CachedAssetHandles, ZenGinModelComponent};
-use crate::script::component::ScriptResource;
-use crate::script::symbol_id::InstanceId;
 use crate::visual::model::ZenGinModel;
 use dev_util::perf_debug;
 
 /// Armor equipped by the npc (`EquipItem`/`Mdl_SetVisualBody`), maintained by
 /// the script bridge. Always present, `None` when no armor is equipped.
-#[derive(Component, Clone, Copy)]
-pub struct NpcArmorItem(pub Option<InstanceId>);
+#[derive(Component, Clone)]
+pub struct NpcArmorItem(pub Option<ItemHandle>);
 
 /// Body mesh child of an npc.
 #[derive(Component)]
@@ -29,7 +28,7 @@ pub struct NpcBodyMarker;
 #[derive(Component)]
 pub struct ArmorVisual {
     wearer: Entity,
-    item: InstanceId,
+    item: ItemHandle,
 }
 
 /// Armor whose mesh path could not be resolved, stops the materialize retry.
@@ -50,7 +49,6 @@ type PendingArmorVisuals<'w, 's> = Query<
 /// Asset resources needed to turn an [`ArmorVisual`] into a skinned mesh.
 #[derive(SystemParam)]
 pub struct ArmorAssets<'w> {
-    gothic_scripts: Res<'w, ScriptResource>,
     vfs: Res<'w, ZenginVfs>,
     asset_server: Res<'w, AssetServer>,
     handles: ResMut<'w, CachedAssetHandles>,
@@ -76,7 +74,14 @@ pub fn sync_npc_armor_visual(
         let Ok(armor) = npcs.get(entity) else {
             continue;
         };
-        reconcile_npc_armor(&mut commands, &children, &bodies, &armors, entity, armor.0);
+        reconcile_npc_armor(
+            &mut commands,
+            &children,
+            &bodies,
+            &armors,
+            entity,
+            armor.0.clone(),
+        );
     }
 }
 
@@ -109,8 +114,11 @@ pub fn materialize_armor_visuals(
             continue;
         };
 
-        let Some(path) = item_model_path(&assets.gothic_scripts, &assets.vfs, armor.item) else {
-            warn!("No armor mesh path for item({})", armor.item.value());
+        let Some(path) = item_model_path_from_handle(&armor.item, &assets.vfs) else {
+            warn!(
+                "No armor mesh path for item({})",
+                armor.item.instance_id().value()
+            );
             commands.entity(entity).insert(ArmorVisualFailedMarker);
             continue;
         };
@@ -143,7 +151,7 @@ pub fn materialize_armor_visuals(
         });
         debug!(
             "armor item({}) materialized on npc entity({:?})",
-            armor.item.value(),
+            armor.item.instance_id().value(),
             armor.wearer
         );
     }
@@ -155,7 +163,7 @@ fn reconcile_npc_armor(
     bodies: &Query<(), With<NpcBodyMarker>>,
     armors: &Query<&ArmorVisual>,
     entity: Entity,
-    item: Option<InstanceId>,
+    item: Option<ItemHandle>,
 ) {
     let wearer_children = children.get(entity).ok();
     let body =
@@ -164,7 +172,8 @@ fn reconcile_npc_armor(
         wearer_children.and_then(|children| children.iter().find(|child| armors.contains(*child)));
     let current_item = armor_child
         .and_then(|child| armors.get(child).ok())
-        .map(|armor| armor.item);
+        .map(|armor| armor.item.instance_id());
+    let item_id = item.as_ref().map(ItemHandle::instance_id);
 
     if let Some(body) = body {
         let visibility = if item.is_some() {
@@ -175,7 +184,7 @@ fn reconcile_npc_armor(
         commands.entity(body).insert(visibility);
     }
 
-    if current_item == item {
+    if current_item == item_id {
         return;
     }
     if let Some(child) = armor_child {
@@ -186,6 +195,7 @@ fn reconcile_npc_armor(
     let Some(item) = item else {
         return;
     };
+    let item_id = item.instance_id();
     commands.spawn((
         Visibility::default(),
         Transform::IDENTITY,
@@ -197,6 +207,6 @@ fn reconcile_npc_armor(
     ));
     debug!(
         "armor item({}) equipped on npc entity({entity:?})",
-        item.value()
+        item_id.value()
     );
 }
