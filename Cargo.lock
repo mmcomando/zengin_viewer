@@ -9437,8 +9437,12 @@ name = "zengin_sim"
 version = "0.1.0"
 dependencies = [
  "daedalus_typed",
+ "daedalus_wasm",
  "glam 0.33.12",
+ "rand_mt",
  "serde",
+ "tracing",
+ "wasmtime",
  "zengin_protocol",
 ]
 

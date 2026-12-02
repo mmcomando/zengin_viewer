@@ -1,0 +1,873 @@
+#![allow(clippy::multiple_inherent_impl)]
+
+pub(crate) mod armor;
+pub(crate) mod attitude;
+pub(crate) mod body_state;
+pub(crate) mod entities;
+pub(crate) mod freepoints;
+pub(crate) mod instances;
+pub(crate) mod mobs;
+pub(crate) mod output;
+pub(crate) mod perception;
+pub(crate) mod random;
+pub(crate) mod requests;
+pub(crate) mod strings;
+pub(crate) mod weapons;
+
+pub use body_state::{
+    BS_ITEMINTERACT, BS_LIE, BS_SIT, BS_STAND, MobSchemeLists, body_state_for_scheme,
+    current_body_state, has_body_flag,
+};
+pub use instances::{
+    DialogChoice, DialogRoot, ItemRuntime, NpcCheckInfo, NpcRuntime, RoutineEntry,
+    RoutineFunctions, TALENTS_MAX,
+};
+pub use random::{CombatRandom, ScriptRandom};
+pub use weapons::{ITEM_MAINFLAG_ARMOR, OverlayRequest, WeaponClass, WeaponKind, WeaponMode};
+pub use zengin_protocol::{ActionCommand, DialogLine};
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
+
+use daedalus_typed::TypedRegistry;
+use glam::Vec3;
+use serde::{Deserialize, Serialize};
+use tracing::warn;
+
+use crate::bindings::exports::mmcomando::zengine_scripts::manage::SymbolKind;
+use crate::journal::JournalManager;
+use crate::output::{ScriptOutput, ScriptOutputHandle};
+use crate::string_value::{ShowString, StringCanon};
+use crate::symbol_id::{
+    FunctionId, InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, NpcSymbolId, StringId,
+    SymbolId,
+};
+use crate::tuning::{
+    DEFAULT_SIGHT_RANGE_METERS, FREEPOINT_SEARCH_RADIUS, MAX_AI_USE_DISTANCE, MOB_SEARCH_RADIUS,
+};
+use crate::units::{horizontal_offset, to_world_units};
+use crate::warn_unimplemented;
+
+/// Chapter splash requested by `IntroduceChapter`.
+#[derive(Debug, Clone)]
+pub struct PendingChapterIntro {
+    /// Chapter title.
+    pub title: String,
+    /// Chapter subtitle.
+    pub subtitle: String,
+    /// Background texture short name.
+    pub texture: String,
+    /// Sound short name.
+    pub sound: String,
+    /// Display duration in milliseconds, `<= 0` keeps it open.
+    pub time_ms: i32,
+}
+
+/// Signal that an npc requested `Npc_ExchangeRoutine`: its routine entries are
+/// replaced by the ones created by the `Rtn_{name}_{npcId}` function.
+#[derive(Debug, Clone)]
+pub struct RoutineExchange {
+    /// Npc instance.
+    pub instance_id: InstanceId,
+    /// Routine name with its original case (symbol names compare exactly).
+    pub routine_name: String,
+}
+
+/// `PERC_ASSESSPLAYER` script constant, the perception whose callback
+/// (`b_assessplayer`) starts npc initiated dialogs.
+pub const PERC_ASSESSPLAYER: i32 = 1;
+
+/// `PERC_ASSESSENEMY` script constant, the perception that starts a fight.
+pub const PERC_ASSESSENEMY: i32 = 2;
+
+/// `PERC_ASSESSDAMAGE` script constant, the perception delivered to the victim
+/// of a damage event.
+pub const PERC_ASSESSDAMAGE: i32 = 8;
+
+/// Cosine of the `Npc_CanSeeNpc` ±100° view range.
+const VIEW_CONE_COS: f32 = -0.173_648_18;
+
+/// A mob state assignment scheduled by `Wld_SetMobRoutine`: the mob with
+/// `mob_name` should be switched to `state` when the game time reaches
+/// `hour`:`minute`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MobRoutineEntry {
+    pub hour: i32,
+    pub minute: i32,
+    pub mob_name: String,
+    pub state: i32,
+}
+
+#[derive(Debug, Default)]
+pub struct LoadedState {
+    /// State of every loaded item instance.
+    pub items_instances: HashMap<InstanceId, Arc<RwLock<ItemRuntime>>>,
+    /// State of every loaded npc instance.
+    pub npc_instances: HashMap<NpcObjectId, Arc<RwLock<NpcRuntime>>>,
+    /// Time-of-day mob states registered by `wld_setmobroutine`.
+    pub mob_routines: Vec<MobRoutineEntry>,
+    /// Sub dialog choices keyed by the owning `C_INFO` instance.
+    pub dialog_choices: HashMap<InstanceId, Vec<DialogChoice>>,
+    /// Dialog roots grouped by the npc's source symbol. Built when dialogs are
+    /// loaded, so npcs spawned later (dialogs, replay) still get their roots.
+    pub dialog_roots_by_source: HashMap<NpcSymbolId, Vec<DialogRoot>>,
+}
+
+/// Kind of every loaded symbol, keyed by symbol id. Used to verify typed
+/// symbol ids ([`InstanceId`], [`FunctionId`], [`StringId`]) at conversion
+/// points instead of trusting raw ids. Also holds the contents of static
+/// string literals, loaded once at startup so import handlers never need to
+/// call back into the guest to resolve string content, and the mirror of the
+/// guest `DYN_STRINGS` ring for dynamic string ids.
+#[derive(Debug, Default)]
+pub struct SymbolTable {
+    kinds: HashMap<i32, SymbolKind>,
+    /// Number of symbols, static string ids start after the last symbol id
+    symbols_count: i32,
+    /// Contents of the guest's string pairs, indexed by raw id: ids below
+    /// `symbols_count` hold symbol names, ids above hold static string
+    /// literals. Loaded once at startup so import handlers never need to call
+    /// back into the guest to resolve string content.
+    strings: Vec<String>,
+    /// Raw id of the first `DYN_STRINGS` ring slot, dynamic string ids returned
+    /// by the string-returning externals start here (the guest's `strings_num`).
+    dynamic_strings_base: i32,
+    /// Mirror of the guest `DYN_STRINGS` ring: raw content the host returned
+    /// for each dynamic string slot, in call order which matches the guest ring
+    /// cursor. Slots are overwritten by later dynamic strings, so content
+    /// should be resolved through `string_content` right after the dynamic
+    /// string was created.
+    dynamic_strings: Vec<Vec<u8>>,
+    /// Total number of dynamic strings recorded so far, mirrors the guest's
+    /// unbounded `dyn_strings_next_slot` cursor. `dynamic_strings` only stores
+    /// the ring slots, so its length stops growing at `DYN_STRINGS_SLOTS_NUM`
+    /// and cannot be used to derive the current slot.
+    dynamic_strings_recorded: u64,
+    /// Symbol ids by lowercased name, for host functions which receive a
+    /// symbol name as a script string argument.
+    names: HashMap<String, i32>,
+}
+
+/// Number of `DYN_STRINGS` ring slots, must match the guest (`base_module.wat`)
+const DYN_STRINGS_SLOTS_NUM: usize = 64;
+
+impl SymbolTable {
+    pub fn new(kinds: HashMap<i32, SymbolKind>, symbols_count: i32, strings: Vec<String>) -> Self {
+        let names = strings
+            .iter()
+            .take(usize::try_from(symbols_count).unwrap_or_default())
+            .enumerate()
+            .map(|(index, name)| (name.to_lowercase(), index as i32))
+            .collect();
+        Self {
+            kinds,
+            symbols_count,
+            dynamic_strings_base: strings.len() as i32,
+            strings,
+            dynamic_strings: Vec::new(),
+            dynamic_strings_recorded: 0,
+            names,
+        }
+    }
+
+    fn verified(&self, raw: i32, expected: SymbolKind) -> Option<SymbolId> {
+        match self.kinds.get(&raw) {
+            Some(kind) if *kind == expected => SymbolId::new(raw),
+            _ => None,
+        }
+    }
+
+    /// Resolves a raw script value to a script handle. Object ids are returned
+    /// as-is; instance symbol ids are returned as their raw symbol value so the
+    /// caller can resolve the bound object through the registry.
+    pub fn instance(&self, raw: i32) -> Option<InstanceId> {
+        if InstanceId::is_object(raw) {
+            return InstanceId::new(raw);
+        }
+        let symbol = self.verified(raw, SymbolKind::Instance)?;
+        InstanceId::new(symbol.value())
+    }
+
+    /// Verifies that a raw value is an instance symbol id (not an object id).
+    pub fn instance_symbol(&self, raw: i32) -> Option<SymbolId> {
+        if InstanceId::is_object(raw) {
+            return None;
+        }
+        self.verified(raw, SymbolKind::Instance)
+    }
+
+    /// Daedalus callables are not only `function` symbols: instance and
+    /// prototype symbols carry executable code too (e.g. `init_newworld`
+    /// or dialog info functions are instances)
+    pub fn function(&self, raw: i32) -> Option<FunctionId> {
+        match self.kinds.get(&raw) {
+            Some(SymbolKind::Function | SymbolKind::Instance | SymbolKind::Prototype) => {
+                SymbolId::new(raw).map(FunctionId::from_symbol)
+            }
+            _ => None,
+        }
+    }
+
+    /// Name of a symbol by its raw id (ids below `symbols_count`), `None`
+    /// when the id is out of range. Reads the preloaded string table, so it is
+    /// safe to call from import handlers (no guest re-entry).
+    pub fn symbol_name(&self, raw: i32) -> Option<String> {
+        if raw < 0 || raw >= self.symbols_count {
+            return None;
+        }
+        self.string_content(raw)
+    }
+
+    /// Raw symbol id of a lowercased symbol name, `None` when the name is
+    /// unknown. Safe to call from import handlers (no guest re-entry).
+    pub fn symbol_id_by_name(&self, name: &str) -> Option<i32> {
+        self.names.get(name).copied()
+    }
+
+    /// String literals are not symbols, their ids are indices into the strings
+    /// table placed after all symbol ids. The id may also point at a
+    /// `DYN_STRINGS` ring slot (a result of `concatstrings` and friends), whose
+    /// content is overwritten by later dynamic strings — resolving content
+    /// through `string_content` right away is always correct, caching the raw
+    /// id for later is only safe for genuinely static strings.
+    pub fn string(&self, raw: i32) -> Option<StringId> {
+        if raw < self.symbols_count {
+            return None;
+        }
+        StringId::new(raw)
+    }
+
+    /// Whether a string id points at the dynamic `DYN_STRINGS` ring instead of
+    /// the static table. Dynamic content is overwritten by later calls, so such
+    /// ids must not be persisted.
+    pub fn is_dynamic_string_id(&self, raw: i32) -> bool {
+        raw >= self.dynamic_strings_base
+    }
+
+    /// Records the content a string-returning external returned, keeping the
+    /// mirror ring in sync with the guest ring cursor. Must be called exactly
+    /// once per string-returning external invocation, in call order.
+    pub fn record_dynamic_string(&mut self, content: Vec<u8>) {
+        let slot = (self.dynamic_strings_recorded % DYN_STRINGS_SLOTS_NUM as u64) as usize;
+        match self.dynamic_strings.get_mut(slot) {
+            Some(entry) => *entry = content,
+            None => self.dynamic_strings.push(content),
+        }
+        self.dynamic_strings_recorded += 1;
+    }
+
+    /// Raw bytes of a string id of either kind: static table entry or
+    /// `DYN_STRINGS` ring slot
+    pub fn string_bytes(&self, raw: i32) -> Option<Vec<u8>> {
+        if raw >= self.dynamic_strings_base {
+            let slot = (raw - self.dynamic_strings_base) as usize;
+            return self.dynamic_strings.get(slot).cloned();
+        }
+        self.strings
+            .get(raw.max(0) as usize)
+            .map(|el| el.as_bytes().to_vec())
+    }
+
+    /// Content of the string table entry `raw` (symbol name, static string
+    /// literal or dynamic ring slot), `None` when the id is out of range. Empty
+    /// strings are valid values: scripts pass `""` on purpose (e.g. no head
+    /// model for animals), so callers decide whether an empty content means
+    /// "absent". Dynamic content reflects the current ring slot value, so it
+    /// should be resolved right after the dynamic string was created.
+    pub fn string_content(&self, raw: i32) -> Option<String> {
+        let bytes = self.string_bytes(raw)?;
+        Some(String::from_utf8_lossy(&bytes).into_owned())
+    }
+}
+
+/// Way-net freepoint mirrored for the freepoint host functions.
+#[derive(Debug, Clone)]
+pub struct ScriptFreePoint {
+    /// Lowercased name.
+    pub name: String,
+    /// World position, Bevy units (meters).
+    pub position: Vec3,
+}
+
+/// Interactive mob mirrored from the world for the mob host functions.
+#[derive(Debug, Clone)]
+pub struct ScriptMob {
+    /// World position, Bevy units (meters).
+    pub position: Vec3,
+    /// Every interaction point is taken.
+    pub occupied: bool,
+    /// State applied by `Wld_SetMobRoutine`.
+    pub state: i32,
+}
+
+#[derive(Default)]
+pub struct ImportCallState {
+    /// Typed models of the G2 script classes which have one.
+    pub typed: TypedRegistry,
+    /// Symbol ids of the well known instance variables, resolved when the
+    /// symbol table is loaded.
+    pub well_known_symbols: WellKnownSymbols,
+    pub loaded_state: LoadedState,
+    pub close_dialog: bool,
+    /// A dialog session is open (`InfoManager_HasFinished`).
+    pub dialog_active: bool,
+    /// Kind of every symbol, used to verify typed symbol ids
+    pub symbol_table: SymbolTable,
+    /// Requests for the world, queued without touching Bevy types.
+    pub output: ScriptOutputHandle,
+    pub pending: PendingChanges,
+    /// Instance id of the player (`PC_Hero`), set by the world spawn.
+    pub player_instance: Option<InstanceId>,
+    /// Clock shared with the ECS (`Wld_GetDay`, `Wld_IsTime`, refuse talk).
+    pub clock: ScriptClock,
+    /// Journal (quest log) topics, filled by the `Log_*` host functions.
+    pub journal: JournalManager,
+    /// Guild to guild attitude matrix (`Wld_SetGuildAttitude`).
+    pub guild_attitudes: HashMap<(i32, i32), i32>,
+    /// Perception ranges in engine units (`Perc_SetRange`), set once by the
+    /// script `initperceptions` at world load.
+    pub perc_ranges: HashMap<i32, i32>,
+    /// Objects whose instance init body still has to run. Created inside a guest
+    /// import, executed at the next safe host-side point.
+    pub pending_instance_inits: Vec<InstanceId>,
+    /// Cached `Npc_CheckInfo` answers per npc. Refreshed before script calls
+    /// which consult it.
+    pub check_info: HashMap<InstanceId, NpcCheckInfo>,
+    /// World position of every waypoint/freepoint by lowercased name, filled at
+    /// world load (`Npc_GetDistToWP`).
+    pub way_points: HashMap<String, Vec3>,
+    /// Interactive mobs by lowercased scheme, refreshed by the world side when
+    /// the mob set or their occupancy changes.
+    pub mobs: HashMap<String, Vec<ScriptMob>>,
+    /// Container contents by lowercased vob name (`Mob_HasItems`), refreshed by
+    /// the world side when the chests spawn or their loot changes. Unnamed
+    /// chests are absent, the engine cannot look them up either.
+    pub containers: HashMap<String, Vec<(ItemSymbolId, i32)>>,
+    /// Way-net freepoints, filled at world load.
+    pub freepoints: Vec<ScriptFreePoint>,
+    /// Npc currently heading to or standing on a freepoint, by point name.
+    pub freepoint_users: HashMap<String, InstanceId>,
+    /// Freepoint the npc is currently using, by npc instance.
+    pub npc_freepoint: HashMap<InstanceId, String>,
+    /// Generator backing `Hlp_Random`.
+    pub rng: ScriptRandom,
+    /// Generator for combat rolls, kept separate so damage does not shift the
+    /// script random stream.
+    pub combat_rng: CombatRandom,
+}
+
+/// Game clock shared between the ECS and the script host. The ECS updates the
+/// atomics every frame, the host reads them without taking the script mutex.
+#[derive(Clone, Default)]
+pub struct ScriptClock {
+    game_day: Arc<AtomicU32>,
+    game_minutes_of_day: Arc<AtomicU32>,
+    world_seconds: Arc<AtomicU64>,
+}
+
+impl ScriptClock {
+    pub fn set_game_day(&self, day: u32) {
+        self.game_day.store(day, Ordering::Relaxed);
+    }
+
+    pub fn game_day(&self) -> u32 {
+        self.game_day.load(Ordering::Relaxed)
+    }
+
+    pub fn set_game_minutes_of_day(&self, minutes: u32) {
+        self.game_minutes_of_day.store(minutes, Ordering::Relaxed);
+    }
+
+    pub fn game_minutes_of_day(&self) -> u32 {
+        self.game_minutes_of_day.load(Ordering::Relaxed)
+    }
+
+    pub fn set_world_seconds(&self, seconds: f64) {
+        self.world_seconds
+            .store(seconds.to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn world_seconds(&self) -> f64 {
+        f64::from_bits(self.world_seconds.load(Ordering::Relaxed))
+    }
+}
+
+pub use crate::ScriptSignals;
+
+/// Symbol ids of the well known daedalus instance variables, resolved once when
+/// the symbol table is loaded. `None` when the script does not declare them.
+#[derive(Debug, Default, Clone, Copy)]
+#[allow(
+    clippy::struct_field_names,
+    reason = "Fields name the well known daedalus instance variables"
+)]
+pub struct WellKnownSymbols {
+    pub self_symbol: Option<i32>,
+    pub other_symbol: Option<i32>,
+    pub victim_symbol: Option<i32>,
+    pub item_symbol: Option<i32>,
+    pub hero_symbol: Option<i32>,
+}
+
+/// Changes and requests queued by the script vm, see [`ImportCallState::pending`].
+#[derive(Default)]
+pub struct PendingChanges {
+    /// `Npc_ExchangeRoutine` requests produced by the script.
+    pub routine_exchanges: Vec<RoutineExchange>,
+    /// Chapter splash requested by `IntroduceChapter`, at most one pending at a
+    /// time (a later request replaces an undrained one).
+    pub chapter_intro: Option<PendingChapterIntro>,
+    /// Npc instances whose data was edited since the last drain, deduplicated
+    /// so one frame produces at most one message per instance.
+    pub npc_changed: BTreeSet<InstanceId>,
+    /// Item instances whose data was edited since the last drain.
+    pub item_changed: BTreeSet<InstanceId>,
+    /// Npc instances whose hitpoints reached zero through `Npc_ChangeAttribute`,
+    /// with the engine's last hitter as killer. Deduplicated; the first request
+    /// wins.
+    pub npc_deaths: BTreeMap<InstanceId, Option<InstanceId>>,
+    /// Dialog lines produced by `AI_Output` and drained by the dialog flow.
+    pub dialog_lines: Vec<DialogLine>,
+}
+
+impl ImportCallState {
+    /// Localized display name of an item object, falling back to the object id.
+    pub fn inventory_display_name(&self, item: ItemObjectId) -> String {
+        self.loaded_state
+            .items_instances
+            .get(&item.instance())
+            .and_then(|runtime| {
+                runtime
+                    .read()
+                    .ok()
+                    .map(|runtime| runtime.display_name.clone())
+            })
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| item.instance().value().to_string())
+    }
+
+    /// Stable key of a dialog info's `Info_AddChoice` list: its source symbol,
+    /// so script calls (symbol) and dialog roots (object) share one list.
+    pub(crate) fn info_choice_key(&self, info: InstanceId) -> Option<InstanceId> {
+        let raw = info.raw_u32();
+        let source = self
+            .typed
+            .source_of(raw)
+            .or_else(|| self.typed.is_instance_symbol(raw).then_some(raw))?;
+        InstanceId::from_raw_u32(source)
+    }
+
+    /// Lowercased name of the way point nearest to the npc position, `None`
+    /// when the npc has no known position or the way net has no waypoints
+    pub fn nearest_way_point(&self, npc: i32) -> Option<String> {
+        let npc = self.symbol_table.instance(npc)?;
+        let position = self.npc_state(npc)?.live.position?;
+        let (name, _) = self.way_points.iter().min_by(|left, right| {
+            let (da, db) = (
+                (left.1 - position).length_squared(),
+                (right.1 - position).length_squared(),
+            );
+            da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+        })?;
+        Some(name.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::instances::{NpcLiveState, NpcRoutineState};
+    use super::*;
+
+    /// The guest ring cursor keeps counting past the 64 ring slots, the mirror
+    /// must wrap the same way instead of writing every later string to slot 0
+    #[test]
+    fn dynamic_string_ring_wraps_like_the_guest_cursor() {
+        let strings = vec!["symbol".to_owned(), "first_literal".to_owned()];
+        let mut table = SymbolTable::new(HashMap::new(), 1, strings);
+        let base = 2;
+
+        for index in 0..(DYN_STRINGS_SLOTS_NUM + 5) {
+            table.record_dynamic_string(index.to_string().into_bytes());
+        }
+
+        // Newest string landed in ring slot `recorded % SLOTS_NUM`
+        let newest = DYN_STRINGS_SLOTS_NUM + 4;
+        let slot = newest % DYN_STRINGS_SLOTS_NUM;
+        assert_eq!(
+            table.string_content((base + slot) as i32),
+            Some(newest.to_string())
+        );
+    }
+
+    #[test]
+    fn nearest_free_mob_skips_occupied_and_distant_mobs() {
+        let mobs = [
+            ScriptMob {
+                position: Vec3::new(2.0, 0.0, 0.0),
+                occupied: true,
+                state: 0,
+            },
+            ScriptMob {
+                position: Vec3::new(3.0, 0.0, 0.0),
+                occupied: false,
+                state: 1,
+            },
+            ScriptMob {
+                position: Vec3::new(20.0, 0.0, 0.0),
+                occupied: false,
+                state: 0,
+            },
+        ];
+
+        let mob = mobs::nearest_free_mob(&mobs, Vec3::ZERO).expect("a free mob is in range");
+
+        assert_eq!(mob.state, 1);
+    }
+
+    #[test]
+    fn container_item_count_resolves_by_name_and_item() {
+        let mut state = ImportCallState::default();
+        let gold = ItemSymbolId::new(10).expect("valid id");
+        let bread = ItemSymbolId::new(11).expect("valid id");
+        state
+            .containers
+            .insert("chest_lobart".to_string(), vec![(gold, 2), (bread, 1)]);
+
+        assert_eq!(state.container_item_count("chest_lobart", gold), 2);
+        assert_eq!(state.container_item_count("chest_lobart", bread), 1);
+        assert_eq!(
+            state.container_item_count("chest_lobart", ItemSymbolId::new(12).unwrap()),
+            0
+        );
+        assert_eq!(state.container_item_count("chest_rukhars", gold), 0);
+    }
+
+    #[test]
+    fn nearest_free_mob_is_none_without_a_mob_in_range() {
+        let mobs = [ScriptMob {
+            position: Vec3::new(20.0, 0.0, 0.0),
+            occupied: false,
+            state: 0,
+        }];
+
+        assert!(mobs::nearest_free_mob(&mobs, Vec3::ZERO).is_none());
+    }
+
+    fn insert_npc(
+        state: &mut ImportCallState,
+        id: i32,
+        position: Vec3,
+        dead: bool,
+        current_state: Option<FunctionId>,
+    ) -> InstanceId {
+        let id = InstanceId::new(InstanceId::FIRST + id).expect("valid id");
+        let key = NpcObjectId::from_instance(id).expect("object id");
+        state.loaded_state.npc_instances.insert(
+            key,
+            Arc::new(RwLock::new(NpcRuntime {
+                live: NpcLiveState {
+                    position: Some(position),
+                    dead,
+                    ..Default::default()
+                },
+                routine: NpcRoutineState {
+                    current_state,
+                    ..Default::default()
+                },
+                ..Default::default()
+            })),
+        );
+        id
+    }
+
+    #[test]
+    fn nearest_npc_picks_the_closest_live_match() {
+        let mut state = ImportCallState::default();
+        let source = insert_npc(&mut state, 1, Vec3::ZERO, false, None);
+        insert_npc(&mut state, 2, Vec3::new(5.0, 0.0, 0.0), false, None);
+        let near = insert_npc(&mut state, 3, Vec3::new(2.0, 0.0, 0.0), false, None);
+        insert_npc(&mut state, 4, Vec3::new(1.0, 0.0, 0.0), true, None);
+
+        let found = state.nearest_npc(source, 10.0, None, None, None, false);
+
+        assert_eq!(found, Some(near));
+    }
+
+    #[test]
+    fn nearest_npc_applies_instance_state_and_radius_filters() {
+        let mut state = ImportCallState::default();
+        let source = insert_npc(&mut state, 1, Vec3::ZERO, false, None);
+        let state_fn = FunctionId::new(10).expect("valid id");
+        let other_state = FunctionId::new(11).expect("valid id");
+        let matching = insert_npc(
+            &mut state,
+            2,
+            Vec3::new(3.0, 0.0, 0.0),
+            false,
+            Some(state_fn),
+        );
+        let closest = insert_npc(
+            &mut state,
+            3,
+            Vec3::new(1.0, 0.0, 0.0),
+            false,
+            Some(other_state),
+        );
+        insert_npc(
+            &mut state,
+            4,
+            Vec3::new(50.0, 0.0, 0.0),
+            false,
+            Some(state_fn),
+        );
+
+        assert_eq!(
+            state.nearest_npc(source, 10.0, None, Some(state_fn), None, false),
+            Some(matching)
+        );
+        assert_eq!(
+            state.nearest_npc(
+                source,
+                10.0,
+                Some(closest.value() as u32),
+                None,
+                None,
+                false
+            ),
+            Some(closest)
+        );
+        assert_eq!(
+            state.nearest_npc(source, 0.5, None, None, None, false),
+            None
+        );
+        assert_eq!(
+            state.nearest_npc(source, 10.0, None, None, None, false),
+            Some(closest)
+        );
+    }
+
+    #[test]
+    fn nearest_npc_can_exclude_the_player() {
+        let mut state = ImportCallState::default();
+        let source = insert_npc(&mut state, 1, Vec3::ZERO, false, None);
+        let player = insert_npc(&mut state, 2, Vec3::new(1.0, 0.0, 0.0), false, None);
+        let npc = insert_npc(&mut state, 3, Vec3::new(4.0, 0.0, 0.0), false, None);
+        state.player_instance = Some(player);
+
+        assert_eq!(
+            state.nearest_npc(source, 10.0, None, None, None, false),
+            Some(player)
+        );
+        assert_eq!(
+            state.nearest_npc(source, 10.0, None, None, None, true),
+            Some(npc)
+        );
+    }
+
+    #[test]
+    fn nearest_npc_breaks_ties_by_instance_id() {
+        let mut state = ImportCallState::default();
+        let source = insert_npc(&mut state, 1, Vec3::ZERO, false, None);
+        let low = insert_npc(&mut state, 2, Vec3::new(0.0, 0.0, 3.0), false, None);
+        insert_npc(&mut state, 3, Vec3::new(3.0, 0.0, 0.0), false, None);
+
+        assert_eq!(
+            state.nearest_npc(source, 10.0, None, None, None, false),
+            Some(low)
+        );
+    }
+
+    #[test]
+    fn freepoint_selection_is_nearest_free_and_can_skip_the_current_point() {
+        let mut state = ImportCallState::default();
+        let npc = InstanceId::new(InstanceId::FIRST + 1).expect("valid id");
+        let other = InstanceId::new(InstanceId::FIRST + 2).expect("valid id");
+        let key = NpcObjectId::from_instance(npc).expect("object id");
+        state.loaded_state.npc_instances.insert(
+            key,
+            Arc::new(RwLock::new(NpcRuntime {
+                live: NpcLiveState {
+                    position: Some(Vec3::ZERO),
+                    ..Default::default()
+                },
+                ..Default::default()
+            })),
+        );
+        state.freepoints = vec![
+            ScriptFreePoint {
+                name: "fp_near_a".to_string(),
+                position: Vec3::new(1.0, 0.0, 0.0),
+            },
+            ScriptFreePoint {
+                name: "fp_near_b".to_string(),
+                position: Vec3::new(3.0, 0.0, 0.0),
+            },
+            ScriptFreePoint {
+                name: "fp_far".to_string(),
+                position: Vec3::new(50.0, 0.0, 0.0),
+            },
+        ];
+
+        let nearest = state
+            .available_freepoint(npc, "fp_", false)
+            .map(|point| point.name.clone());
+        assert_eq!(nearest.as_deref(), Some("fp_near_a"));
+
+        state.freepoint_users.insert("fp_near_a".to_string(), other);
+        let nearest = state
+            .available_freepoint(npc, "fp_", false)
+            .map(|point| point.name.clone());
+        assert_eq!(nearest.as_deref(), Some("fp_near_b"));
+
+        state.assign_freepoint(npc, "fp_near_b");
+        assert!(state.available_freepoint(npc, "fp_", true).is_none());
+        assert!(state.available_freepoint(npc, "fp_", false).is_some());
+    }
+
+    #[test]
+    fn enemy_selection_uses_the_attitude_toward_the_player() {
+        use crate::host::{ATT_FRIENDLY, ATT_HOSTILE};
+
+        let mut state = ImportCallState::default();
+        let npc = insert_npc(&mut state, 1, Vec3::ZERO, false, None);
+        let player = insert_npc(&mut state, 2, Vec3::new(5.0, 0.0, 0.0), false, None);
+        state.player_instance = Some(player);
+        state.perc_ranges.insert(PERC_ASSESSENEMY, 2000);
+
+        state.npc_state_mut(npc).social.attitude = Some(ATT_HOSTILE);
+        assert_eq!(state.nearest_enemy(npc), Some(player));
+
+        state.npc_state_mut(npc).social.attitude = Some(ATT_FRIENDLY);
+        assert_eq!(state.nearest_enemy(npc), None);
+    }
+
+    #[test]
+    fn enemy_selection_skips_dead_and_distant_npcs() {
+        use crate::host::ATT_HOSTILE;
+
+        let mut state = ImportCallState::default();
+        let npc = insert_npc(&mut state, 1, Vec3::ZERO, false, None);
+        let player = insert_npc(&mut state, 2, Vec3::new(50.0, 0.0, 0.0), false, None);
+        state.player_instance = Some(player);
+        state.perc_ranges.insert(PERC_ASSESSENEMY, 1000);
+        state.npc_state_mut(npc).social.attitude = Some(ATT_HOSTILE);
+
+        assert_eq!(state.nearest_enemy(npc), None);
+
+        state.npc_state_mut(player).live.position = Some(Vec3::new(5.0, 0.0, 0.0));
+        assert_eq!(state.nearest_enemy(npc), Some(player));
+
+        state.npc_state_mut(player).live.dead = true;
+        assert_eq!(state.nearest_enemy(npc), None);
+    }
+
+    #[test]
+    fn enemy_selection_uses_the_cached_sight_set() {
+        use crate::host::ATT_HOSTILE;
+
+        let mut state = ImportCallState::default();
+        let npc = insert_npc(&mut state, 1, Vec3::ZERO, false, None);
+        let player = insert_npc(&mut state, 2, Vec3::new(5.0, 0.0, 0.0), false, None);
+        state.player_instance = Some(player);
+        state.perc_ranges.insert(PERC_ASSESSENEMY, 2000);
+        state.npc_state_mut(npc).social.attitude = Some(ATT_HOSTILE);
+
+        state.npc_state_mut(npc).perception.seen = Some(HashSet::new());
+        assert_eq!(state.nearest_enemy(npc), None);
+
+        state.npc_state_mut(npc).perception.seen = Some(HashSet::from([player]));
+        assert_eq!(state.nearest_enemy(npc), Some(player));
+
+        // No cache: an npc away from the player falls back to distance only.
+        state.npc_state_mut(npc).perception.seen = None;
+        assert_eq!(state.nearest_enemy(npc), Some(player));
+    }
+
+    #[test]
+    fn visibility_refresh_applies_the_sight_test_and_range() {
+        let mut state = ImportCallState::default();
+        let npc = insert_npc(&mut state, 1, Vec3::ZERO, false, None);
+        let behind_wall = insert_npc(&mut state, 2, Vec3::new(-3.0, 0.0, 0.0), false, None);
+        let in_sight = insert_npc(&mut state, 3, Vec3::new(3.0, 0.0, 0.0), false, None);
+        let far = insert_npc(&mut state, 4, Vec3::new(100.0, 0.0, 0.0), false, None);
+
+        // A wall at x = 0.
+        state.refresh_visibility(npc, &mut |_, target| target.x < 0.0);
+
+        assert_eq!(state.cached_sight(npc, in_sight), Some(true));
+        assert_eq!(state.cached_sight(npc, behind_wall), Some(false));
+        assert_eq!(state.cached_sight(npc, far), Some(false));
+    }
+
+    #[test]
+    fn visibility_refresh_skips_dead_and_positionless_npcs() {
+        let mut state = ImportCallState::default();
+        let npc = insert_npc(&mut state, 1, Vec3::ZERO, false, None);
+        let dead = insert_npc(&mut state, 2, Vec3::new(1.0, 0.0, 0.0), true, None);
+        let unspawned = insert_npc(&mut state, 3, Vec3::new(2.0, 0.0, 0.0), false, None);
+        state.npc_state_mut(unspawned).live.position = None;
+
+        state.refresh_visibility(npc, &mut |_, _| false);
+
+        assert_eq!(state.cached_sight(npc, dead), Some(false));
+        assert_eq!(state.cached_sight(npc, unspawned), Some(false));
+    }
+
+    #[test]
+    fn view_cone_limits_non_free_sight() {
+        let mut state = ImportCallState::default();
+        let npc = insert_npc(&mut state, 1, Vec3::ZERO, false, None);
+        let front = insert_npc(&mut state, 2, Vec3::new(0.0, 0.0, 3.0), false, None);
+        let behind = insert_npc(&mut state, 3, Vec3::new(0.0, 0.0, -3.0), false, None);
+        state.npc_state_mut(npc).live.facing = Some(Vec3::Z);
+
+        assert!(state.in_view_cone(npc, front));
+        assert!(!state.in_view_cone(npc, behind));
+
+        // Unknown facing: the cone never hides the target.
+        state.npc_state_mut(npc).live.facing = None;
+        assert!(state.in_view_cone(npc, behind));
+    }
+
+    #[test]
+    fn can_see_applies_the_cone_only_without_free_los() {
+        let mut state = ImportCallState::default();
+        let npc = insert_npc(&mut state, 1, Vec3::ZERO, false, None);
+        let behind = insert_npc(&mut state, 2, Vec3::new(0.0, 0.0, -3.0), false, None);
+        state.npc_state_mut(npc).live.facing = Some(Vec3::Z);
+        state.npc_state_mut(npc).perception.seen = Some(HashSet::from([behind]));
+
+        assert!(!state.can_see(npc, behind, false));
+        assert!(state.can_see(npc, behind, true));
+    }
+
+    #[test]
+    fn guild_attitude_table_is_read_as_a_square_matrix() {
+        use daedalus_typed::{SymbolDecl, SymbolKind};
+
+        let mut registry = TypedRegistry::new();
+        let symbol = registry.add_symbol(SymbolDecl {
+            name: "gil_attitudes",
+            kind: SymbolKind::Int,
+            is_const: true,
+            is_class_member: false,
+            address_or_offset: 0,
+            element_count: 4,
+            has_function: false,
+            parent: None,
+        });
+        registry.finish();
+        registry.write_values(symbol, &[0, 3, 2, 3]);
+
+        let mut state = ImportCallState {
+            typed: registry,
+            ..Default::default()
+        };
+        state.exchange_guild_attitudes(symbol);
+
+        assert_eq!(state.guild_attitudes.get(&(0, 1)), Some(&3));
+        assert_eq!(state.guild_attitudes.get(&(1, 0)), Some(&2));
+        assert_eq!(state.guild_attitudes.len(), 4);
+    }
+}

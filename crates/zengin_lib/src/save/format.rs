@@ -116,44 +116,7 @@ impl SaveGame {
     }
 }
 
-/// Script-owned part of a save, collected under one script lock.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ScriptSnapshot {
-    pub globals: Vec<SavedValues>,
-    pub instances: Vec<SavedValues>,
-    /// Instance symbol name -> bound object id.
-    pub bindings: Vec<SavedBinding>,
-    /// The routine field of `NpcRuntime` is skipped by serde and rebuilt on
-    /// load, so only mutable non-routine state is persisted.
-    pub npc_runtimes: Vec<(InstanceId, NpcRuntime)>,
-    pub item_runtimes: Vec<(InstanceId, ItemRuntime)>,
-    pub journal: Vec<JournalTopic>,
-    pub guild_attitudes: Vec<SavedGuildAttitude>,
-    pub mob_routines: Vec<MobRoutineEntry>,
-}
-
-/// Raw words of one global symbol or one runtime object.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SavedValues {
-    pub id: i32,
-    pub name: String,
-    pub values: Vec<i32>,
-}
-
-/// Binding of an instance symbol to a runtime object, persisted by symbol and
-/// object id.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SavedBinding {
-    pub symbol: String,
-    pub object: i32,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SavedGuildAttitude {
-    pub guild_a: i32,
-    pub guild_b: i32,
-    pub attitude: i32,
-}
+pub use zengin_sim::{SavedBinding, SavedGuildAttitude, SavedValues, ScriptSnapshot};
 
 /// One live world entity. The set of `Some` payloads describes what the entity
 /// is, so the format never names entity kinds; each payload is the serialized

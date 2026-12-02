@@ -21,6 +21,16 @@ use super::component::ScriptResource;
 use super::manager::ScriptManager;
 use super::symbol_id::{FunctionId, InstanceId};
 
+/// Runs the `g_picklock` hook on the worker thread.
+pub(crate) fn send_picklock(
+    worker: &ScriptCallWorker,
+    player: InstanceId,
+    success: bool,
+    broken: bool,
+) {
+    worker.call_instance_arg2("g_picklock", player, i32::from(success), i32::from(broken));
+}
+
 /// A script function to run on the worker thread.
 #[derive(Debug, Clone)]
 pub struct CallScriptFunctMessage {

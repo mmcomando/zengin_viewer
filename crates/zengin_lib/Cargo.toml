@@ -45,4 +45,4 @@ rand_mt = "6.1.0"
 
 [features]
 # Logs per-function timing through `perf_debug!`. No-op when disabled.
-debug_perf = ["dev_util/debug_perf"]
+debug_perf = ["dev_util/debug_perf", "zengin_sim/debug_perf"]

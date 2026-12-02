@@ -42,8 +42,9 @@ pub use health::NpcHealth;
 pub use overlay::overlay_scheme;
 pub use overlay::{AnimationFiles, NpcOverlay, NpcTalentOverlay, talent_overlay};
 pub use routines::{
-    NPC_BODY_Y_OFFSET, NpcLookAt, NpcPath, NpcRoutineSchedule, NpcWalkMode, WayPoints,
-    has_animation, queue_named_animation, queue_root_motion_animation, queue_stand_animation,
+    NPC_BODY_Y_OFFSET, NpcLookAt, NpcPath, NpcRoutineSchedule, NpcWalkMode, RoutineEntry,
+    WayPoints, has_animation, queue_named_animation, queue_root_motion_animation,
+    queue_stand_animation,
 };
 pub use weapons::{NpcEquippedWeapon, NpcWeaponMode, NpcWeaponSlots};
 

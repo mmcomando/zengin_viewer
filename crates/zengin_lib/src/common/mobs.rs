@@ -13,9 +13,6 @@ pub const MOB_SEARCH_RADIUS: f32 = 10.0;
 /// freepoint, in world units (meters).
 pub const MAX_AI_USE_DISTANCE: f32 = 1.5;
 
-/// Radius within which an npc may pick a freepoint.
-pub const FREEPOINT_SEARCH_RADIUS: f32 = 8.2;
-
 /// Attachment point of an interactive mob (`ZS_POS*` node of its mesh).
 #[allow(dead_code)] // consumed by the mob use action
 #[derive(Debug, Default, Clone, Reflect)]

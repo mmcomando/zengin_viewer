@@ -158,7 +158,9 @@ fn npc_details(
         collapsible_debug(ui, "Stats", stats);
     }
     reflect_component(ui, details.npc_health, type_registry, "Health");
-    reflect_component(ui, details.npc_weapon_mode, type_registry, "Weapon mode");
+    if let Some(mode) = details.npc_weapon_mode {
+        collapsible_debug(ui, "Weapon mode", mode);
+    }
     if let Some(equipped) = details.npc_equipped_weapon {
         egui::CollapsingHeader::new("Equipped")
             .id_salt("npc_equipped")

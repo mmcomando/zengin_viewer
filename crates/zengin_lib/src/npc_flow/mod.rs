@@ -13,12 +13,13 @@ use crate::npc_actions::{
     AttackAction, ExecutingActionMarker, GoToNpcAction, GoToWaypointAction, StandUpAction,
     UseItemStateAction, UseMobAction, WaitAction,
 };
+use crate::npc_routines::RoutineEntry;
 use crate::script::async_runtime::{ActionCommand, NpcEvent, ScriptFlowRuntime};
 use crate::script::bridge::ScriptOutputFlush;
 use crate::script::state::{
     AlignToWpChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange, GotoNpcChange,
-    NpcFlowCommand, NpcFlowMessage, RoutineEntry, StandUpChange, StartStateChange,
-    UseItemStateChange, UseMobChange, WaitChange,
+    NpcFlowCommand, NpcFlowMessage, StandUpChange, StartStateChange, UseItemStateChange,
+    UseMobChange, WaitChange,
 };
 use crate::script::string_value::StringCanon;
 use crate::script::symbol_id::{FunctionId, InstanceId};
@@ -156,7 +157,7 @@ fn spawn_npc_flows(
             instance,
             NpcEvent::Activated {
                 entity,
-                entry: entry.cloned(),
+                entry: entry.map(|entry| entry.0.clone()),
             },
         );
         if let Some(pending) = registry.pending.remove(&instance) {
@@ -221,7 +222,7 @@ fn forward_routine_entries(
     for (entity, npc, entry) in &changed {
         let instance = npc.instance_id();
         if registry.entity(instance) == Some(entity) {
-            runtime.send_npc_event(instance, NpcEvent::RoutineEntry(Some(entry.clone())));
+            runtime.send_npc_event(instance, NpcEvent::RoutineEntry(Some(entry.0.clone())));
         }
     }
     for entity in removed.read() {
@@ -255,7 +256,7 @@ fn forward_talk(
         if !talking_npc {
             // The schedule may have moved on while the npc was talking; the
             // entry arrives before the resume so the flow reconciles once.
-            let entry = entries.get(entry.entity).ok().cloned();
+            let entry = entries.get(entry.entity).ok().map(|entry| entry.0.clone());
             runtime.send_npc_event(*instance, NpcEvent::RoutineEntry(entry));
             runtime.send_npc_event(*instance, NpcEvent::Talk(false));
             continue;

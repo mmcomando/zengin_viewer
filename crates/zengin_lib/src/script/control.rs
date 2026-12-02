@@ -15,7 +15,7 @@ use zengin_protocol::{ControlReceiver, DebugCommand, SimControl, SimEffect};
 
 use crate::interaction::debug::{grant_debug_equipment, grant_test_items, seed_test_journal};
 use crate::npc_flow::NpcFlowRegistry;
-use crate::save::format::{SavedObjectBuilder, ScriptSnapshot};
+use crate::save::format::SavedObjectBuilder;
 use crate::script::async_runtime::{ActionCommand, NpcEvent, ScriptFlowRuntime};
 use crate::script::component::ScriptResource;
 use crate::script::manager::ScriptManager;
@@ -24,6 +24,7 @@ use crate::script::state::{PrintLine, ScriptMessages, SetGameTime, UseMobChange,
 use crate::script::string_value::StringCanon;
 use crate::script::symbol_id::InstanceId;
 use crate::world_spawn::SpawnFromSavedObject;
+use zengin_sim::ScriptSnapshot;
 
 /// Receiving half of the app -> sim control stream.
 ///

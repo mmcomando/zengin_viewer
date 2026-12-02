@@ -22,9 +22,10 @@ use crate::gameplay::game_time::GameTime;
 use crate::npc_actions::NpcItemUse;
 use crate::npc_flow::NpcFlowStateMarker;
 use crate::script::component::ScriptResource;
-use crate::script::state::{RoutineEntry, ScriptFreePoint};
+use crate::script::state::ScriptFreePoint;
 use crate::waypoint_graph::Spots;
 use dev_util::perf_debug;
+use zengin_sim::state::RoutineEntry as ScriptRoutineEntry;
 
 /// Waypoint transforms of the loaded world. Spots take precedence over way points,
 /// same lookup order as the initial npc placement.
@@ -43,11 +44,15 @@ pub struct NpcRoutineCheckState {
 
 /// Full routine schedule of an npc, mirrored from the script runtime.
 #[derive(Component, Debug, Clone, Default, PartialEq)]
-pub struct NpcRoutineSchedule(pub Vec<RoutineEntry>);
+pub struct NpcRoutineSchedule(pub Vec<ScriptRoutineEntry>);
+
+/// Active routine entry mirrored as an ECS component.
+#[derive(Component, Debug, Clone, PartialEq, Deref, DerefMut)]
+pub struct RoutineEntry(pub ScriptRoutineEntry);
 
 impl NpcRoutineSchedule {
     /// Entry active at `minutes_of_day`, matching the engine selection.
-    pub fn active(&self, minutes_of_day: u32) -> Option<&RoutineEntry> {
+    pub fn active(&self, minutes_of_day: u32) -> Option<&ScriptRoutineEntry> {
         let first = self.0.first()?;
         for entry in &self.0 {
             if entry.is_active_at(minutes_of_day) {
@@ -77,10 +82,10 @@ pub fn update_npc_routine_entries(
         let Some(active) = schedule.active(minutes) else {
             continue;
         };
-        if *entry == *active {
+        if entry.0 == *active {
             continue;
         }
-        *entry = active.clone();
+        entry.0 = active.clone();
     }
 }
 

@@ -7,11 +7,6 @@ pub const MIRROR_X: bool = true;
 /// scaled down by this when loaded.
 pub const ZENGIN_UNITS_PER_WORLD_UNIT: f32 = 100.0;
 
-/// Converts a Bevy length (world units/meters) to engine (zengin) game units.
-pub fn to_zengin_units(world_units: f32) -> f32 {
-    world_units * ZENGIN_UNITS_PER_WORLD_UNIT
-}
-
 /// Converts an engine (zengin) length to Bevy world units (meters).
 pub fn to_world_units(zengin_units: f32) -> f32 {
     zengin_units / ZENGIN_UNITS_PER_WORLD_UNIT

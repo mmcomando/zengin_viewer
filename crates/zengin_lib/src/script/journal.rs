@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 
-pub use zengin_sim::{JournalAction, JournalManager, JournalSection, JournalStatus, JournalTopic};
+pub use zengin_sim::{JournalAction, JournalSection, JournalStatus, JournalTopic};
 
 /// A journal change produced by the script, drained to the ECS by the script
 /// bridge for the game log. Topic and entry texts are already resolved.

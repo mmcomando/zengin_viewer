@@ -8,3 +8,10 @@ daedalus_typed = { path = "../daedalus_typed" }
 zengin_protocol = { path = "../zengin_protocol" }
 glam = { version = "0.33" }
 serde = { workspace = true }
+tracing = "0.1"
+rand_mt = "6.1.0"
+daedalus_wasm = { path = "../daedalus_wasm" }
+wasmtime = { workspace = true }
+
+[features]
+debug_perf = []

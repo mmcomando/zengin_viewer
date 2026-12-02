@@ -3,12 +3,9 @@
 //! The script host produces [`ScriptOutput`] values without knowing about Bevy.
 //! [`BevyScriptOutput`] maps each value to the message type the ECS consumes.
 
-use std::sync::Arc;
-
 use bevy::prelude::*;
-use zengin_sim::{
-    NpcFlowCommand, NullScriptOutput, ScriptOutput, ScriptOutputPort, ScriptSignals, SpawnRequest,
-};
+pub use zengin_sim::ScriptOutputHandle;
+use zengin_sim::{NpcFlowCommand, ScriptOutput, ScriptOutputPort, ScriptSignals, SpawnRequest};
 
 use super::state::{
     AnimationChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange, GotoNpcChange,
@@ -19,35 +16,9 @@ use super::state::{
 use crate::save::format::SavedObjectBuilder;
 use crate::world_spawn::SpawnFromSavedObject;
 
-/// Cloneable handle the sim keeps to its output port. Defaults to a no-op port
-/// so a manager can be built without a world (tests, menu scripts).
+/// Bevy resource holding the sim output handle.
 #[derive(Clone, Resource)]
-pub struct ScriptOutputHandle(pub Arc<dyn ScriptOutputPort>);
-
-impl Default for ScriptOutputHandle {
-    fn default() -> Self {
-        Self(Arc::new(NullScriptOutput::new()))
-    }
-}
-
-impl ScriptOutputHandle {
-    /// Wraps an existing port.
-    pub fn new(port: Arc<dyn ScriptOutputPort>) -> Self {
-        Self(port)
-    }
-
-    pub fn send(&self, output: ScriptOutput) {
-        self.0.send(output);
-    }
-
-    pub fn signals(&self) -> &ScriptSignals {
-        self.0.signals()
-    }
-
-    pub fn clear(&self) {
-        self.0.clear();
-    }
-}
+pub struct ScriptOutputResource(pub ScriptOutputHandle);
 
 /// Forwards sim outputs into the Bevy message queue stored in [`ScriptMessages`].
 pub struct BevyScriptOutput {

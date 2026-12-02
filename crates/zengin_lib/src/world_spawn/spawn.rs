@@ -651,9 +651,9 @@ struct NpcSpawnScript {
     model_fatness: Option<f32>,
     /// Active routine entry at spawn time; its waypoint takes precedence over
     /// the spawn location.
-    routine_entry: Option<RoutineEntry>,
+    routine_entry: Option<zengin_sim::state::RoutineEntry>,
     /// Full routine schedule mirrored for the minute-change updater.
-    routine_schedule: Vec<RoutineEntry>,
+    routine_schedule: Vec<zengin_sim::state::RoutineEntry>,
     /// Script combat/perception values mirrored for ECS systems.
     script_stats: NpcScriptStats,
     location_name: Option<StringCanon>,
@@ -858,7 +858,7 @@ pub(crate) fn spawn_npc_entities(
             ));
         }
         if let Some(entry) = script.routine_entry {
-            entity.insert(entry);
+            entity.insert(RoutineEntry(entry));
         }
         entity.insert(NpcRoutineSchedule(script.routine_schedule));
         entity.insert(script.script_stats);

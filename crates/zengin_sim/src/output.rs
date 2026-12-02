@@ -4,6 +4,8 @@
 //! values through [`ScriptOutputPort`]; the world implements the port and maps
 //! each value to its own message/component types.
 
+use std::sync::Arc;
+
 use glam::Vec3;
 use zengin_protocol::ActionCommand;
 
@@ -205,6 +207,39 @@ pub trait ScriptOutputPort: Send + Sync + 'static {
     fn signals(&self) -> &ScriptSignals;
     /// Drops everything not forwarded to the world yet.
     fn clear(&self);
+}
+
+/// Cloneable handle the sim keeps to its output port. Defaults to a no-op port
+/// so a manager can be built without a world (tests, menu scripts).
+#[derive(Clone)]
+pub struct ScriptOutputHandle(Arc<dyn ScriptOutputPort>);
+
+impl Default for ScriptOutputHandle {
+    fn default() -> Self {
+        Self(Arc::new(NullScriptOutput::new()))
+    }
+}
+
+impl ScriptOutputHandle {
+    /// Wraps an existing port.
+    pub fn new(port: Arc<dyn ScriptOutputPort>) -> Self {
+        Self(port)
+    }
+
+    /// Queues one output.
+    pub fn send(&self, output: ScriptOutput) {
+        self.0.send(output);
+    }
+
+    /// Change signals shared with the world.
+    pub fn signals(&self) -> &ScriptSignals {
+        self.0.signals()
+    }
+
+    /// Drops everything not forwarded to the world yet.
+    pub fn clear(&self) {
+        self.0.clear();
+    }
 }
 
 /// Discards every output. Used when a script runs without a world (tests).

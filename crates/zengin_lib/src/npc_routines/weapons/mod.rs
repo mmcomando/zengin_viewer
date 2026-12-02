@@ -27,7 +27,7 @@ pub use held_items::{update_npc_item_use_items, update_npc_mob_use_items};
 
 /// Weapon mode of the npc (`Npc_SetToFightMode`/`SetToFistMode`/weapon AI),
 /// maintained by the script bridge.
-#[derive(Debug, Clone, Copy, Reflect, Component)]
+#[derive(Debug, Clone, Copy, Component)]
 pub struct NpcWeaponMode(pub WeaponMode);
 
 /// Switches the idle animation of an npc when its weapon mode changes (drawn

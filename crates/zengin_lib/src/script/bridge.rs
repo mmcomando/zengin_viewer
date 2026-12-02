@@ -30,13 +30,13 @@ use crate::script::control::{ScriptControlInbox, handle_sim_control};
 use crate::script::journal::{
     JournalAction, JournalChange, JournalSection, JournalStatus, RefreshJournalTopics,
 };
-use crate::script::output::{BevyScriptOutput, ScriptOutputHandle};
+use crate::script::output::{BevyScriptOutput, ScriptOutputHandle, ScriptOutputResource};
 use crate::script::protocol_bridge::{SimConnection, SimEffects, pump_sim_effects};
 use crate::script::state::{
     AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
     EquipmentHandles, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged,
     ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged, NpcFlowMessage, OverlayChange,
-    OverlayRequest, PassivePerception, PrintLine, ProcessInfosChange, RoutineEntry, ScreenMessage,
+    OverlayRequest, PassivePerception, PrintLine, ProcessInfosChange, ScreenMessage,
     ScriptMessages, ScriptSignals, ScriptSound, SetGameTime, StandUpChange, StartStateChange,
     SvmLine, TALENTS_MAX, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
     WeaponClass, WeaponKind, WeaponMode,
@@ -94,8 +94,8 @@ impl Plugin for ScriptBridgePlugin {
 
             signals: ScriptSignals::default(),
         };
-        app.insert_resource(ScriptOutputHandle::new(Arc::new(BevyScriptOutput::new(
-            messages.clone(),
+        app.insert_resource(ScriptOutputResource(ScriptOutputHandle::new(Arc::new(
+            BevyScriptOutput::new(messages.clone()),
         ))));
         app.insert_resource(messages);
 
@@ -387,7 +387,13 @@ fn forward_chapter_intro(
     }
     let mut script = gothic_script.lock_script();
     if let Some(intro) = script.drain_chapter_intro() {
-        chapter_intro.write(intro);
+        chapter_intro.write(ChapterIntro {
+            title: intro.title,
+            subtitle: intro.subtitle,
+            texture: intro.texture,
+            sound: intro.sound,
+            time_ms: intro.time_ms,
+        });
     }
 }
 
@@ -468,7 +474,7 @@ fn sync_npc_routine_entry(
     mut commands: Commands,
     mut changes: MessageReader<NpcEntitiesChanged>,
     game_time: Res<GameTime>,
-    npcs: Query<&RoutineEntry>,
+    npcs: Query<&crate::npc_routines::RoutineEntry>,
 ) {
     let _perf = perf_debug!();
     let minutes = game_time.minutes_of_day();
@@ -488,7 +494,7 @@ fn sync_npc_routine_entry(
             commands.entity(entity).try_insert(schedule.clone());
             let current = npcs.get(entity).ok();
             let needs_update = match (&active, current) {
-                (Some(active), Some(current)) => active != current,
+                (Some(active), Some(current)) => active != &current.0,
                 (None, None) => false,
                 _ => true,
             };
@@ -504,13 +510,21 @@ fn sync_npc_routine_entry(
 /// the instance has no routine entry active. Index tracked entities may have
 /// been despawned earlier in the same frame, so the commands must not panic on
 /// despawned entities.
-fn set_routine_entry(commands: &mut Commands, entity: Entity, active: Option<&RoutineEntry>) {
+fn set_routine_entry(
+    commands: &mut Commands,
+    entity: Entity,
+    active: Option<&zengin_sim::state::RoutineEntry>,
+) {
     match active {
         Some(active) => {
-            commands.entity(entity).try_insert(active.clone());
+            commands
+                .entity(entity)
+                .try_insert(crate::npc_routines::RoutineEntry(active.clone()));
         }
         None => {
-            commands.entity(entity).try_remove::<RoutineEntry>();
+            commands
+                .entity(entity)
+                .try_remove::<crate::npc_routines::RoutineEntry>();
         }
     }
 }

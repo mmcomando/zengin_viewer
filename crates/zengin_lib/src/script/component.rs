@@ -1,6 +1,6 @@
 use crate::AppState;
 use crate::script::async_runtime::ScriptFlowRuntime;
-use crate::script::output::ScriptOutputHandle;
+use crate::script::output::{ScriptOutputHandle, ScriptOutputResource};
 use crate::script::protocol_bridge::SimConnection;
 use crate::script::state::ScriptClock;
 use crate::script::string_value::StringCanon;
@@ -57,7 +57,7 @@ fn initialize_game_script(world: &mut World) {
         return;
     }
     info!("Load game script");
-    let output = world.resource::<ScriptOutputHandle>().clone();
+    let output = world.resource::<ScriptOutputResource>().0.clone();
     let script = load_gothic_script_manager(output.clone());
     world.insert_resource(ItemSymbolIds(script.item_symbol_ids()));
     world.insert_resource(ScriptResource::from_manager(script));

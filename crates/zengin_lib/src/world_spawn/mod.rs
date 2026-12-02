@@ -44,11 +44,11 @@ use crate::loaders::asset_paths::{
     item_model_path, mesh_body_path, mesh_model_path, normalize_mesh_name, resolve_stand_animation,
 };
 use crate::movers::PendingWorldStartTriggers;
-use crate::npc_routines::{NpcRoutineSchedule, WayPoints};
+use crate::npc_routines::{NpcRoutineSchedule, RoutineEntry, WayPoints};
 use crate::resources::NamedModels;
 use crate::save::format::{SaveGame, SavedChest, SavedNpc, SavedObjectBuilder};
 use crate::script::manager::ScriptManager;
-use crate::script::state::{RoutineEntry, SpawnNpc};
+use crate::script::state::SpawnNpc;
 use crate::script::string_value::StringCanon;
 use crate::visual::world::load_zengin_world_data;
 use crate::waypoint_graph::{Spots, WaypointGraph, spawn_waypoint_entities};

@@ -8,7 +8,7 @@ use crate::gui::GameLog;
 use crate::gui::JournalUiState;
 use crate::gui::StatsUiState;
 use crate::script::async_runtime::ScriptFlowRuntime;
-use crate::script::manager::locks::send_picklock;
+use crate::script::worker::send_picklock;
 use crate::{GameChest, GameNpc, MobBase, ScriptCallWorker};
 use dev_util::perf_debug;
 use input_core::{GuiAction, GuiInputMarker, SharedAction, SharedInputMarker};
