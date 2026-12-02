@@ -28,6 +28,7 @@ dmusic-sys = { path = "../dmusic-sys" }
 daedalus_wasm = { path = "../daedalus_wasm" }
 daedalus_typed = { path = "../daedalus_typed" }
 zengin_protocol = { path = "../zengin_protocol" }
+zengin_sim = { path = "../zengin_sim" }
 wasmtime = { workspace = true }
 
 # Game related

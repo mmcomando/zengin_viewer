@@ -1,6 +1,6 @@
-//! Script-domain symbol ids, implemented in `daedalus_typed`.
+//! Script-domain symbol ids, defined in `zengin_sim`.
 
-pub use daedalus_typed::ids::{
+pub use zengin_sim::{
     FunctionId, InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, NpcSymbolId, StringId,
     SymbolId,
 };

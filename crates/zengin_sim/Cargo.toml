@@ -1,0 +1,9 @@
+[package]
+name = "zengin_sim"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+daedalus_typed = { path = "../daedalus_typed" }
+zengin_protocol = { path = "../zengin_protocol" }
+serde = { workspace = true }

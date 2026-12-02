@@ -9420,6 +9420,7 @@ dependencies = [
  "strum",
  "wasmtime",
  "zengin_protocol",
+ "zengin_sim",
 ]
 
 [[package]]
@@ -9429,6 +9430,15 @@ dependencies = [
  "daedalus_typed",
  "glam 0.33.12",
  "serde",
+]
+
+[[package]]
+name = "zengin_sim"
+version = "0.1.0"
+dependencies = [
+ "daedalus_typed",
+ "serde",
+ "zengin_protocol",
 ]
 
 [[package]]

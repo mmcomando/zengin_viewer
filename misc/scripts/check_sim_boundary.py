@@ -29,8 +29,19 @@ SOURCE_ROOTS = [
     ROOT / "crates/zengin_viewer/src",
 ]
 PROTOCOL_DIR = ROOT / "crates/zengin_protocol/src"
+SIM_DIR = ROOT / "crates/zengin_sim/src"
 
 FORBIDDEN_DEPENDENCIES = ("bevy", "wasmtime", "zengin_lib", "zengin_sim", "zengin_world")
+SIM_FORBIDDEN_DEPENDENCIES = (
+    "bevy",
+    "zengin_lib",
+    "zengin_world",
+    "zengin_viewer",
+    "dev_util",
+    "input_core",
+    "avian3d",
+)
+SIM_FORBIDDEN_TOKENS = ("bevy", "zengin_lib", "zengin_world")
 FORBIDDEN_TOKENS = (
     "Entity",
     "Transform",
@@ -73,9 +84,9 @@ def protocol_violations() -> list[str]:
     return violations
 
 
-def dependency_violations() -> list[str]:
+def tree_violations(package: str, forbidden: tuple[str, ...]) -> list[str]:
     result = subprocess.run(
-        ["cargo", "tree", "-p", "zengin_protocol", "--prefix", "none"],
+        ["cargo", "tree", "-p", package, "--prefix", "none"],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -87,13 +98,29 @@ def dependency_violations() -> list[str]:
     violations: list[str] = []
     for line in result.stdout.splitlines():
         name = line.split()[0] if line.split() else ""
-        if not name:
+        if not name or name == package:
             continue
-        if name == "zengin_protocol":
-            continue
-        for forbidden in FORBIDDEN_DEPENDENCIES:
-            if name == forbidden or name.startswith(forbidden + "-"):
+        for banned in forbidden:
+            if name == banned or name.startswith(banned + "-"):
                 violations.append(f"dependency: {line.strip()}")
+    return violations
+
+
+def dependency_violations() -> list[str]:
+    return tree_violations("zengin_protocol", FORBIDDEN_DEPENDENCIES)
+
+
+def sim_dependency_violations() -> list[str]:
+    return tree_violations("zengin_sim", SIM_FORBIDDEN_DEPENDENCIES)
+
+
+def sim_source_violations() -> list[str]:
+    violations: list[str] = []
+    for path in rust_files(SIM_DIR):
+        text = path.read_text(encoding="utf-8")
+        for token in SIM_FORBIDDEN_TOKENS:
+            if token in text:
+                violations.append(f"{path.relative_to(ROOT)}: {token}")
     return violations
 
 
@@ -101,10 +128,12 @@ def main() -> int:
     lock_sites = count_outside_sim(r"lock_script\(\)")
     handle_reads = count_outside_sim(r"\.runtime\(\)|\.typed\(\)")
     violations = protocol_violations() + dependency_violations()
+    sim_violations = sim_dependency_violations() + sim_source_violations()
 
     print(f"lock_script() outside sim: {lock_sites} (baseline {LOCK_BASELINE})")
     print(f"handle reads outside sim:  {handle_reads} (baseline {HANDLE_BASELINE})")
     print(f"protocol violations:       {len(violations)}")
+    print(f"zengin_sim violations:     {len(sim_violations)}")
 
     failed = False
     if lock_sites > LOCK_BASELINE:
@@ -113,7 +142,7 @@ def main() -> int:
     if handle_reads > HANDLE_BASELINE:
         print(f"error: handle read count grew above {HANDLE_BASELINE}")
         failed = True
-    for violation in violations:
+    for violation in violations + sim_violations:
         print(f"error: {violation}")
         failed = True
 

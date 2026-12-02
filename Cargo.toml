@@ -10,6 +10,7 @@ members = [
     "crates/daedalus_wasm",
     "crates/daedalus_typed",
     "crates/zengin_protocol",
+    "crates/zengin_sim",
     "crates/ZenKit-rs",
     "crates/ZenKit-sys",
     "crates/dmusic-sys",
