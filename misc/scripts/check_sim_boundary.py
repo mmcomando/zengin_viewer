@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-LOCK_BASELINE = 47
+LOCK_BASELINE = 46
 HANDLE_BASELINE = 17
 
 SOURCE_ROOTS = [

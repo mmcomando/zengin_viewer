@@ -27,12 +27,12 @@ pub use instances::{
 };
 pub use messages::{
     ActionCommand, AlignToWpChange, AnimationChange, AttackChange, ChapterIntro,
-    ClearAiQueueChange, DamageResolved, DialogClose, DialogClosed, DialogExecuted, DialogLine,
-    DialogOpened, DialogOptionsChanged, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain,
-    ItemChanged, ItemEntitiesChanged, MobUseResult, NpcChanged, NpcEntitiesChanged, NpcFlowCommand,
-    OverlayChange, PassivePerception, PrintLine, ProcessInfosChange, RoutineExchange,
-    ScreenMessage, ScriptSound, SetGameTime, SpawnItem, SpawnNpc, StandUpChange, StartStateChange,
-    SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, VisibilityRequest, WaitChange,
+    ClearAiQueueChange, DamageResolved, DialogClose, DialogLine, GotoChange, GotoFpChange,
+    GotoNpcChange, InventoryGain, ItemChanged, ItemEntitiesChanged, MobUseResult, NpcChanged,
+    NpcEntitiesChanged, NpcFlowCommand, OverlayChange, PassivePerception, PrintLine,
+    ProcessInfosChange, RoutineExchange, ScreenMessage, ScriptSound, SetGameTime, SpawnItem,
+    SpawnNpc, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange,
+    UseMobChange, VisibilityRequest, WaitChange,
 };
 pub use random::{CombatRandom, ScriptRandom};
 pub use weapons::{ITEM_MAINFLAG_ARMOR, OverlayRequest, WeaponClass, WeaponKind, WeaponMode};
@@ -482,6 +482,8 @@ pub struct PendingChanges {
     /// with the engine's last hitter as killer. Deduplicated; the first request
     /// wins.
     pub npc_deaths: BTreeMap<InstanceId, Option<InstanceId>>,
+    /// Dialog lines produced by `AI_Output` and drained by the dialog flow.
+    pub dialog_lines: Vec<DialogLine>,
 }
 
 /// Queues of the changes the script produces for the ECS. They live outside
@@ -522,8 +524,6 @@ pub struct ScriptMessages {
     /// Item and npc spawn requests queued by the world load and
     /// `wld_insertitem`/`wld_insertnpc`.
     pub spawn_objects: ExternalMessageSender<SpawnFromSavedObject>,
-    /// Dialog lines output by the script (`AI_Output`).
-    pub dialog_lines: ExternalMessageSender<DialogLine>,
     /// Items the player's inventory gained through the script
     /// (`CreateInvItem(s)`, `Npc_GiveItem`).
     pub inventory_gains: ExternalMessageSender<InventoryGain>,
@@ -546,14 +546,6 @@ pub struct ScriptMessages {
     pub game_time: ExternalMessageSender<SetGameTime>,
     /// Perception flows asking the ECS to rebuild an npc's sight cache.
     pub visibility_requests: ExternalMessageSender<VisibilityRequest>,
-    /// Dialog conversation opened by the flow.
-    pub dialog_opened: ExternalMessageSender<DialogOpened>,
-    /// Root options refreshed by the dialog flow.
-    pub dialog_options: ExternalMessageSender<DialogOptionsChanged>,
-    /// Outputs of one executed dialog option.
-    pub dialog_executed: ExternalMessageSender<DialogExecuted>,
-    /// The dialog flow closed the conversation.
-    pub dialog_closed: ExternalMessageSender<DialogClosed>,
     /// Results of hits whose script damage calculation ran on the worker.
     pub damage_resolved: ExternalMessageSender<DamageResolved>,
     /// Commands from the per-instance npc flows.
@@ -583,7 +575,6 @@ impl ScriptMessages {
         self.stand_up.clear();
         self.clear_ai_queue.clear();
         self.spawn_objects.clear();
-        self.dialog_lines.clear();
         self.inventory_gains.clear();
         self.screen_messages.clear();
         self.print_lines.clear();
@@ -594,10 +585,6 @@ impl ScriptMessages {
         self.refresh_journal_topics.clear();
         self.game_time.clear();
         self.visibility_requests.clear();
-        self.dialog_opened.clear();
-        self.dialog_options.clear();
-        self.dialog_executed.clear();
-        self.dialog_closed.clear();
         self.damage_resolved.clear();
         self.npc_flow.clear();
         self.mob_use.clear();

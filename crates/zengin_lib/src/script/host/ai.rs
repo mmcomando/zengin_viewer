@@ -48,7 +48,7 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
             );
             return;
         };
-        self.messages.dialog_lines.send(DialogLine {
+        self.pending.dialog_lines.push(DialogLine {
             npc_a,
             npc_b,
             line_id,

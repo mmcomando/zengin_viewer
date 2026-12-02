@@ -34,13 +34,11 @@ impl ScriptTaskId {
 #[derive(Debug, Clone)]
 pub enum ScriptDialogEvent {
     Talk {
-        npc_entity: Entity,
         npc_from: InstanceId,
         npc_talk_to: InstanceId,
         npc_name: String,
     },
     Open {
-        npc_entity: Entity,
         npc_from: InstanceId,
         npc_talk_to: InstanceId,
         npc_name: String,

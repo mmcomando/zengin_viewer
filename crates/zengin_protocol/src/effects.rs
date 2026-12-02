@@ -2,7 +2,7 @@
 
 use glam::Vec3;
 
-use crate::{ActionCommand, ActionSeq, DialogModel, InstanceId};
+use crate::{ActionCommand, ActionSeq, DialogExecuted, DialogModel, InstanceId};
 
 /// Effect stream from the sim to the world.
 #[derive(Debug, Clone)]
@@ -27,6 +27,8 @@ pub enum SimEffect {
     OpenDialog(DialogModel),
     /// Replace the options of the open conversation.
     UpdateDialog(DialogModel),
+    /// Outputs of one executed dialog option.
+    DialogExecuted(DialogExecuted),
     /// Close the open conversation.
     CloseDialog {
         /// Npc instance.

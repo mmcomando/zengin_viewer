@@ -20,9 +20,9 @@ pub struct DialogOption {
 /// Snapshot of an open conversation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DialogModel {
-    /// Npc the player talks to.
-    pub npc_from: InstanceId,
     /// Player instance.
+    pub npc_from: InstanceId,
+    /// Npc the player talks to.
     pub npc_talk_to: InstanceId,
     /// Display name of the npc.
     pub npc_name: String,

@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{FunctionId, InstanceId};
+use crate::{FunctionId, InstanceId, StringCanon, StringId};
 
 /// Root dialog option loaded from a `C_INFO` instance.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -32,4 +32,36 @@ pub struct DialogChoice {
     pub description: String,
     /// Sequence function run when the choice is picked.
     pub sequence_function_id: FunctionId,
+}
+
+/// One dialog line produced by `AI_Output`.
+#[derive(Debug, Clone)]
+pub struct DialogLine {
+    /// Speaker instance.
+    pub npc_a: InstanceId,
+    /// Listener instance.
+    pub npc_b: InstanceId,
+    /// String id of the line block.
+    pub line_id: StringId,
+    /// Canonical (lowercased) name of the line block.
+    pub line_str: StringCanon,
+}
+
+/// Outputs of one executed dialog option.
+#[derive(Debug, Clone)]
+pub struct DialogExecuted {
+    /// Npc the dialog belongs to.
+    pub npc_talk_to: InstanceId,
+    /// Sequence function that ran.
+    pub sequence_function_id: FunctionId,
+    /// Source `C_INFO` instance, when the option is a root.
+    pub info_instance_id: Option<InstanceId>,
+    /// The option starts a trade after its lines play.
+    pub trade: bool,
+    /// Lines produced by the sequence.
+    pub lines: Vec<DialogLine>,
+    /// Sub choices registered by the sequence.
+    pub sub_choices: Vec<DialogChoice>,
+    /// The sequence requested the dialog to close.
+    pub close: bool,
 }

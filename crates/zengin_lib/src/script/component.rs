@@ -1,6 +1,7 @@
 use crate::AppState;
 use crate::instance_index::InstanceIndex;
 use crate::script::async_runtime::ScriptFlowRuntime;
+use crate::script::protocol_bridge::SimConnection;
 use crate::script::state::{ScriptClock, ScriptMessages};
 use crate::script::string_value::StringCanon;
 use crate::script::worker::ScriptCallWorker;
@@ -67,7 +68,18 @@ fn initialize_game_script(world: &mut World) {
     };
     let worker_handle = worker.handle();
     world.insert_resource(worker);
-    world.insert_resource(ScriptFlowRuntime::spawn(worker_handle, runtime_messages));
+    let effects = world.get_resource::<SimConnection>().map_or_else(
+        || {
+            let (sender, _receiver) = zengin_protocol::effect_channel();
+            sender
+        },
+        SimConnection::effect_sender,
+    );
+    world.insert_resource(ScriptFlowRuntime::spawn(
+        worker_handle,
+        runtime_messages,
+        effects,
+    ));
     world.insert_resource(load_fight_ai_tables());
     {
         let mut index = world.resource_mut::<InstanceIndex>();

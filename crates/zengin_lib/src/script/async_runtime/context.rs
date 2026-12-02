@@ -11,12 +11,14 @@ use super::types::{NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptInputAc
 use crate::script::state::{PrintLine, ScriptMessages, VisibilityRequest};
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::ScriptWorkerHandle;
+use zengin_protocol::{EffectSender, SimEffect};
 
 /// Cloneable runtime handle captured by spawned flows.
 #[derive(Clone)]
 pub struct ScriptRuntimeContext {
     pub(super) worker: ScriptWorkerHandle,
     pub(super) messages: ScriptMessages,
+    pub(super) effects: EffectSender,
     pub(super) shared: Arc<RuntimeShared>,
 }
 
@@ -27,6 +29,12 @@ impl ScriptRuntimeContext {
 
     pub fn messages(&self) -> &ScriptMessages {
         &self.messages
+    }
+
+    /// Sends one effect to the ECS. A closed channel means the ECS is gone,
+    /// which is safe during shutdown; the effect is dropped.
+    pub fn send_effect(&self, effect: SimEffect) {
+        drop(self.effects.send(effect));
     }
 
     /// Waits `seconds` of in-game time. Paused game time does not advance it.

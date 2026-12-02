@@ -95,12 +95,12 @@ impl super::ScriptManager {
     /// Lines only: sub dialog choices belong to their info and are cleared only
     /// by `Info_ClearChoices`.
     pub fn clear_dialog_lines(&mut self) {
-        self.messages().dialog_lines.clear();
+        self.pending_changes().dialog_lines.clear();
     }
 
     /// Removes and returns the dialog lines produced since the last call.
     pub fn take_dialog_lines(&mut self) -> Vec<DialogLine> {
-        self.messages().dialog_lines.take()
+        std::mem::take(&mut self.pending_changes().dialog_lines)
     }
 
     /// Snapshot of the journal topics in creation order.

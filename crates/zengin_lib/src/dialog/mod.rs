@@ -61,10 +61,7 @@ impl Plugin for GameDialogPlugin {
         app.add_systems(
             Update,
             (
-                flow::apply_dialog_opened,
-                flow::apply_dialog_options,
-                flow::apply_dialog_executed,
-                flow::apply_dialog_closed,
+                flow::apply_sim_dialog_effects,
                 flow::handle_dialog_close,
                 flow::forward_dialog_closed,
                 camera::aim_dialog_camera,

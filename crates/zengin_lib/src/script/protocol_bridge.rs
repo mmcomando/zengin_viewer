@@ -6,10 +6,12 @@
 
 #![allow(dead_code, reason = "wired in the later sim/protocol migration items")]
 
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 
 use bevy::prelude::*;
-use zengin_protocol::{ControlSender, EffectReceiver, EventSender, SimEffect, SimEvent};
+use zengin_protocol::{
+    ControlSender, EffectReceiver, EffectSender, EventSender, SimEffect, SimEvent,
+};
 
 /// Batch of effects produced by the sim during one pump.
 #[derive(Debug, Clone, Message)]
@@ -27,6 +29,8 @@ pub struct SimEvents(pub Vec<SimEvent>);
 pub struct SimConnection {
     /// Effects produced by the sim and applied by the ECS.
     pub effects: Mutex<EffectReceiver>,
+    /// Sending end handed to the sim runtime.
+    effects_out: Mutex<EffectSender>,
     /// Events produced by the ECS and consumed by the sim.
     pub events: Mutex<EventSender>,
     /// Privileged load/save/debug commands.
@@ -35,12 +39,26 @@ pub struct SimConnection {
 
 impl SimConnection {
     /// Creates the ECS side of the protocol streams.
-    pub fn new(effects: EffectReceiver, events: EventSender, control: ControlSender) -> Self {
+    pub fn new(
+        effects_out: EffectSender,
+        effects: EffectReceiver,
+        events: EventSender,
+        control: ControlSender,
+    ) -> Self {
         Self {
             effects: Mutex::new(effects),
+            effects_out: Mutex::new(effects_out),
             events: Mutex::new(events),
             control: Mutex::new(control),
         }
+    }
+
+    /// Clone of the sim-side effect sender.
+    pub fn effect_sender(&self) -> EffectSender {
+        self.effects_out
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Drains every queued effect without blocking.

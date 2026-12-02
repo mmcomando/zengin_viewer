@@ -21,11 +21,11 @@ use crate::script::component::ScriptResource;
 use crate::script::journal::{
     JournalAction, JournalChange, JournalSection, JournalStatus, RefreshJournalTopics,
 };
+use crate::script::protocol_bridge::{SimConnection, SimEffects, pump_sim_effects};
 use crate::script::state::{
     AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange,
-    DamageResolved, DialogClose, DialogClosed, DialogExecuted, DialogLine, DialogOpened,
-    DialogOptionsChanged, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged,
-    ItemEntitiesChanged, MobUseResult, NpcChanged, NpcEntitiesChanged, NpcFlowCommand,
+    DamageResolved, DialogClose, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain,
+    ItemChanged, ItemEntitiesChanged, MobUseResult, NpcChanged, NpcEntitiesChanged, NpcFlowCommand,
     OverlayChange, OverlayRequest, PassivePerception, PrintLine, ProcessInfosChange, RoutineEntry,
     ScreenMessage, ScriptMessages, ScriptSignals, ScriptSound, SetGameTime, StandUpChange,
     StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange,
@@ -45,6 +45,11 @@ impl Plugin for ScriptBridgePlugin {
         // queue; the ECS inbox is keyed by message type, so a second
         // `add_external_message` would orphan this sender.
         let spawn_objects = app.world().resource::<WorldSpawnMessages>().objects.clone();
+        let (effects_out, effects_in) = zengin_protocol::effect_channel();
+        let (events, _events_in) = zengin_protocol::event_channel();
+        let (control, _control_in) = zengin_protocol::control_channel();
+        app.insert_resource(SimConnection::new(effects_out, effects_in, events, control));
+        app.add_message::<SimEffects>();
         let messages = ScriptMessages {
             align_to_wp: app.add_external_message::<AlignToWpChange>(),
             overlay: app.add_external_message::<OverlayChange>(),
@@ -62,7 +67,6 @@ impl Plugin for ScriptBridgePlugin {
             stand_up: app.add_external_message::<StandUpChange>(),
             clear_ai_queue: app.add_external_message::<ClearAiQueueChange>(),
             spawn_objects,
-            dialog_lines: app.add_external_message_unpumped::<DialogLine>(),
             inventory_gains: app.add_external_message::<InventoryGain>(),
             screen_messages: app.add_external_message::<ScreenMessage>(),
             print_lines: app.add_external_message::<PrintLine>(),
@@ -73,10 +77,6 @@ impl Plugin for ScriptBridgePlugin {
             refresh_journal_topics: app.add_external_message::<RefreshJournalTopics>(),
             game_time: app.add_external_message::<SetGameTime>(),
             visibility_requests: app.add_external_message::<VisibilityRequest>(),
-            dialog_opened: app.add_external_message::<DialogOpened>(),
-            dialog_options: app.add_external_message::<DialogOptionsChanged>(),
-            dialog_executed: app.add_external_message::<DialogExecuted>(),
-            dialog_closed: app.add_external_message::<DialogClosed>(),
             damage_resolved: app.add_external_message::<DamageResolved>(),
             npc_flow: app.add_external_message::<NpcFlowCommand>(),
             mob_use: app.add_external_message::<MobUseResult>(),
@@ -131,6 +131,14 @@ impl Plugin for ScriptBridgePlugin {
                 seed_npc_components_on_add,
             )
                 .chain()
+                .in_set(ScriptChangesApplied)
+                .after(advance_game_time)
+                .after(InstanceIndexUpdated)
+                .run_if(in_state(AppState::InGame)),
+        );
+        app.add_systems(
+            Update,
+            pump_sim_effects
                 .in_set(ScriptChangesApplied)
                 .after(advance_game_time)
                 .after(InstanceIndexUpdated)

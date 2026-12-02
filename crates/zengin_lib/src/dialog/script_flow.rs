@@ -7,12 +7,10 @@ use bevy::prelude::*;
 
 use crate::script::async_runtime::{ScriptDialogEvent, ScriptFlowRuntime, ScriptRuntimeContext};
 use crate::script::manager::ScriptManager;
-use crate::script::state::{
-    DialogClosed, DialogExecuted, DialogOpened, DialogOptionsChanged, DialogRoot,
-};
+use crate::script::state::DialogRoot;
 use crate::script::symbol_id::{FunctionId, InstanceId};
 use crate::script::worker::ScriptCallError;
-use zengin_protocol::DialogModel;
+use zengin_protocol::{DialogExecuted, DialogModel, SimEffect};
 
 /// Starts the single dialog flow once the runtime exists.
 pub fn seed_dialog_flow(mut started: Local<bool>, runtime: Option<Res<ScriptFlowRuntime>>) {
@@ -28,10 +26,8 @@ pub fn seed_dialog_flow(mut started: Local<bool>, runtime: Option<Res<ScriptFlow
 
 async fn dialog_flow(context: ScriptRuntimeContext) -> Result<(), ScriptCallError> {
     loop {
-        let (npc_entity, npc_from, npc_talk_to, npc_name) = match context.next_dialog_event().await
-        {
+        let (npc_from, npc_talk_to, npc_name) = match context.next_dialog_event().await {
             ScriptDialogEvent::Talk {
-                npc_entity,
                 npc_from,
                 npc_talk_to,
                 npc_name,
@@ -43,25 +39,23 @@ async fn dialog_flow(context: ScriptRuntimeContext) -> Result<(), ScriptCallErro
                 if started {
                     continue;
                 }
-                (npc_entity, npc_from, npc_talk_to, npc_name)
+                (npc_from, npc_talk_to, npc_name)
             }
             ScriptDialogEvent::Open {
-                npc_entity,
                 npc_from,
                 npc_talk_to,
                 npc_name,
-            } => (npc_entity, npc_from, npc_talk_to, npc_name),
+            } => (npc_from, npc_talk_to, npc_name),
             ScriptDialogEvent::RefreshRoots { .. }
             | ScriptDialogEvent::ChooseOption { .. }
             | ScriptDialogEvent::Closed => continue,
         };
-        run_dialog(&context, npc_entity, npc_from, npc_talk_to, npc_name).await?;
+        run_dialog(&context, npc_from, npc_talk_to, npc_name).await?;
     }
 }
 
 async fn run_dialog(
     context: &ScriptRuntimeContext,
-    npc_entity: Entity,
     npc_from: InstanceId,
     npc_talk_to: InstanceId,
     npc_name: String,
@@ -73,7 +67,7 @@ async fn run_dialog(
         })
         .await?;
     let Some(roots) = roots else {
-        context.messages().dialog_closed.send(DialogClosed);
+        context.send_effect(SimEffect::CloseDialog { npc: npc_from });
         return Ok(());
     };
     let auto = roots
@@ -81,10 +75,7 @@ async fn run_dialog(
         .filter(|root| root.important && root.description.is_empty())
         .cloned();
     let model = DialogModel::from_roots(npc_from, npc_talk_to, npc_name, &roots);
-    context
-        .messages()
-        .dialog_opened
-        .send(DialogOpened { npc_entity, model });
+    context.send_effect(SimEffect::OpenDialog(model));
     if let Some(root) = auto
         && execute_choice(
             context,
@@ -189,7 +180,7 @@ async fn execute_choice(
         .await?;
     let needs_refresh =
         result.lines.is_empty() && result.sub_choices.is_empty() && !result.close && !result.trade;
-    context.messages().dialog_executed.send(result);
+    context.send_effect(SimEffect::DialogExecuted(result));
     Ok(needs_refresh)
 }
 
@@ -205,15 +196,15 @@ async fn refresh_roots(
         })
         .await?;
     let Some(roots) = roots else {
-        context.messages().dialog_closed.send(DialogClosed);
+        context.send_effect(SimEffect::CloseDialog { npc: npc_from });
         return Ok(false);
     };
-    context
-        .messages()
-        .dialog_options
-        .send(DialogOptionsChanged {
-            model: DialogModel::from_roots(npc_from, npc_talk_to, "", &roots),
-        });
+    context.send_effect(SimEffect::UpdateDialog(DialogModel::from_roots(
+        npc_from,
+        npc_talk_to,
+        "",
+        &roots,
+    )));
     Ok(true)
 }
 

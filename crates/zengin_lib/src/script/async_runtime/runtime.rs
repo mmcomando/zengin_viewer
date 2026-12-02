@@ -16,6 +16,7 @@ use super::types::{
 use crate::script::state::ScriptMessages;
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::{ScriptCallError, ScriptWorkerHandle};
+use zengin_protocol::EffectSender;
 
 /// Resource handle to the flow runtime thread.
 #[derive(Resource)]
@@ -29,12 +30,17 @@ pub struct ScriptFlowRuntime {
 
 impl ScriptFlowRuntime {
     /// Spawns the flow runtime thread for a script worker and message set.
-    pub fn spawn(worker: ScriptWorkerHandle, messages: ScriptMessages) -> Self {
+    pub fn spawn(
+        worker: ScriptWorkerHandle,
+        messages: ScriptMessages,
+        effects: EffectSender,
+    ) -> Self {
         let shared = Arc::new(RuntimeShared::default());
         let thread = Arc::new(OnceLock::new());
         let context = ScriptRuntimeContext {
             worker,
             messages,
+            effects,
             shared: Arc::clone(&shared),
         };
         let (sender, receiver) = mpsc::channel();

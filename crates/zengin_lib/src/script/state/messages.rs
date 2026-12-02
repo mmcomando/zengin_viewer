@@ -4,10 +4,10 @@ use dev_util::ResidencyHandle;
 use crate::{ItemHandle, NpcHandle};
 
 use super::super::string_value::StringCanon;
-use super::super::symbol_id::{FunctionId, InstanceId, ItemObjectId, StringId};
-use super::DialogChoice;
+use super::super::symbol_id::{FunctionId, InstanceId, ItemObjectId};
 use super::weapons::OverlayRequest;
-use zengin_protocol::DialogModel;
+
+pub use zengin_protocol::DialogLine;
 
 /// Signal that an npc requested `Npc_ExchangeRoutine`: its routine entries are
 /// replaced by the ones created by the `Rtn_{name}_{npcId}` function.
@@ -341,48 +341,6 @@ pub struct ScriptSound {
     pub name: String,
     pub position: Option<Vec3>,
 }
-
-#[derive(Debug, Clone, Message)]
-pub struct DialogLine {
-    pub npc_a: InstanceId,
-    pub npc_b: InstanceId,
-    pub line_id: StringId,
-    /// Canonical (lowercased) name of the cutscene block referenced by the
-    /// line, used to look up the real text and the sound file
-    pub line_str: StringCanon,
-}
-
-/// A dialog conversation opened by the flow.
-///
-/// `npc_entity` stays on this Bevy wrapper; the protocol `DialogModel` only
-/// carries stable instance ids.
-#[derive(Debug, Clone, Message)]
-pub struct DialogOpened {
-    pub npc_entity: Entity,
-    pub model: DialogModel,
-}
-
-/// Root options the flow refreshed after an executed option.
-#[derive(Debug, Clone, Message)]
-pub struct DialogOptionsChanged {
-    pub model: DialogModel,
-}
-
-/// Outputs of one executed dialog option.
-#[derive(Debug, Clone, Message)]
-pub struct DialogExecuted {
-    pub npc_talk_to: InstanceId,
-    pub sequence_function_id: FunctionId,
-    pub info_instance_id: Option<InstanceId>,
-    pub trade: bool,
-    pub lines: Vec<DialogLine>,
-    pub sub_choices: Vec<DialogChoice>,
-    pub close: bool,
-}
-
-/// The flow closed the conversation.
-#[derive(Debug, Clone, Copy, Message)]
-pub struct DialogClosed;
 
 /// Result of a hit whose script damage calculation ran on the worker.
 #[derive(Debug, Clone, Copy, Message)]

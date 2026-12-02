@@ -25,7 +25,7 @@ mod weapons;
 
 pub use actions::ActionCommand;
 pub use combat::AttackKind;
-pub use dialog::{DialogChoice, DialogRoot};
+pub use dialog::{DialogChoice, DialogExecuted, DialogLine, DialogRoot};
 pub use effects::{DamageOutcome, SimControl, SimEffect};
 pub use events::{ActionResult, DialogEvent, SimEvent};
 pub use facts::{
@@ -37,8 +37,8 @@ pub use ids::{
 };
 pub use models::{DialogModel, DialogOption};
 pub use ports::{
-    control_channel, effect_channel, event_channel, ControlReceiver, ControlSender, EffectReceiver,
-    EffectSender, EventReceiver, EventSender,
+    ControlReceiver, ControlSender, EffectReceiver, EffectSender, EventReceiver, EventSender,
+    control_channel, effect_channel, event_channel,
 };
 pub use text::{ShowString, StringCanon};
 pub use time::{ActionSeq, Epoch, Tick};

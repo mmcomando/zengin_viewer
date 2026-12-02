@@ -3,6 +3,7 @@
 
 use super::sounds::SpeechSounds;
 use super::state::{DialogLineView, DialogOptionView, DialogRequest, DialogUiState, DialogVoice};
+use crate::DisplayName;
 use crate::GameNpc;
 use crate::PlayerCharacter;
 use crate::common::get_dialog_sound_path;
@@ -11,18 +12,16 @@ use crate::instance_index::InstanceIndex;
 use crate::interaction::selection::{Selection, SelectionKind};
 use crate::npc_routines::NpcWeaponMode;
 use crate::script::async_runtime::{ScriptDialogEvent, ScriptFlowRuntime};
-use crate::script::component::{DialogTexts, ScriptResource};
-use crate::script::state::{
-    DialogChoice, DialogClose, DialogClosed, DialogExecuted, DialogLine, DialogOpened,
-    DialogOptionsChanged, ProcessInfosChange, WeaponMode,
-};
+use crate::script::component::DialogTexts;
+use crate::script::protocol_bridge::SimEffects;
+use crate::script::state::{DialogChoice, DialogClose, ProcessInfosChange, WeaponMode};
 use crate::script::symbol_id::InstanceId;
 use bevy::log::{info, warn};
 use bevy::prelude::*;
 use dev_util::perf_debug;
 use input_core::{GameplayAction, GameplayInputMarker};
 use leafwing_input_manager::prelude::ActionState;
-use zengin_protocol::DialogOption;
+use zengin_protocol::{DialogExecuted, DialogLine, DialogOption, SimEffect};
 
 /// Opens the dialog of the currently selected npc on demand
 #[allow(clippy::too_many_arguments)]
@@ -91,7 +90,7 @@ pub fn show_requested_npc_dialog(
     mut changes: MessageReader<ProcessInfosChange>,
     index: Res<InstanceIndex>,
     dialog_ui: Res<DialogUiState>,
-    gothic_script: Res<ScriptResource>,
+    names: Query<&DisplayName>,
     mut requests: MessageWriter<DialogRequest>,
 ) {
     let _perf = perf_debug!();
@@ -103,12 +102,9 @@ pub fn show_requested_npc_dialog(
             warn!("AI_ProcessInfos npc({}) has no entity", change.npc);
             continue;
         };
-        let npc_name = {
-            let mut script = gothic_script.lock_script();
-            script
-                .npc_display_name(change.npc)
-                .unwrap_or_else(|| script.call_get_name_instance(change.npc))
-        };
+        let npc_name = names
+            .get(npc_entity)
+            .map_or_else(|_| String::new(), |name| name.0.clone());
         requests.write(DialogRequest::Open {
             npc_entity,
             npc_from: change.other,
@@ -132,23 +128,21 @@ pub fn forward_dialog_requests(
     for request in requests.read() {
         let event = match request {
             DialogRequest::Talk {
-                npc_entity,
                 npc_from,
                 npc_talk_to,
                 npc_name,
+                ..
             } => ScriptDialogEvent::Talk {
-                npc_entity: *npc_entity,
                 npc_from: *npc_from,
                 npc_talk_to: *npc_talk_to,
                 npc_name: npc_name.clone(),
             },
             DialogRequest::Open {
-                npc_entity,
                 npc_from,
                 npc_talk_to,
                 npc_name,
+                ..
             } => ScriptDialogEvent::Open {
-                npc_entity: *npc_entity,
                 npc_from: *npc_from,
                 npc_talk_to: *npc_talk_to,
                 npc_name: npc_name.clone(),
@@ -197,96 +191,96 @@ pub fn forward_dialog_closed(
     *was_open = open;
 }
 
-/// Applies a conversation opened by the flow.
-pub fn apply_dialog_opened(
-    mut opened: MessageReader<DialogOpened>,
-    mut dialog_ui: ResMut<DialogUiState>,
-    mut npcs: Query<(&mut Transform, &GlobalTransform), Without<PlayerCharacter>>,
-    mut player: Query<(Entity, &mut Transform, &GlobalTransform), With<PlayerCharacter>>,
-) {
-    let _perf = perf_debug!();
-    for message in opened.read() {
-        if dialog_ui.is_open() {
-            continue;
-        }
-        let Ok((player_entity, mut player_tr, player_global)) = player.single_mut() else {
-            continue;
-        };
-        dialog_ui.open(
-            message.npc_entity,
-            player_entity,
-            message.model.npc_from,
-            message.model.npc_talk_to,
-            message.model.npc_name.clone(),
-            message.model.options.iter().map(option_view).collect(),
-        );
-        face_dialog_characters(message.npc_entity, &mut player_tr, player_global, &mut npcs);
-    }
-}
-
-/// Applies refreshed root options from the flow.
-pub fn apply_dialog_options(
-    mut options: MessageReader<DialogOptionsChanged>,
-    mut dialog_ui: ResMut<DialogUiState>,
-) {
-    let _perf = perf_debug!();
-    for message in options.read() {
-        if dialog_ui.npc_talk_to != Some(message.model.npc_talk_to) {
-            continue;
-        }
-        if message.model.options.is_empty() {
-            dialog_ui.close();
-        } else {
-            dialog_ui.accept_options(message.model.options.iter().map(option_view).collect());
-        }
-    }
-}
-
-/// Applies the outputs of an executed option.
-pub fn apply_dialog_executed(
-    mut executed: MessageReader<DialogExecuted>,
+/// Applies the dialog effects produced by the typed sim channel.
+pub fn apply_sim_dialog_effects(
+    mut effects: MessageReader<SimEffects>,
     mut dialog_ui: ResMut<DialogUiState>,
     mut voices: MessageWriter<DialogVoice>,
     dialog_texts: Res<DialogTexts>,
     speech_sounds: Res<SpeechSounds>,
+    index: Res<InstanceIndex>,
+    mut npcs: Query<(&mut Transform, &GlobalTransform), Without<PlayerCharacter>>,
+    mut player: Query<(Entity, &mut Transform, &GlobalTransform), With<PlayerCharacter>>,
 ) {
     let _perf = perf_debug!();
-    for message in executed.read() {
-        if dialog_ui.npc_talk_to != Some(message.npc_talk_to) {
-            continue;
-        }
-        dialog_ui.record_executed(message.sequence_function_id);
-        let line_views = build_line_views(&message.lines, &dialog_texts, &speech_sounds);
-        let choice_views = message.info_instance_id.map_or_else(Vec::new, |info| {
-            message
-                .sub_choices
-                .iter()
-                .map(|choice| choice_view(choice, info))
-                .collect()
-        });
-        dialog_ui.accept_sub_choices(choice_views);
-        dialog_ui.set_pending_trade(message.trade);
-        if !line_views.is_empty() {
-            dialog_ui.begin_line_playback(line_views, &mut voices);
-            if message.close {
-                // The close is deferred until the playback finished
-                dialog_ui.request_close();
+    for effect in effects.read().flat_map(|batch| batch.0.iter()) {
+        match effect {
+            SimEffect::OpenDialog(model) => {
+                if dialog_ui.is_open() {
+                    continue;
+                }
+                let Some(npc_entity) = index.npcs(model.npc_talk_to).first().copied() else {
+                    continue;
+                };
+                let Ok((player_entity, mut player_tr, player_global)) = player.single_mut() else {
+                    continue;
+                };
+                dialog_ui.open(
+                    npc_entity,
+                    player_entity,
+                    model.npc_from,
+                    model.npc_talk_to,
+                    model.npc_name.clone(),
+                    model.options.iter().map(option_view).collect(),
+                );
+                face_dialog_characters(npc_entity, &mut player_tr, player_global, &mut npcs);
             }
-            continue;
-        }
-        if message.close {
-            dialog_ui.close();
+            SimEffect::UpdateDialog(model) => {
+                if dialog_ui.npc_talk_to != Some(model.npc_talk_to) {
+                    continue;
+                }
+                if model.options.is_empty() {
+                    dialog_ui.close();
+                } else {
+                    dialog_ui.accept_options(model.options.iter().map(option_view).collect());
+                }
+            }
+            SimEffect::DialogExecuted(model) => apply_executed(
+                model,
+                dialog_ui.as_mut(),
+                &mut voices,
+                &dialog_texts,
+                &speech_sounds,
+            ),
+            SimEffect::CloseDialog { .. } => dialog_ui.close(),
+            SimEffect::BeginAction { .. }
+            | SimEffect::CancelAction { .. }
+            | SimEffect::ApplyDamage(_) => {}
         }
     }
 }
 
-/// Applies a close requested by the flow.
-pub fn apply_dialog_closed(
-    mut closed: MessageReader<DialogClosed>,
-    mut dialog_ui: ResMut<DialogUiState>,
+/// Applies the outputs of one executed option.
+fn apply_executed(
+    model: &DialogExecuted,
+    dialog_ui: &mut DialogUiState,
+    voices: &mut MessageWriter<DialogVoice>,
+    dialog_texts: &DialogTexts,
+    speech_sounds: &SpeechSounds,
 ) {
-    let _perf = perf_debug!();
-    for _ in closed.read() {
+    if dialog_ui.npc_talk_to != Some(model.npc_talk_to) {
+        return;
+    }
+    dialog_ui.record_executed(model.sequence_function_id);
+    let line_views = build_line_views(&model.lines, dialog_texts, speech_sounds);
+    let choice_views = model.info_instance_id.map_or_else(Vec::new, |info| {
+        model
+            .sub_choices
+            .iter()
+            .map(|choice| choice_view(choice, info))
+            .collect()
+    });
+    dialog_ui.accept_sub_choices(choice_views);
+    dialog_ui.set_pending_trade(model.trade);
+    if !line_views.is_empty() {
+        dialog_ui.begin_line_playback(line_views, voices);
+        if model.close {
+            // The close is deferred until the playback finished
+            dialog_ui.request_close();
+        }
+        return;
+    }
+    if model.close {
         dialog_ui.close();
     }
 }
