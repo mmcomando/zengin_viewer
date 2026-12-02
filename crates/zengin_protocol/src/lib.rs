@@ -11,6 +11,7 @@
 //! also `zengin_protocol::effects::SimEffect`).
 
 mod actions;
+mod body;
 mod combat;
 mod debug;
 mod dialog;
@@ -18,13 +19,18 @@ mod effects;
 mod events;
 mod facts;
 mod ids;
+mod journal;
 mod models;
 mod ports;
+mod routine;
 mod text;
 mod time;
 mod weapons;
 
-pub use actions::ActionCommand;
+pub use actions::{ActionCommand, NpcFlowCommand};
+pub use body::{
+    BS_FLAG_FREEHANDS, BS_FLAG_INTERRUPTABLE, BS_ITEMINTERACT, BS_LIE, BS_SIT, BS_STAND,
+};
 pub use combat::AttackKind;
 pub use debug::DebugCommand;
 pub use dialog::{DialogChoice, DialogExecuted, DialogLine, DialogRoot};
@@ -40,11 +46,13 @@ pub use ids::{
     FunctionId, InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, NpcSymbolId, StringId,
     SymbolId,
 };
+pub use journal::{JournalAction, JournalSection, JournalStatus, JournalTopic};
 pub use models::{DialogModel, DialogOption};
 pub use ports::{
     ControlReceiver, ControlSender, EffectReceiver, EffectSender, EventReceiver, EventSender,
     control_channel, effect_channel, event_channel,
 };
+pub use routine::{RoutineEntry, TALENTS_MAX};
 pub use text::{ShowString, StringCanon};
 pub use time::{ActionSeq, Epoch, Tick};
-pub use weapons::{WeaponClass, WeaponKind};
+pub use weapons::{WeaponClass, WeaponKind, WeaponMode};

@@ -49,3 +49,50 @@ pub enum ActionCommand {
     /// Clear the queued actions.
     ClearQueue,
 }
+
+/// Lifecycle command the npc flow produces for the ECS.
+#[derive(Debug, Clone, PartialEq)]
+pub enum NpcFlowCommand {
+    /// The flow started a routine or AI state.
+    StateStarted {
+        /// Npc instance.
+        instance: InstanceId,
+        /// The state is an AI state.
+        ai_state: bool,
+        /// State function.
+        state: FunctionId,
+    },
+    /// The flow ended its state and is now dormant.
+    StateEnded {
+        /// Npc instance.
+        instance: InstanceId,
+    },
+    /// The flow stopped entirely (death or cancelled).
+    FlowStopped {
+        /// Npc instance.
+        instance: InstanceId,
+    },
+    /// The start hook's script calls completed.
+    FlushActions {
+        /// Npc instance.
+        instance: InstanceId,
+        /// Start request correlation id.
+        request: u64,
+    },
+    /// Runs one action on the elected entity of `instance`.
+    BeginAction {
+        /// Npc instance.
+        instance: InstanceId,
+        /// Action sequence number.
+        seq: u64,
+        /// Action to run.
+        action: ActionCommand,
+    },
+    /// Cancels the action with this sequence number.
+    CancelAction {
+        /// Npc instance.
+        instance: InstanceId,
+        /// Sequence number to cancel.
+        seq: u64,
+    },
+}

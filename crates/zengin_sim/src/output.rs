@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use glam::Vec3;
-use zengin_protocol::ActionCommand;
+pub use zengin_protocol::NpcFlowCommand;
 
 use crate::journal::JournalAction;
 use crate::signals::ScriptSignals;
@@ -20,35 +20,6 @@ pub enum OverlayRequest {
     Apply(i32),
     /// Remove the current overlay.
     Remove,
-}
-
-/// Command from an npc flow to the ECS.
-#[derive(Debug, Clone, PartialEq)]
-#[allow(
-    missing_docs,
-    reason = "variant fields mirror the world message fields"
-)]
-pub enum NpcFlowCommand {
-    /// The flow started a routine or AI state.
-    StateStarted {
-        instance: InstanceId,
-        ai_state: bool,
-        state: FunctionId,
-    },
-    /// The flow ended its state and is now dormant.
-    StateEnded { instance: InstanceId },
-    /// The flow stopped entirely (death or cancelled).
-    FlowStopped { instance: InstanceId },
-    /// The start hook's script calls completed.
-    FlushActions { instance: InstanceId, request: u64 },
-    /// Runs one action on the elected entity of `instance`.
-    BeginAction {
-        instance: InstanceId,
-        seq: u64,
-        action: ActionCommand,
-    },
-    /// Cancels the action with this sequence number.
-    CancelAction { instance: InstanceId, seq: u64 },
 }
 
 /// Entity spawn requested by `wld_insertnpc`/`wld_insertitem`.

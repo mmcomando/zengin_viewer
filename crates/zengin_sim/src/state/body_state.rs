@@ -26,18 +26,14 @@ impl Default for MobSchemeLists {
 }
 
 /// `BS_STAND`: interruptable with free hands, the state of an idle npc.
-pub const BS_STAND: i32 = BS_FLAG_INTERRUPTABLE | BS_FLAG_FREEHANDS;
+pub use zengin_protocol::{BS_ITEMINTERACT, BS_LIE, BS_SIT, BS_STAND};
+
 const BS_DEAD: i32 = 23;
-pub const BS_SIT: i32 = 0b1011 | BS_FLAG_FREEHANDS;
-pub const BS_LIE: i32 = 12;
 const BS_CLIMB: i32 = 0b1001 | BS_FLAG_INTERRUPTABLE;
 const BS_MOBINTERACT: i32 = 15;
-/// `BS_ITEMINTERACT`: the npc is using an item with `AI_UseItemToState`.
-pub const BS_ITEMINTERACT: i32 = 0b1110 | BS_FLAG_INTERRUPTABLE;
 const BS_MOBINTERACT_INTERRUPT: i32 = 0b1_0000 | BS_FLAG_INTERRUPTABLE;
 
 const BS_FLAG_INTERRUPTABLE: i32 = 1 << 15;
-const BS_FLAG_FREEHANDS: i32 = 1 << 16;
 const BS_MOD_HIDDEN: i32 = 1 << 7;
 const BS_MOD_DRUNK: i32 = 1 << 8;
 const BS_MOD_NUTS: i32 = 1 << 9;

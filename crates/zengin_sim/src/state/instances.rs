@@ -5,55 +5,11 @@ use glam::Vec3;
 use serde::{Deserialize, Serialize};
 pub use zengin_protocol::{DialogChoice, DialogRoot};
 
-use crate::inventory::Inventory;
-use crate::string_value::StringCanon;
-use crate::symbol_id::{FunctionId, InstanceId, ItemObjectId, StringId};
 use super::weapons::WeaponMode;
-#[derive(Debug, Default, Clone, PartialEq)]
-pub struct RoutineEntry {
-    pub start_h: u32,
-    pub start_m: u32,
-    pub stop_h: u32,
-    pub stop_m: u32,
-    /// Canonical (lowercased) waypoint name the entry points at
-    pub way_point: StringCanon,
-    /// Raw script string id of `way_point`, written to `C_Npc.wp` when the
-    /// routine state starts (`0` when unset).
-    pub way_point_id: i32,
-    /// Symbol of the routine state function (`ZS_*`), `None` when the state
-    /// has no function.
-    pub state_fn: Option<FunctionId>,
-}
-
-impl RoutineEntry {
-    /// Whether `minutes_of_day` is inside the entry's start-inclusive,
-    /// stop-exclusive window. Entries wrapping midnight stay active past it.
-    pub fn is_active_at(&self, minutes_of_day: u32) -> bool {
-        let minutes = minutes_of_day % (24 * 60);
-        let start = self.start_h * 60 + self.start_m;
-        let stop = self.stop_h * 60 + self.stop_m;
-        if stop <= start {
-            minutes >= start || minutes < stop
-        } else {
-            minutes >= start && minutes < stop
-        }
-    }
-
-    /// Minutes from `minutes_of_day` to the end of the entry's window, `0` when
-    /// the entry is not active.
-    pub fn minutes_until_stop(&self, minutes_of_day: u32) -> u32 {
-        if !self.is_active_at(minutes_of_day) {
-            return 0;
-        }
-        let minutes = minutes_of_day % (24 * 60);
-        let stop = self.stop_h * 60 + self.stop_m;
-        if stop > minutes {
-            stop - minutes
-        } else {
-            (24 * 60 - minutes) + stop
-        }
-    }
-}
+use crate::inventory::Inventory;
+use crate::symbol_id::{FunctionId, InstanceId, ItemObjectId, StringId};
+/// One routine window of an npc.
+pub use zengin_protocol::RoutineEntry;
 
 /// Function ids of a `ZS_*` routine state. The state function itself is the
 /// start hook, `_loop` and `_end` are resolved from its symbol name.
@@ -290,7 +246,8 @@ impl ItemRuntime {
 }
 
 /// Talent slots per npc, `TALENT_MAX_G2`.
-pub const TALENTS_MAX: usize = 22;
+/// Talent slots in G2 (`TALENT_MAX_G2`).
+pub use zengin_protocol::TALENTS_MAX;
 
 /// Talent skill and value slots of one npc.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
