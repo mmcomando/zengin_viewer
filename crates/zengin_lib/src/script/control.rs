@@ -12,7 +12,8 @@ use std::sync::{Mutex, PoisonError};
 use bevy::prelude::*;
 use dev_util::warn_unimplemented;
 use zengin_protocol::{
-    ControlReceiver, DebugCommand, ItemVisual, MobBodyState, MobRoutine, SimControl, SimEffect,
+    ControlReceiver, DebugCommand, ItemSpawnFacts, ItemVisual, MobBodyState, MobRoutine,
+    SimControl, SimEffect,
 };
 
 use crate::interaction::debug::{grant_debug_equipment, grant_test_items, seed_test_journal};
@@ -305,6 +306,16 @@ pub(crate) fn handle_sim_control(
                     }
                 }
             }
+            SimControl::ResolveItemSpawns { request, instances } => {
+                let items = resolve_item_spawns(scripts.as_deref(), &instances);
+                if connection
+                    .effect_sender()
+                    .send(SimEffect::ItemSpawnData { request, items })
+                    .is_err()
+                {
+                    warn!("effect stream is closed, dropping item spawn reply({request})");
+                }
+            }
             SimControl::Debug(command) => handle_debug_command(
                 command,
                 scripts.as_deref(),
@@ -315,6 +326,51 @@ pub(crate) fn handle_sim_control(
             SimControl::LoadSave { .. } => warn_unimplemented!("sim control {control:?}"),
         }
     }
+}
+
+/// Resolves the script data needed to spawn the requested item instances. The
+/// caller holds the script lock for the whole batch.
+fn resolve_item_spawns(
+    scripts: Option<&ScriptResource>,
+    instances: &[InstanceId],
+) -> Vec<ItemSpawnFacts> {
+    let Some(scripts) = scripts else {
+        return Vec::new();
+    };
+    let mut script = scripts.lock_script();
+    let mut items = Vec::with_capacity(instances.len());
+    for &requested in instances {
+        let Some(object) = script.ensure_object_raw(requested.value()) else {
+            warn!("no item object for item({}) spawn", requested.value());
+            continue;
+        };
+        let name = script
+            .instance_symbol_name(object)
+            .unwrap_or_else(|| requested.to_string());
+        let display_name = script
+            .item_display_name(object)
+            .or_else(|| script.get_name_by_id(object.value()))
+            .unwrap_or_else(|| name.clone());
+        let visual = script
+            .get_loaded_state()
+            .items_instances
+            .get(&object)
+            .map_or_else(String::new, |runtime| {
+                runtime
+                    .read()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .chosen_visual()
+                    .to_string()
+            });
+        items.push(ItemSpawnFacts {
+            requested,
+            object,
+            name,
+            display_name,
+            visual,
+        });
+    }
+    items
 }
 
 /// Applies one debug/replay command. Every variant that needs the script locks

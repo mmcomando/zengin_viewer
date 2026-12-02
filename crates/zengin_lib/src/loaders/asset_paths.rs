@@ -9,8 +9,6 @@ use zen_kit_rs::vfs::Vfs;
 
 use crate::common::{get_full_texture_path, to_asset_path};
 use crate::loaders::vdf::{ZenginVfs, get_zengin_asset_bytes};
-use crate::script::component::ScriptResource;
-use crate::script::symbol_id::InstanceId;
 
 pub fn normalize_mesh_name(name: &str) -> String {
     name.to_uppercase()
@@ -131,37 +129,6 @@ fn zengin_asset_exists(vfs: &ZenginVfs, asset_path: &str) -> bool {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     get_zengin_asset_bytes(&vfs, relative).is_some()
-}
-
-/// Resolved mesh asset path of an item instance, from the script item instances
-/// and the shared vfs. Used at runtime, where the world load vfs is gone.
-pub fn item_model_path(
-    scripts: &ScriptResource,
-    vfs: &ZenginVfs,
-    item: InstanceId,
-) -> Option<String> {
-    // Item handles may be item symbol ids (inventory/equipment) or world item
-    // object ids. Resolve both to the object holding the typed `C_Item` data.
-    let item = {
-        let mut script = scripts.lock_script();
-        script.ensure_object_raw(item.value()).unwrap_or(item)
-    };
-    let visual = {
-        let script = scripts.lock_script();
-        script
-            .get_loaded_state()
-            .items_instances
-            .get(&item)
-            .map(|instance| {
-                instance
-                    .read()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .chosen_visual()
-                    .to_string()
-            })
-    }?;
-    let vfs = vfs.0.lock().unwrap();
-    resolve_mesh_path_quiet(&vfs, &visual)
 }
 
 /// Resolved mesh asset path of a named mesh (body/head/hierarchy/armor), used

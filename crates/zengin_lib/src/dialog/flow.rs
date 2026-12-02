@@ -249,6 +249,7 @@ pub fn apply_sim_dialog_effects(
             | SimEffect::MobUse(_)
             | SimEffect::SaveData { .. }
             | SimEffect::WorldLoaded { .. }
+            | SimEffect::ItemSpawnData { .. }
             | SimEffect::DebugSnapshot { .. } => {}
         }
     }

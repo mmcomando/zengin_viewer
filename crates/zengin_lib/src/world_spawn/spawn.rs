@@ -891,80 +891,101 @@ pub(crate) fn spawn_npc_entities(
     }
 }
 
-/// Spawns an item entity, resolving its model from the script item instance.
-#[allow(clippy::cognitive_complexity)]
-pub(crate) fn spawn_item_entities(
+/// Item spawns waiting for the sim to resolve their script data.
+#[derive(Resource, Default)]
+pub(crate) struct PendingItemSpawns(pub(crate) HashMap<u64, Vec<SpawnItem>>);
+
+/// Sends the script data request for every queued item spawn.
+pub(crate) fn request_item_spawns(
     mut spawns: MessageReader<SpawnItem>,
-    mut commands: Commands,
-    mut handles_map: ResMut<CachedAssetHandles>,
-    asset_server: Res<AssetServer>,
-    gothic_scripts: ResMut<ScriptResource>,
-    vfs: Res<ZenginVfs>,
-    position_filter: Res<SpawnPositionFilter>,
+    connection: Res<SimConnection>,
+    mut pending: ResMut<PendingItemSpawns>,
+    mut next_request: Local<u64>,
 ) {
     let _perf = perf_debug!();
-    for spawn in spawns.read() {
-        let Some((object, handle, name, display_name)) = ({
-            let mut script = gothic_scripts.lock_script();
-            let Some(object) = script.ensure_object_raw(spawn.instance_id.value()) else {
-                warn!(
-                    "No item object for item({}) spawn",
-                    spawn.instance_id.value()
-                );
+    let queued: Vec<SpawnItem> = spawns.read().cloned().collect();
+    if queued.is_empty() {
+        return;
+    }
+    let request = *next_request;
+    *next_request += 1;
+    let instances = queued.iter().map(|spawn| spawn.instance_id).collect();
+    if connection
+        .send_control(SimControl::ResolveItemSpawns { request, instances })
+        .is_err()
+    {
+        warn!("sim control stream is closed, item spawns dropped");
+        return;
+    }
+    pending.0.insert(request, queued);
+}
+
+/// Spawns an item entity from the sim-resolved spawn data.
+#[allow(clippy::cognitive_complexity)]
+pub(crate) fn spawn_item_entities(
+    mut effects: MessageReader<SimEffects>,
+    mut pending: ResMut<PendingItemSpawns>,
+    mut handles_map: ResMut<CachedAssetHandles>,
+    asset_server: Res<AssetServer>,
+    vfs: Res<ZenginVfs>,
+    position_filter: Res<SpawnPositionFilter>,
+    mut commands: Commands,
+) {
+    let _perf = perf_debug!();
+    for batch in effects.read() {
+        for effect in &batch.0 {
+            let SimEffect::ItemSpawnData { request, items } = effect else {
                 continue;
             };
-            script.item_handle(object).map(|handle| {
-                let name = script
-                    .instance_symbol_name(object)
-                    .unwrap_or_else(|| spawn.instance_id.to_string());
-                let display_name = script
-                    .item_display_name(object)
-                    .or_else(|| script.get_name_by_id(object.value()))
-                    .unwrap_or_else(|| name.clone());
-                (object, handle, name, display_name)
-            })
-        }) else {
-            warn!(
-                "No item handle for item({}) spawn",
-                spawn.instance_id.value()
-            );
-            continue;
-        };
-        let Some(model) = item_model_path(&gothic_scripts, &vfs, object) else {
-            warn_once!("No mesh path for item({})", spawn.instance_id);
-            continue;
-        };
-        let Some(waypoint_tr) = spawn.transform else {
-            continue;
-        };
-
-        if !position_filter.allows(waypoint_tr.translation) {
-            debug!(
-                "Skipping item({}) spawn, outside the spawn position filter",
-                spawn.instance_id
-            );
-            continue;
-        }
-
-        let model_handle = handles_map.get_model_handle(&asset_server, &model, None);
-
-        let mut entity = commands.spawn((
-            Name::new(name),
-            DisplayName(display_name),
-            ResidencyManagedMarker,
-            ZenGinModelComponent {
-                model_handle,
-                ..default()
-            },
-            Visibility::default(),
-            waypoint_tr,
-            GameItem::new(handle.object_id()),
-        ));
-        if let Some(handle) = spawn.residency {
-            entity.insert((
-                StreamingProxy::new(handle),
-                RoughPositionXZ::from_world(waypoint_tr.translation),
-            ));
+            let Some(queued) = pending.0.remove(request) else {
+                continue;
+            };
+            for spawn in queued {
+                let Some(facts) = items
+                    .iter()
+                    .find(|item| item.requested == spawn.instance_id)
+                else {
+                    warn!("No item spawn data for item({})", spawn.instance_id);
+                    continue;
+                };
+                let Some(waypoint_tr) = spawn.transform else {
+                    continue;
+                };
+                if !position_filter.allows(waypoint_tr.translation) {
+                    debug!(
+                        "Skipping item({}) spawn, outside the spawn position filter",
+                        spawn.instance_id
+                    );
+                    continue;
+                }
+                let Some(model) = mesh_model_path(&vfs, &facts.visual) else {
+                    warn_once!("No mesh path for item({})", spawn.instance_id);
+                    continue;
+                };
+                let model_handle = handles_map.get_model_handle(&asset_server, &model, None);
+                let Some(object_id) = crate::ItemObjectId::from_instance(facts.object) else {
+                    warn!("No object id for item({})", spawn.instance_id);
+                    continue;
+                };
+                let mut entity = commands.spawn((
+                    Name::new(facts.name.clone()),
+                    DisplayName(facts.display_name.clone()),
+                    ResidencyManagedMarker,
+                    ZenGinModelComponent {
+                        model_handle,
+                        ..default()
+                    },
+                    Visibility::default(),
+                    waypoint_tr,
+                    GameItem::new(object_id),
+                ));
+                if let Some(handle) = spawn.residency {
+                    entity.insert((
+                        StreamingProxy::new(handle),
+                        RoughPositionXZ::from_world(waypoint_tr.translation),
+                    ));
+                }
+            }
         }
     }
 }

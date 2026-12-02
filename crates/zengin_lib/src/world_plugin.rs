@@ -19,8 +19,9 @@ use crate::script::state::{SpawnItem, SpawnNpc};
 use crate::waypoint_graph::{Spots, WaypointGraph};
 use crate::world_spawn::{
     CurrentWorld, NpcSpawnNameFilter, PendingWorldSpawns, SpawnFromSavedObject, SpawnPlayer,
-    SpawnWorld, VobPrototypes, WorldSpawnMessages, WorldSpawnPlugin, spawn_from_saved_objects,
-    spawn_item_entities, spawn_npc_entities, spawn_player_entities, spawn_world,
+    SpawnWorld, VobPrototypes, WorldSpawnMessages, WorldSpawnPlugin, request_item_spawns,
+    spawn_from_saved_objects, spawn_item_entities, spawn_npc_entities, spawn_player_entities,
+    spawn_world,
 };
 use crate::{DialogUiState, MusicZones};
 use avian3d::prelude::*;
@@ -82,7 +83,7 @@ impl Plugin for ZenGinWorldPlugin {
         );
         app.add_systems(
             Update,
-            (spawn_npc_entities, spawn_item_entities)
+            (request_item_spawns, spawn_npc_entities, spawn_item_entities)
                 .chain()
                 .after(ScriptChangesApplied)
                 .run_if(resource_exists::<ScriptResource>)

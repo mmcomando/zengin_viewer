@@ -41,7 +41,7 @@ use crate::gameplay::game_time::GameTime;
 use crate::gameplay::objects::NpcModel;
 
 use crate::loaders::asset_paths::{
-    item_model_path, mesh_body_path, mesh_model_path, normalize_mesh_name, resolve_stand_animation,
+    mesh_body_path, mesh_model_path, normalize_mesh_name, resolve_stand_animation,
 };
 use crate::movers::PendingWorldStartTriggers;
 use crate::npc_routines::{NpcRoutineSchedule, RoutineEntry, WayPoints};
@@ -66,12 +66,12 @@ pub(crate) use spawn::SpawnPlayer;
 pub use spawn::{
     CurrentWorld, NpcSpawnNameFilter, PendingWorldSpawns, SpawnWorld, load_world_prototypes,
 };
+pub(crate) use spawn::{
+    request_item_spawns, spawn_from_saved_objects, spawn_item_entities, spawn_npc_entities,
+    spawn_player_entities, spawn_world,
+};
 #[cfg(test)]
 use spawn::{saved_object_from_prototype, saved_object_transform, send_saved_prototype};
-pub(crate) use spawn::{
-    spawn_from_saved_objects, spawn_item_entities, spawn_npc_entities, spawn_player_entities,
-    spawn_world,
-};
 use systems::{
     spawn_mobs, spawn_movers, spawn_static_models, spawn_world_mesh, sync_script_containers,
 };
@@ -96,6 +96,7 @@ impl Plugin for WorldSpawnPlugin {
         app.init_resource::<MobFocusNames>();
         app.init_resource::<WorldMenuText>();
         app.init_resource::<crate::npc_actions::MobBodyStates>();
+        app.init_resource::<spawn::PendingItemSpawns>();
         app.init_resource::<spawn::PendingWorldLoad>();
         app.add_systems(
             Update,

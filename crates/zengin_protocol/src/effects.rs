@@ -41,6 +41,13 @@ pub enum SimEffect {
     ApplyDamage(DamageOutcome),
     /// Result of the player mob-use script checks.
     MobUse(MobUseOutcome),
+    /// Reply to `SimControl::ResolveItemSpawns`.
+    ItemSpawnData {
+        /// Correlation id from the request.
+        request: u64,
+        /// Resolved spawn data, one entry per resolved instance.
+        items: Vec<ItemSpawnFacts>,
+    },
     /// Reply to `SimControl::DebugSnapshot`.
     DebugSnapshot {
         /// Correlation id from the request.
@@ -168,6 +175,21 @@ pub struct MobRoutine {
     pub state: i32,
 }
 
+/// Resolved data for one item spawn.
+#[derive(Debug, Clone)]
+pub struct ItemSpawnFacts {
+    /// Item id the world asked for (symbol or object).
+    pub requested: InstanceId,
+    /// Resolved item object.
+    pub object: InstanceId,
+    /// Symbol name, used as the entity name.
+    pub name: String,
+    /// Display name with the guest `get-name` fallback.
+    pub display_name: String,
+    /// Visual name used to resolve the mesh, empty when unknown.
+    pub visual: String,
+}
+
 /// Interactive mob state mirrored into the sim for the mob host functions.
 #[derive(Debug, Clone)]
 pub struct MobSnapshot {
@@ -252,6 +274,13 @@ pub enum SimControl {
     SetMobs {
         /// One entry per interactive mob.
         mobs: Vec<MobSnapshot>,
+    },
+    /// Resolve the script data needed to spawn these item instances.
+    ResolveItemSpawns {
+        /// Correlation id echoed in `SimEffect::ItemSpawnData`.
+        request: u64,
+        /// Item symbol or object ids to resolve.
+        instances: Vec<InstanceId>,
     },
     /// Free the freepoint reservations of these instances.
     ReleaseFreepoints {
