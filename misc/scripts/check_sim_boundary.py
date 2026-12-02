@@ -20,8 +20,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-LOCK_BASELINE = 46
-HANDLE_BASELINE = 17
+LOCK_BASELINE = 44
+# P3 temporarily raises this: the perception publisher reads handle runtime and
+# typed data to build facts. P5 replaces those reads with facts/components.
+HANDLE_BASELINE = 20
 
 SOURCE_ROOTS = [
     ROOT / "crates/zengin_lib/src",

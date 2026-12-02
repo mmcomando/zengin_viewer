@@ -18,11 +18,6 @@ pub struct RoutineExchange {
     pub routine_name: String,
 }
 
-/// Asks the ECS to rebuild the sight cache of an npc before a perception scan.
-#[derive(Debug, Clone, Copy, Message)]
-pub struct VisibilityRequest {
-    pub instance: InstanceId,
-}
 
 /// Outcome of the player mob-use script checks.
 #[derive(Debug, Clone, Message)]

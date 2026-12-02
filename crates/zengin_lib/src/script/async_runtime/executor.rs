@@ -16,6 +16,7 @@ use super::types::{
 };
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::ScriptCallError;
+use zengin_protocol::PerceptionFacts;
 
 pub(super) type FlowFuture =
     Pin<Box<dyn Future<Output = Result<(), ScriptCallError>> + Send + 'static>>;
@@ -35,7 +36,7 @@ pub(super) enum RuntimeCommand {
     Input(ScriptInputAction),
     Dialog(ScriptDialogEvent),
     Damage(ScriptDamageEvent),
-    VisibilityReady(InstanceId),
+    Perception(PerceptionFacts),
     NpcEvent(InstanceId, NpcEvent),
 }
 
@@ -229,12 +230,11 @@ fn handle_command(
                 .unwrap_or_else(PoisonError::into_inner)
                 .push(event);
         }
-        RuntimeCommand::VisibilityReady(instance) => {
-            shared
-                .visibility
+        RuntimeCommand::Perception(facts) => {
+            *shared
+                .perception
                 .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(instance);
+                .unwrap_or_else(PoisonError::into_inner) = Some(Arc::new(facts));
         }
         RuntimeCommand::NpcEvent(instance, event) => {
             shared

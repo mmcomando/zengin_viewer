@@ -28,8 +28,8 @@ use crate::script::state::{
     ItemChanged, ItemEntitiesChanged, MobUseResult, NpcChanged, NpcEntitiesChanged, NpcFlowCommand,
     OverlayChange, OverlayRequest, PassivePerception, PrintLine, ProcessInfosChange, RoutineEntry,
     ScreenMessage, ScriptMessages, ScriptSignals, ScriptSound, SetGameTime, StandUpChange,
-    StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange,
-    VisibilityRequest, WaitChange, WeaponMode,
+    StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
+    WeaponMode,
 };
 use crate::script::worker::ScriptCallWorker;
 use crate::world_spawn::WorldSpawnMessages;
@@ -76,7 +76,7 @@ impl Plugin for ScriptBridgePlugin {
             journal_changes: app.add_external_message::<JournalChange>(),
             refresh_journal_topics: app.add_external_message::<RefreshJournalTopics>(),
             game_time: app.add_external_message::<SetGameTime>(),
-            visibility_requests: app.add_external_message::<VisibilityRequest>(),
+
             damage_resolved: app.add_external_message::<DamageResolved>(),
             npc_flow: app.add_external_message::<NpcFlowCommand>(),
             mob_use: app.add_external_message::<MobUseResult>(),

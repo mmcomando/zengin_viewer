@@ -62,6 +62,11 @@ impl ImportCallState {
         self.store_seen(npc, seen);
     }
 
+    /// Stores a sight set computed by the ECS publisher.
+    pub(crate) fn set_perception_seen(&mut self, npc: InstanceId, seen: HashSet<InstanceId>) {
+        self.store_seen(npc, seen);
+    }
+
     /// Cached answer to whether `npc` sees `other`, `None` when no set was built
     /// for this npc yet.
     pub fn cached_sight(&self, npc: InstanceId, other: InstanceId) -> Option<bool> {

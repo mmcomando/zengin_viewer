@@ -16,7 +16,7 @@ use super::types::{
 use crate::script::state::ScriptMessages;
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::{ScriptCallError, ScriptWorkerHandle};
-use zengin_protocol::EffectSender;
+use zengin_protocol::{EffectSender, PerceptionFacts};
 
 /// Resource handle to the flow runtime thread.
 #[derive(Resource)]
@@ -123,8 +123,9 @@ impl ScriptFlowRuntime {
         self.send_command(RuntimeCommand::Damage(event));
     }
 
-    pub fn notify_visibility_ready(&self, instance: InstanceId) {
-        self.send_command(RuntimeCommand::VisibilityReady(instance));
+    /// Publishes the ECS sight-cache snapshot to the perception flows.
+    pub fn publish_perception_facts(&self, facts: PerceptionFacts) {
+        self.send_command(RuntimeCommand::Perception(facts));
     }
 
     pub fn set_live_instances(&self, instances: impl IntoIterator<Item = InstanceId>) {

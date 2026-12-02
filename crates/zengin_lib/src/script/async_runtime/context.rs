@@ -1,15 +1,16 @@
+use std::collections::HashSet;
 use std::future::Future;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, PoisonError};
 
 use super::futures::{
     NpcWake, SleepClock, SleepFuture, WaitDamageEvent, WaitDialogEvent, WaitInput, WaitNpcEvent,
-    WaitNpcEventOrSleep, WaitVisibility,
+    WaitNpcEventOrSleep,
 };
 use super::shared::RuntimeShared;
 use super::types::{NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction};
-use crate::script::state::{PrintLine, ScriptMessages, VisibilityRequest};
-use crate::script::symbol_id::InstanceId;
+use crate::script::state::{PrintLine, ScriptMessages};
+use crate::script::symbol_id::{InstanceId, NpcObjectId};
 use crate::script::worker::ScriptWorkerHandle;
 use zengin_protocol::{EffectSender, SimEffect};
 
@@ -55,14 +56,6 @@ impl ScriptRuntimeContext {
         WaitInput {
             shared: Arc::clone(&self.shared),
             actions,
-        }
-    }
-
-    /// Waits until the ECS rebuilt the sight cache of `instance`.
-    pub fn visibility_ready(&self, instance: InstanceId) -> impl Future<Output = ()> {
-        WaitVisibility {
-            shared: Arc::clone(&self.shared),
-            instance,
         }
     }
 
@@ -113,11 +106,23 @@ impl ScriptRuntimeContext {
         f64::from_bits(self.shared.real_clock_seconds.load(Ordering::Relaxed))
     }
 
-    /// Asks the ECS to rebuild the sight cache before the next perception scan.
-    pub fn request_visibility(&self, instance: InstanceId) {
-        self.messages
-            .visibility_requests
-            .send(VisibilityRequest { instance });
+    /// Sight set of `instance` from the latest ECS perception snapshot.
+    pub fn perception_seen(&self, instance: InstanceId) -> Option<HashSet<InstanceId>> {
+        let facts = self
+            .shared
+            .perception
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()?;
+        let key = NpcObjectId::from_instance(instance)?;
+        Some(
+            facts
+                .seen
+                .get(&key)?
+                .iter()
+                .map(|id| id.instance())
+                .collect(),
+        )
     }
 
     pub fn player_instance(&self) -> Option<InstanceId> {

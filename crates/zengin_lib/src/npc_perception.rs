@@ -5,6 +5,9 @@
 //! flow and get their sight cache refreshed, matching the engine's `AiNormal`
 //! process policy.
 
+use std::collections::BTreeSet;
+use std::sync::PoisonError;
+
 use avian3d::prelude::{SpatialQuery, SpatialQueryFilter};
 use bevy::prelude::*;
 
@@ -12,25 +15,27 @@ use crate::AnimationController;
 use crate::AppState;
 use crate::GameNpc;
 use crate::STATIC_OBJECT;
+use crate::common::{DEFAULT_SIGHT_RANGE_METERS, to_world_units};
+use crate::instance_index::{InstanceIndex, InstanceIndexUpdated};
 use crate::script::async_runtime::{ScriptFlowRuntime, ScriptRuntimeContext, ScriptTaskId};
 use crate::script::bridge::ScriptChangesApplied;
 use crate::script::component::ScriptResource;
-use crate::script::manager::ScriptManager;
-use crate::script::state::{PassivePerception, VisibilityRequest};
-use crate::script::symbol_id::InstanceId;
+use crate::script::state::PassivePerception;
+use crate::script::symbol_id::{InstanceId, NpcObjectId};
 use crate::script::worker::ScriptCallError;
 use dev_util::perf_debug;
+use zengin_protocol::{PerceptionFacts, Tick};
 
 pub struct NpcPerceptionPlugin;
 
 impl Plugin for NpcPerceptionPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(NpcAutoTalkOptions { enabled: true });
+        app.init_resource::<PerceptionFactsCache>();
         app.add_message::<VisibilityRefresh>();
         app.add_systems(
             Update,
             (
-                refresh_visibility_on_events.after(ScriptChangesApplied),
                 seed_npc_perception_flows,
                 cancel_stale_perception_flows,
                 dispatch_passive_perceptions.after(ScriptChangesApplied),
@@ -38,13 +43,16 @@ impl Plugin for NpcPerceptionPlugin {
                 .chain()
                 .run_if(in_state(AppState::InGame)),
         );
-        // Answered in every state: a flow waiting for its sight cache must not
-        // stall when the game leaves `InGame`.
+        // Facts stay current in every state, matching the old visibility answer
+        // policy, so a flow never reads a stale set just because the game left
+        // `InGame`.
         app.add_systems(
             Update,
-            handle_visibility_requests
-                .run_if(resource_exists::<ScriptFlowRuntime>)
-                .run_if(resource_exists::<ScriptResource>),
+            (publish_perception_facts, refresh_perception_on_events)
+                .chain()
+                .after(ScriptChangesApplied)
+                .after(InstanceIndexUpdated)
+                .run_if(resource_exists::<ScriptFlowRuntime>),
         );
     }
 }
@@ -86,14 +94,64 @@ const NPC_EYE_HEIGHT: f32 = 1.6;
 /// Height of the target body center above its root, in meters.
 const NPC_BODY_CENTER_HEIGHT: f32 = 0.9;
 
-/// Rebuilds the sight set of every active observer when an event between
-/// perception scans can have changed what it sees. A perception broadcast is a
-/// cue to re-check sight now.
-fn refresh_visibility_on_events(
+/// Sight-cache snapshot accumulated by the ECS publisher.
+#[derive(Resource, Default)]
+struct PerceptionFactsCache(PerceptionFacts);
+
+/// Observers refreshed per frame by the periodic publisher. The event-driven
+/// refresh covers all observers when something invalidates sight.
+const PERCEPTION_OBSERVER_BUDGET: usize = 8;
+/// Minimum time between periodic fact snapshots. Event-driven refreshes publish
+/// immediately.
+const PERCEPTION_PUBLISH_INTERVAL_SECS: f32 = 0.1;
+
+fn next_tick(tick: Tick) -> Tick {
+    Tick::new(tick.value().saturating_add(1))
+}
+
+/// Publishes a staggered sight-cache update to the sim.
+fn publish_perception_facts(
+    index: Res<InstanceIndex>,
+    spatial_query: SpatialQuery,
+    runtime: Option<Res<ScriptFlowRuntime>>,
+    time: Res<Time>,
+    mut cache: ResMut<PerceptionFactsCache>,
+    mut cursor: Local<usize>,
+    mut publish_in: Local<f32>,
+    observers: Query<&GameNpc, (With<AnimationController>, Without<ChildOf>)>,
+) {
+    let _perf = perf_debug!();
+    *publish_in += time.delta_secs();
+    if *publish_in < PERCEPTION_PUBLISH_INTERVAL_SECS {
+        return;
+    }
+    *publish_in = 0.0;
+    let Some(runtime) = runtime else {
+        return;
+    };
+    let ids: Vec<InstanceId> = observers.iter().map(GameNpc::instance_id).collect();
+    if ids.is_empty() {
+        return;
+    }
+    let budget = PERCEPTION_OBSERVER_BUDGET.min(ids.len());
+    for offset in 0..budget {
+        let position = (*cursor + offset) % ids.len();
+        update_perception_cache(&mut cache.0, ids[position], &index, &spatial_query);
+    }
+    *cursor = (*cursor + budget) % ids.len();
+    cache.0.tick = next_tick(cache.0.tick);
+    runtime.publish_perception_facts(cache.0.clone());
+}
+
+/// Rebuilds every active observer's sight set immediately when an event can
+/// have changed what it sees. A perception broadcast is such a cue.
+fn refresh_perception_on_events(
     mut requests: MessageReader<VisibilityRefresh>,
     mut broadcasts: MessageReader<PassivePerception>,
-    gothic_script: Res<ScriptResource>,
+    index: Res<InstanceIndex>,
     spatial_query: SpatialQuery,
+    runtime: Option<Res<ScriptFlowRuntime>>,
+    mut cache: ResMut<PerceptionFactsCache>,
     observers: Query<&GameNpc, (With<AnimationController>, Without<ChildOf>)>,
 ) {
     let _perf = perf_debug!();
@@ -102,10 +160,91 @@ fn refresh_visibility_on_events(
     if !invalidated && !broadcast {
         return;
     }
-    let mut script = gothic_script.lock_script();
+    let Some(runtime) = runtime else {
+        return;
+    };
     for npc in &observers {
-        refresh_visibility(&mut script, &spatial_query, npc.instance_id());
+        update_perception_cache(&mut cache.0, npc.instance_id(), &index, &spatial_query);
     }
+    cache.0.tick = next_tick(cache.0.tick);
+    runtime.publish_perception_facts(cache.0.clone());
+}
+
+fn update_perception_cache(
+    facts: &mut PerceptionFacts,
+    observer: InstanceId,
+    index: &InstanceIndex,
+    spatial_query: &SpatialQuery,
+) {
+    let Some(key) = NpcObjectId::from_instance(observer) else {
+        return;
+    };
+    let seen = compute_seen(observer, index, spatial_query);
+    facts.seen.insert(key, seen);
+}
+
+/// Computes the sight set of `observer` against every known npc handle.
+fn compute_seen(
+    observer: InstanceId,
+    index: &InstanceIndex,
+    spatial_query: &SpatialQuery,
+) -> Vec<NpcObjectId> {
+    let Some(handle) = index.npc_handle(observer) else {
+        return Vec::new();
+    };
+    let position = {
+        let runtime = handle
+            .runtime()
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        if runtime.live.dead {
+            return Vec::new();
+        }
+        let Some(position) = runtime.live.position else {
+            return Vec::new();
+        };
+        position
+    };
+    let range = {
+        let typed = handle
+            .typed()
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        let range = to_world_units(typed.senses_range as f32);
+        if range > 0.0 {
+            range
+        } else {
+            DEFAULT_SIGHT_RANGE_METERS
+        }
+    };
+    let range_squared = range * range;
+    let mut seen = BTreeSet::new();
+    for candidate in index.npc_handles() {
+        if candidate.object_id() == handle.object_id() {
+            continue;
+        }
+        let candidate_position = {
+            let runtime = candidate
+                .runtime()
+                .read()
+                .unwrap_or_else(PoisonError::into_inner);
+            if runtime.live.dead {
+                continue;
+            }
+            let Some(position) = runtime.live.position else {
+                continue;
+            };
+            position
+        };
+        if (candidate_position - position).length_squared() > range_squared {
+            continue;
+        }
+        if sight_blocked(spatial_query, position, candidate_position) {
+            continue;
+        }
+        seen.insert(candidate.object_id());
+    }
+    seen.into_iter().collect()
 }
 
 #[allow(clippy::type_complexity)]
@@ -180,27 +319,6 @@ fn dispatch_passive_perceptions(
     }
 }
 
-/// Answers the sight-cache rebuild requests of the runtime perception flows.
-fn handle_visibility_requests(
-    mut requests: MessageReader<VisibilityRequest>,
-    worker: Option<Res<ScriptFlowRuntime>>,
-    gothic_script: Res<ScriptResource>,
-    spatial_query: SpatialQuery,
-) {
-    if requests.is_empty() {
-        return;
-    }
-    let Some(worker) = worker else {
-        return;
-    };
-    let instances: Vec<InstanceId> = requests.read().map(|request| request.instance).collect();
-    let mut script = gothic_script.lock_script();
-    for instance in instances {
-        refresh_visibility(&mut script, &spatial_query, instance);
-        worker.notify_visibility_ready(instance);
-    }
-}
-
 async fn perception_flow(
     context: ScriptRuntimeContext,
     instance: InstanceId,
@@ -212,8 +330,16 @@ async fn perception_flow(
         if !context.is_perceiving(instance) {
             return Ok(());
         }
-        context.request_visibility(instance);
-        context.visibility_ready(instance).await;
+        let Some(seen) = context.perception_seen(instance) else {
+            context
+                .sleep_real(f64::from(MIN_PERCEPTION_INTERVAL_SECS))
+                .await;
+            continue;
+        };
+        context
+            .worker()
+            .submit(move |script| script.set_perception_seen(instance, seen))
+            .await?;
         if !context.is_perceiving(instance) {
             return Ok(());
         }
@@ -230,12 +356,6 @@ async fn perception_flow(
             .sleep_real(f64::from(interval.max(MIN_PERCEPTION_INTERVAL_SECS)))
             .await;
     }
-}
-
-fn refresh_visibility(script: &mut ScriptManager, spatial_query: &SpatialQuery, npc: InstanceId) {
-    script.refresh_visibility(npc, &mut |observer, target| {
-        sight_blocked(spatial_query, observer, target)
-    });
 }
 
 /// Whether static world geometry separates the two npc roots. Any clear line

@@ -1,8 +1,9 @@
 //! Engine side of the npc perception loop: finds what an npc senses and calls
 //! the script callback the state registered with `Npc_PercEnable`.
 
+use std::collections::HashSet;
+
 use bevy::log::warn;
-use bevy::math::Vec3;
 
 use super::ScriptManager;
 use crate::common::to_world_units;
@@ -28,14 +29,9 @@ impl ScriptManager {
             .unwrap_or(DEFAULT_PERCEPTION_INTERVAL_SECS)
     }
 
-    /// Rebuilds the cached set of npcs `npc` can see, see
-    /// [`ImportCallState::refresh_visibility`](crate::script::state::ImportCallState::refresh_visibility).
-    pub fn refresh_visibility(
-        &mut self,
-        npc: InstanceId,
-        blocked: &mut dyn FnMut(Vec3, Vec3) -> bool,
-    ) {
-        self.store.data_mut().refresh_visibility(npc, blocked);
+    /// Stores the sight set computed by the ECS perception publisher.
+    pub fn set_perception_seen(&mut self, npc: InstanceId, seen: HashSet<InstanceId>) {
+        self.store.data_mut().set_perception_seen(npc, seen);
     }
 
     /// Runs one perception pass for `npc`: senses are dispatched to the

@@ -131,24 +131,6 @@ impl Future for WaitInput {
     }
 }
 
-pub(super) struct WaitVisibility {
-    pub(super) shared: Arc<RuntimeShared>,
-    pub(super) instance: InstanceId,
-}
-
-impl Future for WaitVisibility {
-    type Output = ();
-
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<()> {
-        self.shared
-            .visibility
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .poll_match(cx, |ready| *ready == self.instance)
-            .map(|_| ())
-    }
-}
-
 pub(super) struct WaitDialogEvent {
     pub(super) shared: Arc<RuntimeShared>,
 }

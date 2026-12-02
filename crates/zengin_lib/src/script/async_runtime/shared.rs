@@ -1,10 +1,11 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64};
+use std::sync::{Arc, Mutex};
 
 use super::futures::{EventQueue, TimerEntry};
 use super::types::{NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction};
 use crate::script::symbol_id::InstanceId;
+use zengin_protocol::PerceptionFacts;
 
 pub(super) struct RuntimeShared {
     /// In-game seconds, stored as `f64` bits.
@@ -23,7 +24,8 @@ pub(super) struct RuntimeShared {
     pub(super) input: Mutex<EventQueue<ScriptInputAction>>,
     pub(super) dialog: Mutex<EventQueue<ScriptDialogEvent>>,
     pub(super) damage: Mutex<EventQueue<ScriptDamageEvent>>,
-    pub(super) visibility: Mutex<EventQueue<InstanceId>>,
+    /// Latest sight-cache snapshot published by the ECS.
+    pub(super) perception: Mutex<Option<Arc<PerceptionFacts>>>,
     /// Per-instance event mailboxes read by the npc flows.
     pub(super) npc_events: Mutex<HashMap<InstanceId, EventQueue<NpcEvent>>>,
     pub(super) timers: Mutex<Vec<TimerEntry>>,
@@ -43,7 +45,7 @@ impl Default for RuntimeShared {
             input: Mutex::new(EventQueue::default()),
             dialog: Mutex::new(EventQueue::default()),
             damage: Mutex::new(EventQueue::default()),
-            visibility: Mutex::new(EventQueue::default()),
+            perception: Mutex::new(None),
             npc_events: Mutex::new(HashMap::new()),
             timers: Mutex::new(Vec::new()),
         }
