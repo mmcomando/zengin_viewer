@@ -1,0 +1,17 @@
+[package]
+name = "zengin_app"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Application wiring: composes the ECS world with the script host adapters.
+# The sim adapters move here from `zengin_world` as P7.3 progresses.
+
+[dependencies]
+bevy = { workspace = true }
+zengin_world = { path = "../zengin_world" }
+zengin_sim = { path = "../zengin_sim" }
+zengin_protocol = { path = "../zengin_protocol" }
+
+[features]
+debug_perf = ["zengin_world/debug_perf", "zengin_sim/debug_perf"]

@@ -276,10 +276,13 @@ pub(crate) use crate::world_entity::NpcCorpseMarker;
 pub(crate) use crate::world_plugin::{LoadingWorld, NewGame, begin_world_load};
 pub(crate) use crate::world_spawn::CurrentWorld;
 
-/// Plugin which provides Zengin related functionality
-pub struct ZenginPlugin;
+/// Plugin which provides the ECS world: gameplay, animation, GUI and effects.
+///
+/// The script bridge, script loading and runtime systems are added by
+/// `zengin_app::ZenginPlugin`, which composes this plugin with them.
+pub struct ZenginWorldPlugin;
 
-impl Plugin for ZenginPlugin {
+impl Plugin for ZenginWorldPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(crate::audio::ZenginAudioPlugin);
         app.add_plugins(crate::world_plugin::ZenGinWorldPlugin);
@@ -291,17 +294,21 @@ impl Plugin for ZenginPlugin {
         app.add_plugins(crate::npc_perception::NpcPerceptionPlugin);
         app.add_plugins(crate::interaction::selection::SelectionPlugin);
         app.add_plugins(crate::instance_index::InstanceIndexPlugin);
-        app.add_plugins(crate::script::bridge::ScriptBridgePlugin);
         app.add_plugins(crate::item_visual::ItemVisualPlugin);
         app.add_plugins(crate::interaction::PlayerInteractionPlugin);
         app.add_plugins(crate::interaction::ranged::RangedCombatPlugin);
         app.add_plugins(crate::statistics::StatisticsZenginPlugin);
         app.add_plugins(crate::AnimationTriggersPlugin);
-        app.add_plugins(crate::script::component::GothicScriptsPlugin);
-        app.add_plugins(crate::script::runtime_systems::ScriptRuntimePlugin);
         app.add_plugins(crate::dialog::GameDialogPlugin);
     }
 }
+
+/// Script plugins added by `zengin_app` on top of [`ZenginWorldPlugin`].
+/// Re-exported here so the app crate can compose them while the adapters still
+/// live in this crate.
+pub use crate::script::bridge::ScriptBridgePlugin;
+pub use crate::script::component::GothicScriptsPlugin;
+pub use crate::script::runtime_systems::ScriptRuntimePlugin;
 
 /// Fields shared by every `oCMob` vob, whether interactive or a container.
 #[derive(Debug, Component, Default, Clone, Reflect)]

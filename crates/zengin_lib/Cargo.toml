@@ -4,12 +4,14 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
-# Compatibility façade. The world modules moved to `zengin_world`; the viewer
-# keeps importing through this crate until P7.3 switches it to the world crate.
+# Compatibility façade. The world modules moved to `zengin_world` and the app
+# wiring to `zengin_app`; the viewer keeps importing through this crate until
+# P7.3 switches it to those crates.
 
 [dependencies]
 zengin_world = { path = "../zengin_world" }
+zengin_app = { path = "../zengin_app" }
 
 [features]
 # Logs per-function timing through `perf_debug!`. No-op when disabled.
-debug_perf = ["zengin_world/debug_perf"]
+debug_perf = ["zengin_world/debug_perf", "zengin_app/debug_perf"]
