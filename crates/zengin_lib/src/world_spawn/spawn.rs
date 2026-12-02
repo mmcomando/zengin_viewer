@@ -241,6 +241,7 @@ fn begin_world_load_data(
             .iter()
             .map(|(name, tr)| (name.clone(), tr.translation))
             .collect(),
+        mob_focus_names: prototypes.mob_focus_names(),
     };
     if connection.send_control(control).is_err() {
         warn!("sim control stream is closed, world({world_name}) cannot load");
@@ -284,6 +285,7 @@ pub(crate) fn apply_world_loaded(
             mob_routines,
             item_visuals,
             mob_body_states,
+            mob_focus_names,
         } = effect
         else {
             continue;
@@ -329,6 +331,7 @@ pub(crate) fn apply_world_loaded(
                 .map(|body| (body.scheme.clone(), body.state))
                 .collect(),
         ));
+        commands.insert_resource(MobFocusNames(mob_focus_names.iter().cloned().collect()));
         spawn_waypoint_entities(&mut commands, &waypoint_graph);
         commands.insert_resource(waypoint_graph);
 

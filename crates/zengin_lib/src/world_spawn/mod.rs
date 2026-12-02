@@ -93,6 +93,7 @@ impl Plugin for WorldSpawnPlugin {
         app.init_resource::<VobPrototypes>();
         app.init_resource::<ItemSymbolIds>();
         app.init_resource::<ItemTypeVisuals>();
+        app.init_resource::<MobFocusNames>();
         app.init_resource::<WorldMenuText>();
         app.init_resource::<crate::npc_actions::MobBodyStates>();
         app.init_resource::<spawn::PendingWorldLoad>();
@@ -279,6 +280,10 @@ pub struct ItemTypeVisuals {
     pub by_object: HashMap<InstanceId, String>,
 }
 
+/// Focus display names resolved by the sim at world load, keyed by raw focus.
+#[derive(Resource, Default, Debug)]
+pub struct MobFocusNames(pub HashMap<String, String>);
+
 /// Menu text arrays read from the script at world load, used by the status
 /// screen without the script mutex.
 #[derive(Resource, Default, Debug, Clone)]
@@ -326,6 +331,22 @@ impl VobPrototypes {
 
     pub fn values(&self) -> impl Iterator<Item = &VobPrototype> {
         self.by_id.values()
+    }
+
+    /// Distinct non-empty focus names of the world's interactive mobs.
+    pub fn mob_focus_names(&self) -> Vec<String> {
+        let mut names = Vec::new();
+        for prototype in self.by_id.values() {
+            let VobPrototype::Mob(spawn) = prototype else {
+                continue;
+            };
+            let focus = spawn.base.focus_name.as_str();
+            if focus.is_empty() || names.iter().any(|name| name == focus) {
+                continue;
+            }
+            names.push(focus.to_string());
+        }
+        names
     }
 }
 

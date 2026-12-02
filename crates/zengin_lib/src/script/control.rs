@@ -81,6 +81,7 @@ pub(crate) fn handle_sim_control(
                 clean_spawn,
                 restore,
                 way_points,
+                mob_focus_names,
             } => {
                 let Some(scripts) = scripts.as_deref() else {
                     warn!("world load requested before the game script is loaded");
@@ -127,6 +128,13 @@ pub(crate) fn handle_sim_control(
                     .into_iter()
                     .map(|(scheme, state)| MobBodyState { scheme, state })
                     .collect();
+                let mob_focus_names = mob_focus_names
+                    .into_iter()
+                    .map(|focus| {
+                        let display = script.mob_focus_name(&focus);
+                        (focus, display)
+                    })
+                    .collect();
                 drop(script);
                 if connection
                     .effect_sender()
@@ -137,6 +145,7 @@ pub(crate) fn handle_sim_control(
                         mob_routines,
                         item_visuals,
                         mob_body_states,
+                        mob_focus_names,
                     })
                     .is_err()
                 {

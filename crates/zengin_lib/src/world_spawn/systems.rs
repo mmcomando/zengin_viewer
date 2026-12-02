@@ -81,23 +81,11 @@ pub(super) fn spawn_mobs(
     mut handles_map: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
     animation_files: Res<AnimationFiles>,
-    gothic_script: Res<ScriptResource>,
+    mob_focus_names: Res<MobFocusNames>,
     position_filter: Res<SpawnPositionFilter>,
 ) {
     let _perf = perf_debug!();
     let mobs: Vec<SpawnMob> = spawns.read().cloned().collect();
-    let focus_names: HashMap<String, String> = {
-        let mut script = gothic_script.lock_script();
-        let mut names = HashMap::new();
-        for mob in &mobs {
-            let focus = mob.base.focus_name.as_str();
-            if focus.is_empty() || names.contains_key(focus) {
-                continue;
-            }
-            names.insert(focus.to_string(), script.mob_focus_name(focus));
-        }
-        names
-    };
     for mob in mobs {
         if !position_filter.allows(mob.tr.translation) {
             continue;
@@ -114,7 +102,7 @@ pub(super) fn spawn_mobs(
             kind,
             residency,
         } = mob;
-        let display_name = focus_names.get(&base.focus_name).cloned();
+        let display_name = mob_focus_names.0.get(&base.focus_name).cloned();
         let position = RoughPositionXZ::from_world(tr.translation);
         let no_move = match &kind {
             MobSpawnKind::Interactive(interactive) => interactive.no_move,

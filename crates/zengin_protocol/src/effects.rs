@@ -71,6 +71,8 @@ pub enum SimEffect {
         item_visuals: Vec<ItemVisual>,
         /// Body states of the mob schemes listed in the `MOB_*` script lists.
         mob_body_states: Vec<MobBodyState>,
+        /// Raw focus name and its resolved display name.
+        mob_focus_names: Vec<(String, String)>,
     },
 }
 
@@ -197,6 +199,8 @@ pub enum SimControl {
         restore: Option<String>,
         /// Waypoint positions in meters, keyed by lowercase name.
         way_points: Vec<(String, Vec3)>,
+        /// Raw focus names used by the world's mobs, resolved by the sim.
+        mob_focus_names: Vec<String>,
     },
     /// Snapshot the current script state for a save.
     Save {
