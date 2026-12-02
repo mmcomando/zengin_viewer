@@ -23,7 +23,8 @@ pub use body_state::{
     current_body_state, has_body_flag,
 };
 pub use instances::{
-    DialogChoice, DialogRoot, ItemRuntime, NpcCheckInfo, NpcRuntime, RoutineEntry, RoutineFunctions,
+    DialogChoice, DialogRoot, ItemRuntime, NpcCheckInfo, NpcRuntime, RoutineEntry,
+    RoutineFunctions, TALENTS_MAX,
 };
 pub use messages::{
     ActionCommand, AlignToWpChange, AnimationChange, AttackChange, ChapterIntro,

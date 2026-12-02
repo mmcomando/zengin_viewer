@@ -6,16 +6,22 @@
 use bevy::prelude::*;
 
 use crate::AppState;
+use crate::GameItem;
 use crate::GameNpc;
 use crate::ItemHandle;
 use crate::ItemObjectId;
+use crate::NpcHandle;
+use crate::NpcScriptStats;
+use crate::NpcStats;
 use crate::PlayerCharacter;
 use crate::gameplay::game_time::{GameTime, advance_game_time};
 use crate::gui::GameLogEntry;
 use crate::instance_index::{InstanceIndex, InstanceIndexUpdated};
+use crate::item_visual::ItemData;
 use crate::npc_routines::{
-    NpcArmorItem, NpcEquippedWeapon, NpcHealth, NpcLookAt, NpcOverlay, NpcTalentOverlay,
-    NpcWalkMode, NpcWeaponMode, overlay_scheme, talent_overlay_for,
+    NpcArmorItem, NpcArmorVisual, NpcEquippedWeapon, NpcHealth, NpcLookAt, NpcOverlay,
+    NpcRoutineSchedule, NpcTalentOverlay, NpcWalkMode, NpcWeaponMode, overlay_scheme,
+    talent_overlay,
 };
 use crate::script::component::ScriptResource;
 use crate::script::journal::{
@@ -27,8 +33,9 @@ use crate::script::state::{
     GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged, ItemEntitiesChanged,
     NpcChanged, NpcEntitiesChanged, NpcFlowCommand, OverlayChange, OverlayRequest,
     PassivePerception, PrintLine, ProcessInfosChange, RoutineEntry, ScreenMessage, ScriptMessages,
-    ScriptSignals, ScriptSound, SetGameTime, StandUpChange, StartStateChange, SvmLine,
-    TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange, WeaponMode,
+    ScriptSignals, ScriptSound, SetGameTime, StandUpChange, StartStateChange, SvmLine, TALENTS_MAX,
+    TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange, WeaponClass, WeaponKind,
+    WeaponMode,
 };
 use crate::script::worker::ScriptCallWorker;
 use crate::world_spawn::WorldSpawnMessages;
@@ -139,6 +146,25 @@ impl Plugin for ScriptBridgePlugin {
             pump_sim_effects
                 .in_set(ScriptChangesApplied)
                 .after(advance_game_time)
+                .after(InstanceIndexUpdated)
+                .run_if(in_state(AppState::InGame)),
+        );
+        app.add_systems(
+            Update,
+            sync_npc_script_stats
+                .in_set(ScriptChangesApplied)
+                .after(expand_npc_changes)
+                .after(InstanceIndexUpdated)
+                .run_if(in_state(AppState::InGame)),
+        );
+        app.add_systems(
+            Update,
+            (
+                seed_item_data_on_add,
+                sync_item_data.after(expand_item_changes),
+                sync_npc_stats.after(expand_npc_changes),
+            )
+                .in_set(ScriptChangesApplied)
                 .after(InstanceIndexUpdated)
                 .run_if(in_state(AppState::InGame)),
         );
@@ -409,14 +435,19 @@ fn sync_npc_routine_entry(
     let _perf = perf_debug!();
     let minutes = game_time.minutes_of_day();
     for change in changes.read() {
-        let active = change
-            .handle
-            .runtime()
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .get_routine_entry(minutes)
-            .cloned();
+        let (active, schedule) = {
+            let runtime = change
+                .handle
+                .runtime()
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            (
+                runtime.get_routine_entry(minutes).cloned(),
+                NpcRoutineSchedule(runtime.routine.entries.clone()),
+            )
+        };
         for &entity in &change.entities {
+            commands.entity(entity).try_insert(schedule.clone());
             let current = npcs.get(entity).ok();
             let needs_update = match (&active, current) {
                 (Some(active), Some(current)) => active != current,
@@ -547,6 +578,125 @@ fn set_weapon_mode(commands: &mut Commands, entity: Entity, mode: Option<WeaponM
 }
 
 /// Refreshes the equipped weapons component of the entities of a changed npc.
+/// Mirrors the item runtime data onto newly spawned item entities.
+fn seed_item_data_on_add(
+    mut commands: Commands,
+    items: Query<(Entity, &GameItem), Added<GameItem>>,
+) {
+    let _perf = perf_debug!();
+    for (entity, item) in &items {
+        commands
+            .entity(entity)
+            .try_insert(item_data(item.handle().runtime()));
+    }
+}
+
+/// Mirrors item changes onto the entities carrying the instance.
+fn sync_item_data(
+    mut commands: Commands,
+    mut changes: MessageReader<ItemEntitiesChanged>,
+    items: Query<&ItemData>,
+) {
+    let _perf = perf_debug!();
+    for change in changes.read() {
+        let data = item_data(change.handle.runtime());
+        for &entity in &change.entities {
+            if items.get(entity).ok() == Some(&data) {
+                continue;
+            }
+            commands.entity(entity).try_insert(data.clone());
+        }
+    }
+}
+
+fn item_data(runtime: &std::sync::RwLock<crate::script::state::ItemRuntime>) -> ItemData {
+    let runtime = runtime
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    ItemData {
+        name: runtime.name.clone(),
+        visual: runtime.visual.clone(),
+        visual_change: runtime.visual_change.clone(),
+    }
+}
+
+/// Mirrors the script character-sheet values used by the stats menu.
+fn sync_npc_stats(
+    mut commands: Commands,
+    mut changes: MessageReader<NpcEntitiesChanged>,
+    npcs: Query<&NpcStats>,
+) {
+    let _perf = perf_debug!();
+    for change in changes.read() {
+        let stats = npc_stats_from_handle(&change.handle);
+        for &entity in &change.entities {
+            if npcs.get(entity).is_ok_and(|current| *current == stats) {
+                continue;
+            }
+            commands.entity(entity).try_insert(stats.clone());
+        }
+    }
+}
+
+fn npc_stats_from_handle(handle: &NpcHandle) -> NpcStats {
+    let typed = handle
+        .typed()
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let runtime = handle
+        .runtime()
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut talent_skills = [0; TALENTS_MAX];
+    for (index, slot) in talent_skills.iter_mut().enumerate() {
+        *slot = runtime.talents.skill(index as i32);
+    }
+    NpcStats {
+        guild: typed.guild,
+        level: typed.level,
+        exp: typed.exp,
+        exp_next: typed.exp_next,
+        lp: typed.lp,
+        protection: typed.protection,
+        strength: typed.strength,
+        dexterity: typed.dexterity,
+        mana: typed.mana,
+        mana_max: typed.mana_max,
+        hitpoints: typed.hitpoints,
+        hitpoints_max: typed.hitpoints_max,
+        hitchance: typed.hitchance,
+        talent_skills,
+    }
+}
+
+/// Mirrors the script combat/perception values used by ECS decisions.
+fn sync_npc_script_stats(
+    mut commands: Commands,
+    mut changes: MessageReader<NpcEntitiesChanged>,
+    npcs: Query<&NpcScriptStats>,
+) {
+    let _perf = perf_debug!();
+    for change in changes.read() {
+        let stats = {
+            let typed = change
+                .handle
+                .typed()
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            NpcScriptStats {
+                fight_tactic: typed.fight_tactic,
+                senses_range: typed.senses_range as f32,
+            }
+        };
+        for &entity in &change.entities {
+            if npcs.get(entity).is_ok_and(|current| *current == stats) {
+                continue;
+            }
+            commands.entity(entity).try_insert(stats);
+        }
+    }
+}
+
 fn sync_npc_equipped_weapon(
     mut commands: Commands,
     mut changes: MessageReader<NpcEntitiesChanged>,
@@ -636,7 +786,47 @@ fn equipped_weapon(
     if melee.is_none() && ranged.is_none() {
         return Equipped::Empty;
     }
-    Equipped::Weapons(NpcEquippedWeapon { melee, ranged })
+    let melee_class = melee.as_ref().and_then(|handle| {
+        let typed = handle
+            .typed()
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        WeaponClass::from_item_flags(typed.flags)
+    });
+    let ranged_kind = ranged
+        .as_ref()
+        .and_then(|handle| {
+            let runtime = handle
+                .runtime()
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            WeaponKind::from_symbol_name(&runtime.name.to_lowercase())
+        })
+        .filter(|kind| *kind != WeaponKind::Melee);
+    let melee_visual = melee.as_ref().map(|handle| {
+        handle
+            .runtime()
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .chosen_visual()
+            .to_string()
+    });
+    let ranged_visual = ranged.as_ref().map(|handle| {
+        handle
+            .runtime()
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .chosen_visual()
+            .to_string()
+    });
+    Equipped::Weapons(NpcEquippedWeapon {
+        melee,
+        ranged,
+        melee_class,
+        ranged_kind,
+        melee_visual,
+        ranged_visual,
+    })
 }
 
 /// Refreshes the armor component of the entities of a changed npc.
@@ -663,6 +853,14 @@ fn sync_npc_armor(
             ResolvedItem::Empty => None,
             ResolvedItem::Handle(handle) => Some(handle),
         };
+        let armor_visual = armor.as_ref().map(|handle| {
+            handle
+                .runtime()
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .chosen_visual()
+                .to_string()
+        });
         let armor_id = armor.as_ref().map(ItemHandle::instance_id);
         for &entity in &change.entities {
             let current_id = npcs
@@ -673,9 +871,10 @@ fn sync_npc_armor(
             if current_id == armor_id {
                 continue;
             }
-            commands
-                .entity(entity)
-                .try_insert(NpcArmorItem(armor.clone()));
+            commands.entity(entity).try_insert((
+                NpcArmorItem(armor.clone()),
+                NpcArmorVisual(armor_visual.clone()),
+            ));
         }
     }
 }
@@ -697,6 +896,22 @@ fn set_equipped_weapon(
     }
 }
 
+/// Talent overlay of an npc handle, read on the bridge side so ECS systems do
+/// not touch the handle.
+pub(crate) fn talent_overlay_for_handle(handle: &NpcHandle) -> NpcTalentOverlay {
+    let (one_hand, two_hand) = {
+        let runtime = handle
+            .runtime()
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        (
+            runtime.talents.skill(daedalus_typed::TALENT_1H as i32),
+            runtime.talents.skill(daedalus_typed::TALENT_2H as i32),
+        )
+    };
+    talent_overlay(one_hand, two_hand)
+}
+
 /// Refreshes the weapon skill overlay of the player's entities. Npc combat
 /// keeps its FAI driven swing variety, so only the player mirrors the talent.
 fn sync_npc_talent_overlay(
@@ -714,7 +929,7 @@ fn sync_npc_talent_overlay(
         let Some(first) = player_entities.next() else {
             continue;
         };
-        let overlay = talent_overlay_for(&change.handle);
+        let overlay = talent_overlay_for_handle(&change.handle);
         for entity in std::iter::once(first).chain(player_entities) {
             let Ok(current) = players.get(entity) else {
                 continue;
@@ -815,6 +1030,9 @@ fn seed_npc_components_on_add(
         commands
             .entity(entity)
             .try_insert(NpcHealth::new(hitpoints, hitpoints_max));
+        commands
+            .entity(entity)
+            .try_insert(npc_stats_from_handle(npc.handle()));
 
         let (melee, ranged, armor) = {
             let instance = npc
@@ -841,12 +1059,20 @@ fn seed_npc_components_on_add(
         match resolve_item(&index, armor) {
             ResolvedItem::Missing => warn_once!("Armor item handle is not indexed yet"),
             ResolvedItem::Empty => {
-                commands.entity(entity).try_insert(NpcArmorItem(None));
-            }
-            ResolvedItem::Handle(handle) => {
                 commands
                     .entity(entity)
-                    .try_insert(NpcArmorItem(Some(handle)));
+                    .try_insert((NpcArmorItem(None), NpcArmorVisual(None)));
+            }
+            ResolvedItem::Handle(handle) => {
+                let visual = handle
+                    .runtime()
+                    .read()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .chosen_visual()
+                    .to_string();
+                commands
+                    .entity(entity)
+                    .try_insert((NpcArmorItem(Some(handle)), NpcArmorVisual(Some(visual))));
             }
         }
         let equipped = match equipped_weapon(&index, melee, ranged) {
@@ -925,5 +1151,37 @@ mod tests {
             app.world().resource::<CapturedLog>().0,
             ["Test item x2".to_string()]
         );
+    }
+
+    #[test]
+    fn item_data_mirrors_the_runtime_visual() {
+        let mut app = App::new();
+        app.add_message::<ItemEntitiesChanged>();
+        app.add_systems(Update, sync_item_data);
+
+        let entity = app.world_mut().spawn_empty().id();
+        let object = ItemObjectId::new(InstanceId::FIRST + 42).expect("object id");
+        let handle = ItemHandle::new(
+            object,
+            Arc::new(RwLock::new(Item::default())),
+            Arc::new(RwLock::new(ItemRuntime {
+                name: "ITMI_TEST".to_string(),
+                visual: "VISUAL".to_string(),
+                visual_change: Some("VISUAL_CHANGE".to_string()),
+                ..default()
+            })),
+        );
+        app.world_mut()
+            .resource_mut::<Messages<ItemEntitiesChanged>>()
+            .write(ItemEntitiesChanged {
+                handle,
+                entities: vec![entity],
+            });
+
+        app.update();
+
+        let data = app.world().get::<ItemData>(entity).expect("item data");
+        assert_eq!(data.name, "ITMI_TEST");
+        assert_eq!(data.chosen_visual(), "VISUAL_CHANGE");
     }
 }

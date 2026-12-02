@@ -21,9 +21,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 
 LOCK_BASELINE = 44
-# P3 temporarily raises this: the perception publisher reads handle runtime and
-# typed data to build facts. P5 replaces those reads with facts/components.
-HANDLE_BASELINE = 20
+# P5 removed the lib-side reads. The remaining reads are viewer debug/replay
+# tools; P6 moves them to SimControl.
+HANDLE_BASELINE = 7
 
 SOURCE_ROOTS = [
     ROOT / "crates/zengin_lib/src",

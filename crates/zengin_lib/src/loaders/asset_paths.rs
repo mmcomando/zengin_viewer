@@ -7,7 +7,6 @@ use bevy::log::warn;
 use bevy::prelude::*;
 use zen_kit_rs::vfs::Vfs;
 
-use crate::ItemHandle;
 use crate::common::{get_full_texture_path, to_asset_path};
 use crate::loaders::vdf::{ZenginVfs, get_zengin_asset_bytes};
 use crate::script::component::ScriptResource;
@@ -163,18 +162,6 @@ pub fn item_model_path(
     }?;
     let vfs = vfs.0.lock().unwrap();
     resolve_mesh_path_quiet(&vfs, &visual)
-}
-
-/// Resolved mesh asset path of an item handle, from its runtime chosen visual.
-pub fn item_model_path_from_handle(handle: &ItemHandle, vfs: &ZenginVfs) -> Option<String> {
-    let visual = {
-        let runtime = handle
-            .runtime()
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        runtime.chosen_visual().to_string()
-    };
-    mesh_model_path(vfs, &visual)
 }
 
 /// Resolved mesh asset path of a named mesh (body/head/hierarchy/armor), used

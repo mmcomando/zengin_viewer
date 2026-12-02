@@ -247,9 +247,9 @@ pub(crate) use crate::loaders::asset_paths::{resolve_sound_asset, resolve_textur
 pub(crate) use crate::loaders::vdf::get_zengin_asset_bytes;
 pub(crate) use crate::mobs::{MobHiddenModel, MobOccupant, MobRegistry};
 pub(crate) use crate::movers::VobTrigger;
-pub(crate) use crate::npc_data::NpcHandle;
+pub(crate) use crate::npc_data::{NpcHandle, NpcScriptStats, NpcStats};
 pub(crate) use crate::npc_perception::VisibilityRefresh;
-pub(crate) use crate::npc_routines::{AnimationFiles, NpcTalentOverlay, talent_overlay_for};
+pub(crate) use crate::npc_routines::{AnimationFiles, NpcTalentOverlay};
 pub(crate) use crate::resources::CachedAssetHandles;
 pub(crate) use crate::resources::NPC_BODY;
 pub(crate) use crate::resources::SELECTABLE;

@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use crate::ItemHandle;
 use crate::ZenginVfs;
 use crate::gameplay::objects::NpcModel;
-use crate::loaders::asset_paths::item_model_path_from_handle;
+use crate::loaders::asset_paths::mesh_model_path;
 use crate::resources::{CachedAssetHandles, ZenGinModelComponent};
 use crate::visual::model::ZenGinModel;
 use dev_util::perf_debug;
@@ -17,6 +17,10 @@ use dev_util::perf_debug;
 /// the script bridge. Always present, `None` when no armor is equipped.
 #[derive(Component, Clone)]
 pub struct NpcArmorItem(pub Option<ItemHandle>);
+
+/// Armor item visual mirrored for mesh path resolution.
+#[derive(Component, Clone, Default, Debug, PartialEq)]
+pub struct NpcArmorVisual(pub Option<String>);
 
 /// Body mesh child of an npc.
 #[derive(Component)]
@@ -29,6 +33,7 @@ pub struct NpcBodyMarker;
 pub struct ArmorVisual {
     wearer: Entity,
     item: ItemHandle,
+    visual: Option<String>,
 }
 
 /// Armor whose mesh path could not be resolved, stops the materialize retry.
@@ -63,7 +68,7 @@ pub fn sync_npc_armor_visual(
     mut commands: Commands,
     changed: Query<Entity, Changed<NpcArmorItem>>,
     new_bodies: Query<&ChildOf, Added<NpcBodyMarker>>,
-    npcs: Query<&NpcArmorItem>,
+    npcs: Query<(&NpcArmorItem, Option<&NpcArmorVisual>)>,
     children: Query<&Children>,
     bodies: Query<(), With<NpcBodyMarker>>,
     armors: Query<&ArmorVisual>,
@@ -71,7 +76,7 @@ pub fn sync_npc_armor_visual(
     let _perf = perf_debug!();
     let new_body_parents = new_bodies.iter().map(ChildOf::parent);
     for entity in changed.iter().chain(new_body_parents) {
-        let Ok(armor) = npcs.get(entity) else {
+        let Ok((armor, visual)) = npcs.get(entity) else {
             continue;
         };
         reconcile_npc_armor(
@@ -81,6 +86,7 @@ pub fn sync_npc_armor_visual(
             &armors,
             entity,
             armor.0.clone(),
+            visual.and_then(|visual| visual.0.clone()),
         );
     }
 }
@@ -114,7 +120,11 @@ pub fn materialize_armor_visuals(
             continue;
         };
 
-        let Some(path) = item_model_path_from_handle(&armor.item, &assets.vfs) else {
+        let Some(path) = armor
+            .visual
+            .as_deref()
+            .and_then(|visual| mesh_model_path(&assets.vfs, visual))
+        else {
             warn!(
                 "No armor mesh path for item({})",
                 armor.item.instance_id().value()
@@ -164,6 +174,7 @@ fn reconcile_npc_armor(
     armors: &Query<&ArmorVisual>,
     entity: Entity,
     item: Option<ItemHandle>,
+    visual: Option<String>,
 ) {
     let wearer_children = children.get(entity).ok();
     let body =
@@ -203,6 +214,7 @@ fn reconcile_npc_armor(
         ArmorVisual {
             wearer: entity,
             item,
+            visual,
         },
     ));
     debug!(

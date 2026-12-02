@@ -37,13 +37,13 @@ use weapons::{
     apply_weapon_mode, update_npc_attachments, update_npc_item_use_items, update_npc_mob_use_items,
 };
 
-pub use armor::{NpcArmorItem, NpcBodyMarker};
+pub use armor::{NpcArmorItem, NpcArmorVisual, NpcBodyMarker};
 pub use health::NpcHealth;
 pub use overlay::overlay_scheme;
-pub use overlay::{AnimationFiles, NpcOverlay, NpcTalentOverlay, talent_overlay_for};
+pub use overlay::{AnimationFiles, NpcOverlay, NpcTalentOverlay, talent_overlay};
 pub use routines::{
-    NPC_BODY_Y_OFFSET, NpcLookAt, NpcPath, NpcWalkMode, WayPoints, has_animation,
-    queue_named_animation, queue_root_motion_animation, queue_stand_animation,
+    NPC_BODY_Y_OFFSET, NpcLookAt, NpcPath, NpcRoutineSchedule, NpcWalkMode, WayPoints,
+    has_animation, queue_named_animation, queue_root_motion_animation, queue_stand_animation,
 };
 pub use weapons::{NpcEquippedWeapon, NpcWeaponMode, NpcWeaponSlots};
 

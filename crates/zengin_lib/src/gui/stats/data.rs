@@ -1,9 +1,7 @@
-use std::sync::PoisonError;
-
 use bevy::log::warn;
 use bevy::prelude::*;
 
-use crate::{GameNpc, MenuDefinition, MenuItemDefinition, ScriptResource};
+use crate::{MenuDefinition, MenuItemDefinition, NpcStats, ScriptResource};
 
 /// The projected `menu_status` screen, `None` when MENU.DAT could not be read.
 #[derive(Resource, Default)]
@@ -67,7 +65,7 @@ pub struct StatsSnapshot {
 
 impl StatsSnapshot {
     /// Reads the player stats and the menu text arrays they need.
-    pub fn from_npc(npc: &GameNpc, text: &StatsMenuText) -> Self {
+    pub fn from_stats(stats: &NpcStats, text: &StatsMenuText) -> Self {
         if text.guilds.is_empty() {
             warn!("TXT_GUILDS is unavailable, the guild shows the raw id");
         }
@@ -75,33 +73,22 @@ impl StatsSnapshot {
             warn!("TXT_TALENTS is unavailable, talent titles stay empty");
         }
 
-        let typed = npc
-            .handle()
-            .typed()
-            .read()
-            .unwrap_or_else(PoisonError::into_inner);
-        let runtime = npc
-            .handle()
-            .runtime()
-            .read()
-            .unwrap_or_else(PoisonError::into_inner);
-
-        let guild = array_item(&text.guilds, typed.guild).map_or_else(
+        let guild = array_item(&text.guilds, stats.guild).map_or_else(
             || {
-                warn!("Guild({}) has no TXT_GUILDS entry", typed.guild);
-                typed.guild.to_string()
+                warn!("Guild({}) has no TXT_GUILDS entry", stats.guild);
+                stats.guild.to_string()
             },
             ToOwned::to_owned,
         );
         let talents = (0..TALENT_COUNT)
             .map(|talent| {
-                let skill_value = runtime.talents.skill(talent as i32);
+                let skill_value = stats.talent_skills.get(talent).copied().unwrap_or_default();
                 let title = array_item(&text.talent_titles, talent as i32)
                     .unwrap_or_default()
                     .to_owned();
                 let skill = array_item(&text.talent_skills, talent as i32)
                     .map_or_else(String::new, |encoded| str_enum(encoded, skill_value));
-                let value = typed.hitchance.get(talent).copied().unwrap_or_default();
+                let value = stats.hitchance.get(talent).copied().unwrap_or_default();
                 TalentRow {
                     title,
                     skill,
@@ -112,18 +99,18 @@ impl StatsSnapshot {
 
         Self {
             guild,
-            level: typed.level,
-            exp: typed.exp,
-            exp_next: typed.exp_next,
-            lp: typed.lp,
+            level: stats.level,
+            exp: stats.exp,
+            exp_next: stats.exp_next,
+            lp: stats.lp,
             talents,
-            protection: typed.protection,
-            strength: typed.strength,
-            dexterity: typed.dexterity,
-            mana: typed.mana,
-            mana_max: typed.mana_max,
-            hitpoints: typed.hitpoints,
-            hitpoints_max: typed.hitpoints_max,
+            protection: stats.protection,
+            strength: stats.strength,
+            dexterity: stats.dexterity,
+            mana: stats.mana,
+            mana_max: stats.mana_max,
+            hitpoints: stats.hitpoints,
+            hitpoints_max: stats.hitpoints_max,
         }
     }
 

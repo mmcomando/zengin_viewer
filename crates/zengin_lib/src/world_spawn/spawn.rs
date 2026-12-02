@@ -545,7 +545,7 @@ fn spawn_player(
         return;
     };
     instance_index.insert_npc_handle(handle.clone());
-    let talent_overlay = talent_overlay_for(&handle);
+    let talent_overlay = crate::script::bridge::talent_overlay_for_handle(&handle);
 
     let capsule_center = Vec3::Y * PLAYER_MODEL_ROOT_TO_CAPSULE_CENTER;
     commands.spawn((
@@ -610,6 +610,10 @@ struct NpcSpawnScript {
     /// Active routine entry at spawn time; its waypoint takes precedence over
     /// the spawn location.
     routine_entry: Option<RoutineEntry>,
+    /// Full routine schedule mirrored for the minute-change updater.
+    routine_schedule: Vec<RoutineEntry>,
+    /// Script combat/perception values mirrored for ECS systems.
+    script_stats: NpcScriptStats,
     location_name: Option<StringCanon>,
     /// Handles of the items equipped at spawn. Registering them in the
     /// `InstanceIndex` lets the armor/weapon sync resolve them before the item
@@ -644,11 +648,22 @@ fn npc_spawn_script_data(
         let instance = instance
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let typed = script
+            .store
+            .data()
+            .typed
+            .npc(spawn.instance_id.value().cast_unsigned());
+        let (fight_tactic, senses_range) =
+            typed.map_or((0, 0.0), |npc| (npc.fight_tactic, npc.senses_range as f32));
         let data = NpcSpawnScript {
             symbol_name,
             display_name,
             spawn_name,
             handle,
+            script_stats: NpcScriptStats {
+                fight_tactic,
+                senses_range,
+            },
             body_model: instance.visual.body_model.clone(),
             body_texture: instance.visual.body_texture.clone(),
             head_model: instance.visual.head_model.clone(),
@@ -657,6 +672,7 @@ fn npc_spawn_script_data(
             model_scale: instance.visual.model_scale,
             model_fatness: instance.visual.model_fatness,
             routine_entry: instance.get_routine_entry(minutes_of_day).cloned(),
+            routine_schedule: instance.routine.entries.clone(),
             location_name,
             equipped_items: Vec::new(),
         };
@@ -822,6 +838,8 @@ pub(crate) fn spawn_npc_entities(
         if let Some(entry) = script.routine_entry {
             entity.insert(entry);
         }
+        entity.insert(NpcRoutineSchedule(script.routine_schedule));
+        entity.insert(script.script_stats);
         if let Some(overlay) = &spawn.overlay {
             entity.insert(NpcOverlay(Some(overlay.clone())));
         }

@@ -6,7 +6,6 @@
 //! process policy.
 
 use std::collections::BTreeSet;
-use std::sync::PoisonError;
 
 use avian3d::prelude::{SpatialQuery, SpatialQueryFilter};
 use bevy::prelude::*;
@@ -14,9 +13,11 @@ use bevy::prelude::*;
 use crate::AnimationController;
 use crate::AppState;
 use crate::GameNpc;
+use crate::NpcCorpseMarker;
+use crate::NpcScriptStats;
 use crate::STATIC_OBJECT;
 use crate::common::{DEFAULT_SIGHT_RANGE_METERS, to_world_units};
-use crate::instance_index::{InstanceIndex, InstanceIndexUpdated};
+use crate::instance_index::InstanceIndexUpdated;
 use crate::script::async_runtime::{ScriptFlowRuntime, ScriptRuntimeContext, ScriptTaskId};
 use crate::script::bridge::ScriptChangesApplied;
 use crate::script::component::ScriptResource;
@@ -109,16 +110,46 @@ fn next_tick(tick: Tick) -> Tick {
     Tick::new(tick.value().saturating_add(1))
 }
 
+/// NPC entities the sight publisher considers, corpse and child entities
+/// excluded.
+type SightNpcQuery<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static GameNpc,
+        &'static GlobalTransform,
+        &'static NpcScriptStats,
+    ),
+    (Without<NpcCorpseMarker>, Without<ChildOf>),
+>;
+
+/// Active observers, a subset of [`SightNpcQuery`].
+type SightObserverQuery<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static GameNpc,
+        &'static GlobalTransform,
+        &'static NpcScriptStats,
+    ),
+    (
+        With<AnimationController>,
+        Without<ChildOf>,
+        Without<NpcCorpseMarker>,
+    ),
+>;
+
 /// Publishes a staggered sight-cache update to the sim.
 fn publish_perception_facts(
-    index: Res<InstanceIndex>,
     spatial_query: SpatialQuery,
     runtime: Option<Res<ScriptFlowRuntime>>,
     time: Res<Time>,
     mut cache: ResMut<PerceptionFactsCache>,
     mut cursor: Local<usize>,
     mut publish_in: Local<f32>,
-    observers: Query<&GameNpc, (With<AnimationController>, Without<ChildOf>)>,
+    observers: SightObserverQuery,
+    npcs: SightNpcQuery,
 ) {
     let _perf = perf_debug!();
     *publish_in += time.delta_secs();
@@ -129,16 +160,22 @@ fn publish_perception_facts(
     let Some(runtime) = runtime else {
         return;
     };
-    let ids: Vec<InstanceId> = observers.iter().map(GameNpc::instance_id).collect();
-    if ids.is_empty() {
+    let entities: Vec<Entity> = observers.iter().map(|(entity, ..)| entity).collect();
+    if entities.is_empty() {
         return;
     }
-    let budget = PERCEPTION_OBSERVER_BUDGET.min(ids.len());
+    let budget = PERCEPTION_OBSERVER_BUDGET.min(entities.len());
     for offset in 0..budget {
-        let position = (*cursor + offset) % ids.len();
-        update_perception_cache(&mut cache.0, ids[position], &index, &spatial_query);
+        let position = (*cursor + offset) % entities.len();
+        update_perception_cache(
+            &mut cache.0,
+            entities[position],
+            &observers,
+            &npcs,
+            &spatial_query,
+        );
     }
-    *cursor = (*cursor + budget) % ids.len();
+    *cursor = (*cursor + budget) % entities.len();
     cache.0.tick = next_tick(cache.0.tick);
     runtime.publish_perception_facts(cache.0.clone());
 }
@@ -148,11 +185,11 @@ fn publish_perception_facts(
 fn refresh_perception_on_events(
     mut requests: MessageReader<VisibilityRefresh>,
     mut broadcasts: MessageReader<PassivePerception>,
-    index: Res<InstanceIndex>,
     spatial_query: SpatialQuery,
     runtime: Option<Res<ScriptFlowRuntime>>,
     mut cache: ResMut<PerceptionFactsCache>,
-    observers: Query<&GameNpc, (With<AnimationController>, Without<ChildOf>)>,
+    observers: SightObserverQuery,
+    npcs: SightNpcQuery,
 ) {
     let _perf = perf_debug!();
     let invalidated = requests.read().count() > 0;
@@ -163,8 +200,8 @@ fn refresh_perception_on_events(
     let Some(runtime) = runtime else {
         return;
     };
-    for npc in &observers {
-        update_perception_cache(&mut cache.0, npc.instance_id(), &index, &spatial_query);
+    for (entity, ..) in &observers {
+        update_perception_cache(&mut cache.0, entity, &observers, &npcs, &spatial_query);
     }
     cache.0.tick = next_tick(cache.0.tick);
     runtime.publish_perception_facts(cache.0.clone());
@@ -172,77 +209,57 @@ fn refresh_perception_on_events(
 
 fn update_perception_cache(
     facts: &mut PerceptionFacts,
-    observer: InstanceId,
-    index: &InstanceIndex,
+    observer_entity: Entity,
+    observers: &SightObserverQuery,
+    npcs: &SightNpcQuery,
     spatial_query: &SpatialQuery,
 ) {
-    let Some(key) = NpcObjectId::from_instance(observer) else {
+    let Ok((_, observer, observer_tr, stats)) = observers.get(observer_entity) else {
         return;
     };
-    let seen = compute_seen(observer, index, spatial_query);
+    let Some(key) = NpcObjectId::from_instance(observer.instance_id()) else {
+        return;
+    };
+    let seen = compute_seen(
+        observer.instance_id(),
+        observer_tr.translation(),
+        stats.senses_range,
+        npcs,
+        spatial_query,
+    );
     facts.seen.insert(key, seen);
 }
 
-/// Computes the sight set of `observer` against every known npc handle.
+/// Computes the sight set of `observer` against every known npc entity.
 fn compute_seen(
     observer: InstanceId,
-    index: &InstanceIndex,
+    position: Vec3,
+    senses_range: f32,
+    npcs: &SightNpcQuery,
     spatial_query: &SpatialQuery,
 ) -> Vec<NpcObjectId> {
-    let Some(handle) = index.npc_handle(observer) else {
-        return Vec::new();
-    };
-    let position = {
-        let runtime = handle
-            .runtime()
-            .read()
-            .unwrap_or_else(PoisonError::into_inner);
-        if runtime.live.dead {
-            return Vec::new();
-        }
-        let Some(position) = runtime.live.position else {
-            return Vec::new();
-        };
-        position
-    };
-    let range = {
-        let typed = handle
-            .typed()
-            .read()
-            .unwrap_or_else(PoisonError::into_inner);
-        let range = to_world_units(typed.senses_range as f32);
-        if range > 0.0 {
-            range
-        } else {
-            DEFAULT_SIGHT_RANGE_METERS
-        }
+    let range = to_world_units(senses_range);
+    let range = if range > 0.0 {
+        range
+    } else {
+        DEFAULT_SIGHT_RANGE_METERS
     };
     let range_squared = range * range;
     let mut seen = BTreeSet::new();
-    for candidate in index.npc_handles() {
-        if candidate.object_id() == handle.object_id() {
+    for (candidate, candidate_tr, _) in npcs {
+        if candidate.instance_id() == observer {
             continue;
         }
-        let candidate_position = {
-            let runtime = candidate
-                .runtime()
-                .read()
-                .unwrap_or_else(PoisonError::into_inner);
-            if runtime.live.dead {
-                continue;
-            }
-            let Some(position) = runtime.live.position else {
-                continue;
-            };
-            position
-        };
+        let candidate_position = candidate_tr.translation();
         if (candidate_position - position).length_squared() > range_squared {
             continue;
         }
         if sight_blocked(spatial_query, position, candidate_position) {
             continue;
         }
-        seen.insert(candidate.object_id());
+        if let Some(key) = NpcObjectId::from_instance(candidate.instance_id()) {
+            seen.insert(key);
+        }
     }
     seen.into_iter().collect()
 }

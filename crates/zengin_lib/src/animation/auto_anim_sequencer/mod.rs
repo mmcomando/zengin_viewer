@@ -553,6 +553,10 @@ mod tests {
                 Arc::new(RwLock::new(ItemRuntime::default())),
             )),
             ranged: None,
+            melee_class: Some(WeaponClass::TwoHanded),
+            ranged_kind: None,
+            melee_visual: None,
+            ranged_visual: None,
         }
     }
 

@@ -44,7 +44,7 @@ use crate::loaders::asset_paths::{
     item_model_path, mesh_body_path, mesh_model_path, normalize_mesh_name, resolve_stand_animation,
 };
 use crate::movers::PendingWorldStartTriggers;
-use crate::npc_routines::WayPoints;
+use crate::npc_routines::{NpcRoutineSchedule, WayPoints};
 use crate::resources::NamedModels;
 use crate::save::format::{SaveGame, SavedChest, SavedNpc, SavedObjectBuilder};
 use crate::script::manager::ScriptManager;
@@ -53,8 +53,7 @@ use crate::script::string_value::StringCanon;
 use crate::visual::world::load_zengin_world_data;
 use crate::waypoint_graph::{Spots, spawn_waypoint_entities};
 use crate::{
-    DisplayName, GameItem, GameNpc, MusicZones, NpcHandle, NpcOverlay, ZenginVfs,
-    talent_overlay_for,
+    DisplayName, GameItem, GameNpc, MusicZones, NpcHandle, NpcOverlay, NpcScriptStats, ZenginVfs,
 };
 use crate::{NpcAnimations, PlayerMeleeCombo};
 use dev_util::warn_once;

@@ -12,7 +12,6 @@ pub use look_at::{NpcLookAt, apply_look_at, apply_turn_to_npc};
 pub use path::{NpcPath, NpcWalkMode, move_along_path};
 
 use std::collections::HashMap;
-use std::sync::PoisonError;
 
 use bevy::prelude::*;
 
@@ -42,13 +41,30 @@ pub struct NpcRoutineCheckState {
     last_checked_minute: Option<u32>,
 }
 
+/// Full routine schedule of an npc, mirrored from the script runtime.
+#[derive(Component, Debug, Clone, Default, PartialEq)]
+pub struct NpcRoutineSchedule(pub Vec<RoutineEntry>);
+
+impl NpcRoutineSchedule {
+    /// Entry active at `minutes_of_day`, matching the engine selection.
+    pub fn active(&self, minutes_of_day: u32) -> Option<&RoutineEntry> {
+        let first = self.0.first()?;
+        for entry in &self.0 {
+            if entry.is_active_at(minutes_of_day) {
+                return Some(entry);
+            }
+        }
+        Some(first)
+    }
+}
+
 /// Refreshes the active routine entry of already activated npcs on every in-game
 /// minute change. Only npcs that already carry a [`RoutineEntry`] component are
 /// touched; adding and removing the component is driven by the script bridge.
 pub fn update_npc_routine_entries(
     mut check_state: ResMut<NpcRoutineCheckState>,
     game_time: Res<GameTime>,
-    mut npcs: Query<(&GameNpc, &mut RoutineEntry), Without<ChildOf>>,
+    mut npcs: Query<(&NpcRoutineSchedule, &mut RoutineEntry), Without<ChildOf>>,
 ) {
     let _perf = perf_debug!();
     let minutes = game_time.minutes_of_day();
@@ -57,21 +73,14 @@ pub fn update_npc_routine_entries(
     }
     check_state.last_checked_minute = Some(minutes);
 
-    for (npc, mut entry) in &mut npcs {
-        let Some(active) = npc
-            .handle()
-            .runtime()
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get_routine_entry(minutes)
-            .cloned()
-        else {
+    for (schedule, mut entry) in &mut npcs {
+        let Some(active) = schedule.active(minutes) else {
             continue;
         };
-        if *entry == active {
+        if *entry == *active {
             continue;
         }
-        *entry = active;
+        *entry = active.clone();
     }
 }
 

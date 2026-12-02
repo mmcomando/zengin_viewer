@@ -7,10 +7,11 @@ use bevy::prelude::*;
 use super::combat::NpcHitQueryData;
 use super::selection::{HitColliderOwner, Selection};
 use crate::GameNpc;
+use crate::npc_routines::NpcEquippedWeapon;
 use crate::resources::{ARROW, NPC_BODY, NamedModels, ZenGinModelComponent};
 use crate::script::async_runtime::ScriptFlowRuntime;
 use crate::script::manager::AttackKind;
-use crate::script::symbol_id::{InstanceId, ItemObjectId};
+use crate::script::symbol_id::InstanceId;
 use crate::world_entity::Arrow;
 use avian3d::prelude::*;
 
@@ -63,7 +64,7 @@ fn spawn_arrows(
     mut commands: Commands,
     selection: Res<Selection>,
     transforms: Query<&GlobalTransform>,
-    npcs: Query<&GameNpc>,
+    npcs: Query<(&GameNpc, Option<&NpcEquippedWeapon>)>,
     named_models: Res<NamedModels>,
     time: Res<Time>,
 ) {
@@ -76,7 +77,7 @@ fn spawn_arrows(
             );
             continue;
         };
-        let Ok(npc) = npcs.get(shot.shooter) else {
+        let Ok((npc, equipped)) = npcs.get(shot.shooter) else {
             warn!(
                 "Arrow shot ignored: shooter({}) is not an npc",
                 shot.shooter
@@ -84,14 +85,9 @@ fn spawn_arrows(
             continue;
         };
         let shooter = npc.instance_id();
-        let weapon = npc
-            .handle()
-            .runtime()
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .equipment
-            .ranged
-            .map(ItemObjectId::instance);
+        let weapon = equipped
+            .and_then(|equipped| equipped.ranged.as_ref())
+            .map(crate::ItemHandle::instance_id);
         spawn_shot(
             &mut commands,
             &transforms,

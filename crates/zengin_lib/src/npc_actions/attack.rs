@@ -5,7 +5,6 @@
 //! used up the next move is picked.
 
 use std::collections::VecDeque;
-use std::sync::PoisonError;
 
 use bevy::prelude::*;
 use daedalus_wasm::daedalus::FightAiMove;
@@ -21,7 +20,7 @@ use crate::{
     AnimationController, AnimationEnds, AutoAnimSequencer, DesiredAnimation, MeleeAttackKind,
     SetDesiredAnimation, is_melee_attack_animation,
 };
-use crate::{FightAiResource, GameNpc, NpcHandle};
+use crate::{FightAiResource, GameNpc, NpcScriptStats};
 use dev_util::perf_debug;
 
 /// Horizontal distance within which an attacking npc stops chasing and swings.
@@ -66,12 +65,13 @@ pub fn start_attack_action(
             &mut AttackAction,
             &Transform,
             &mut AnimationController,
+            Option<&NpcScriptStats>,
         ),
         Added<AttackAction>,
     >,
 ) {
     let _perf = perf_debug!();
-    for (entity, npc, mut action, transform, mut controller) in &mut npcs {
+    for (entity, npc, mut action, transform, mut controller, stats) in &mut npcs {
         if !target_is_valid(npc.instance_id(), action.target, transform, &targets) {
             commands.entity(entity).remove::<ExecutingActionMarker>();
             continue;
@@ -82,7 +82,7 @@ pub fn start_attack_action(
             npc.instance_id(),
             entity,
             &fight_ai,
-            npc.handle(),
+            stats.map_or(0, |stats| stats.fight_tactic),
         );
         debug!(
             "npc({}) attack starts FAI move({fai_move:?})",
@@ -155,6 +155,7 @@ pub fn end_attack_action(
     }
 }
 
+#[allow(clippy::type_complexity)]
 pub fn advance_npc_attack_swings(
     mut ends: MessageReader<AnimationEnds>,
     fight_ai: Res<FightAiResource>,
@@ -164,6 +165,7 @@ pub fn advance_npc_attack_swings(
         &mut AttackAction,
         &AnimationController,
         &mut AutoAnimSequencer,
+        Option<&NpcScriptStats>,
     )>,
 ) {
     let _perf = perf_debug!();
@@ -171,7 +173,8 @@ pub fn advance_npc_attack_swings(
         if !is_melee_attack_animation(&end.what_animation) {
             continue;
         }
-        let Ok((entity, npc, mut action, controller, mut sequencer)) = npcs.get_mut(end.who) else {
+        let Ok((entity, npc, mut action, controller, mut sequencer, stats)) = npcs.get_mut(end.who)
+        else {
             continue;
         };
         if controller.current() != &end.what_animation {
@@ -185,7 +188,7 @@ pub fn advance_npc_attack_swings(
                 npc.instance_id(),
                 entity,
                 &fight_ai,
-                npc.handle(),
+                stats.map_or(0, |stats| stats.fight_tactic),
             ) else {
                 continue;
             };
@@ -233,13 +236,9 @@ pub fn begin_attack_move(
     instance: InstanceId,
     entity: Entity,
     fight_ai: &FightAiResource,
-    npc: &NpcHandle,
+    fight_tactic: i32,
 ) -> Option<FightAiMove> {
-    let tactic = npc
-        .typed()
-        .read()
-        .unwrap_or_else(PoisonError::into_inner)
-        .fight_tactic;
+    let tactic = fight_tactic;
     let pool = fight_ai.0.focus_moves(tactic);
     let previous = action.last_move;
     let chosen = {

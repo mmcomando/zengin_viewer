@@ -1,15 +1,13 @@
 //! Overlay animation scheme state of npcs.
 
 use std::collections::HashSet;
-use std::sync::PoisonError;
 
 use bevy::prelude::*;
 
+use crate::WeaponClass;
 use crate::ZenginVfs;
 use crate::loaders::asset_paths::animation_file_names;
-use crate::{NpcHandle, WeaponClass};
 
-use daedalus_typed::{TALENT_1H, TALENT_2H};
 use dev_util::perf_debug;
 
 /// Overlay animation scheme currently applied to an npc (`Mdl_ApplyOverlayMds`).
@@ -66,18 +64,8 @@ pub fn two_hand_talent_overlay(skill: i32) -> Option<String> {
     }
 }
 
-/// Talent overlays of the npc's current 1H and 2H skills.
-pub fn talent_overlay_for(handle: &NpcHandle) -> NpcTalentOverlay {
-    let (one_hand, two_hand) = {
-        let runtime = handle
-            .runtime()
-            .read()
-            .unwrap_or_else(PoisonError::into_inner);
-        (
-            runtime.talents.skill(TALENT_1H as i32),
-            runtime.talents.skill(TALENT_2H as i32),
-        )
-    };
+/// Talent overlays of an npc's current 1H and 2H skills.
+pub fn talent_overlay(one_hand: i32, two_hand: i32) -> NpcTalentOverlay {
     NpcTalentOverlay {
         one_hand: one_hand_talent_overlay(one_hand),
         two_hand: two_hand_talent_overlay(two_hand),

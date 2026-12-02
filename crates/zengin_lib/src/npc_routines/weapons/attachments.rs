@@ -1,5 +1,3 @@
-use std::sync::PoisonError;
-
 use super::*;
 
 use crate::ItemHandle;
@@ -26,22 +24,24 @@ pub struct NpcAttachmentMarker;
 
 /// Weapons equipped by the npc (`EquipItem`), maintained by the script bridge.
 /// A melee and a ranged weapon can be equipped at the same time.
-#[derive(Component, Clone)]
+#[derive(Component, Clone, Default)]
 pub struct NpcEquippedWeapon {
     pub melee: Option<ItemHandle>,
     pub ranged: Option<ItemHandle>,
+    /// Melee class resolved from the equipped item's flags.
+    pub melee_class: Option<WeaponClass>,
+    /// Ranged kind resolved from the equipped item's symbol name.
+    pub ranged_kind: Option<WeaponKind>,
+    /// Visual of the equipped melee item, for mesh path resolution.
+    pub melee_visual: Option<String>,
+    /// Visual of the equipped ranged item, for mesh path resolution.
+    pub ranged_visual: Option<String>,
 }
 
 impl NpcEquippedWeapon {
     /// Class of the equipped melee weapon, `None` when there is none.
     pub fn melee_class(&self) -> Option<WeaponClass> {
-        let typed = self
-            .melee
-            .as_ref()?
-            .typed()
-            .read()
-            .unwrap_or_else(PoisonError::into_inner);
-        WeaponClass::from_item_flags(typed.flags)
+        self.melee_class
     }
 }
 
@@ -51,6 +51,10 @@ impl PartialEq for NpcEquippedWeapon {
             == other.melee.as_ref().map(ItemHandle::instance_id)
             && self.ranged.as_ref().map(ItemHandle::instance_id)
                 == other.ranged.as_ref().map(ItemHandle::instance_id)
+            && self.melee_class == other.melee_class
+            && self.ranged_kind == other.ranged_kind
+            && self.melee_visual == other.melee_visual
+            && self.ranged_visual == other.ranged_visual
     }
 }
 
@@ -100,6 +104,9 @@ pub fn update_npc_attachments(
             attachments,
             equipped.and_then(|equipped| equipped.melee.as_ref()),
             equipped.and_then(|equipped| equipped.ranged.as_ref()),
+            equipped.and_then(|equipped| equipped.melee_visual.as_deref()),
+            equipped.and_then(|equipped| equipped.ranged_visual.as_deref()),
+            equipped.and_then(|equipped| equipped.ranged_kind),
             mode.map_or(WeaponMode::Fists, |mode| mode.0),
         );
     }
@@ -119,30 +126,27 @@ fn sync_npc_attachments(
     attachments: Option<Mut<'_, NpcAttachments>>,
     melee_item: Option<&ItemHandle>,
     ranged_item: Option<&ItemHandle>,
+    melee_visual: Option<&str>,
+    ranged_visual: Option<&str>,
+    ranged_kind: Option<WeaponKind>,
     mode: WeaponMode,
 ) {
     // Work on a plain copy, written back at the end, so the component does not
     // need to exist yet
     let mut tracked = attachments.as_deref().cloned().unwrap_or_default();
 
-    // Bow and crossbow share the equipped ranged item; both `ZS_` slots exist
-    // on humanoid models, so the kind is resolved from the item's symbol name,
-    // not from the slot the model provides
-    let ranged_kind = ranged_item
-        .map(|item| {
-            let runtime = item
-                .runtime()
-                .read()
-                .unwrap_or_else(PoisonError::into_inner);
-            runtime.name.to_lowercase()
-        })
-        .and_then(|name| WeaponKind::from_symbol_name(&name))
-        .filter(|kind| *kind != WeaponKind::Melee)
-        .unwrap_or(WeaponKind::Bow);
+    // Bow and crossbow share the equipped ranged item; the kind was resolved
+    // from the item's symbol name by the bridge.
+    let ranged_kind = ranged_kind.unwrap_or(WeaponKind::Bow);
 
-    for (kind, item, attachment) in [
-        (WeaponKind::Melee, melee_item, &mut tracked.melee),
-        (ranged_kind, ranged_item, &mut tracked.ranged),
+    for (kind, item, visual, attachment) in [
+        (
+            WeaponKind::Melee,
+            melee_item,
+            melee_visual,
+            &mut tracked.melee,
+        ),
+        (ranged_kind, ranged_item, ranged_visual, &mut tracked.ranged),
     ] {
         let drawn = match kind {
             WeaponKind::Melee => mode == WeaponMode::Melee,
@@ -152,7 +156,7 @@ fn sync_npc_attachments(
             .slot_for(kind, drawn)
             .filter(|slot| entities.contains(*slot));
         let item_id = item.map(ItemHandle::instance_id);
-        let model_path = item.and_then(|handle| item_model_path_from_handle(handle, vfs));
+        let model_path = visual.and_then(|visual| mesh_model_path(vfs, visual));
         update_attachment(
             commands,
             entities,
