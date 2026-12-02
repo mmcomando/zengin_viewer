@@ -47,14 +47,11 @@ use crate::movers::PendingWorldStartTriggers;
 use crate::npc_routines::{NpcRoutineSchedule, RoutineEntry, WayPoints};
 use crate::resources::NamedModels;
 use crate::save::format::{SaveGame, SavedChest, SavedNpc, SavedObjectBuilder};
-use crate::script::manager::ScriptManager;
 use crate::script::state::SpawnNpc;
 use crate::script::string_value::StringCanon;
 use crate::visual::world::load_zengin_world_data;
 use crate::waypoint_graph::{Spots, WaypointGraph, spawn_waypoint_entities};
-use crate::{
-    DisplayName, GameItem, GameNpc, MusicZones, NpcHandle, NpcOverlay, NpcScriptStats, ZenginVfs,
-};
+use crate::{DisplayName, GameItem, GameNpc, MusicZones, NpcOverlay, NpcScriptStats, ZenginVfs};
 use crate::{NpcAnimations, PlayerMeleeCombo};
 use dev_util::warn_once;
 use input_core::Options;
@@ -67,8 +64,8 @@ pub use spawn::{
     CurrentWorld, NpcSpawnNameFilter, PendingWorldSpawns, SpawnWorld, load_world_prototypes,
 };
 pub(crate) use spawn::{
-    request_item_spawns, spawn_from_saved_objects, spawn_item_entities, spawn_npc_entities,
-    spawn_player_entities, spawn_world,
+    request_item_spawns, request_npc_spawns, send_player_spawn_request, spawn_from_saved_objects,
+    spawn_item_entities, spawn_npc_entities, spawn_player_entities, spawn_world,
 };
 #[cfg(test)]
 use spawn::{saved_object_from_prototype, saved_object_transform, send_saved_prototype};
@@ -97,6 +94,8 @@ impl Plugin for WorldSpawnPlugin {
         app.init_resource::<WorldMenuText>();
         app.init_resource::<crate::npc_actions::MobBodyStates>();
         app.init_resource::<spawn::PendingItemSpawns>();
+        app.init_resource::<spawn::PendingNpcSpawns>();
+        app.init_resource::<spawn::PendingPlayerSpawns>();
         app.init_resource::<spawn::PendingWorldLoad>();
         app.add_systems(
             Update,

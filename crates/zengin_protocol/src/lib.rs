@@ -30,7 +30,7 @@ pub use debug::DebugCommand;
 pub use dialog::{DialogChoice, DialogExecuted, DialogLine, DialogRoot};
 pub use effects::{
     DamageOutcome, ItemSpawnFacts, ItemVisual, MobBodyState, MobRoutine, MobSnapshot,
-    MobUseOutcome, SimControl, SimEffect,
+    MobUseOutcome, NpcSpawnFacts, NpcSpawnRoutine, PlayerSpawnFacts, SimControl, SimEffect,
 };
 pub use events::{ActionResult, DialogEvent, HitEvent, SimEvent};
 pub use facts::{

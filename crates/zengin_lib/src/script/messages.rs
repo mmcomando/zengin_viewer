@@ -216,7 +216,7 @@ pub struct SpawnItem {
 }
 
 /// Requests an npc entity to be spawned.
-#[derive(Message)]
+#[derive(Message, Clone)]
 pub struct SpawnNpc {
     pub instance_id: InstanceId,
     /// Waypoint or spot name the npc is placed at when `transform` is absent.

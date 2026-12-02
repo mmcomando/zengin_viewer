@@ -67,24 +67,28 @@ impl NpcSpawnNameFilter {
     }
 }
 
-/// Spawns the player character for every request, skipping duplicates.
+/// Spawns the player character from the sim-resolved spawn data.
 pub(crate) fn spawn_player_entities(
-    mut requests: MessageReader<SpawnPlayer>,
+    mut effects: MessageReader<SimEffects>,
+    mut pending: ResMut<PendingPlayerSpawns>,
     mut commands: Commands,
-    scripts: Res<ScriptResource>,
-    players: Query<(), With<PlayerCharacter>>,
 ) {
     let _perf = perf_debug!();
-    let mut player_exists = players.iter().next().is_some();
-    for request in requests.read() {
-        if player_exists {
-            warn!("Player character spawn requested, but the player already exists");
-            continue;
+    for batch in effects.read() {
+        for effect in &batch.0 {
+            let SimEffect::PlayerSpawnData { request, player } = effect else {
+                continue;
+            };
+            let Some(transform) = pending.0.remove(request) else {
+                continue;
+            };
+            let Some(player) = player else {
+                warn!("No npc handle for player instance, player visual skipped");
+                continue;
+            };
+            spawn_player(&mut commands, player, transform);
+            info!("Spawned the player character on request");
         }
-        let mut script = scripts.lock_script();
-        spawn_player(&mut commands, &mut script, request.transform);
-        player_exists = true;
-        info!("Spawned the player character on request");
     }
 }
 
@@ -596,21 +600,11 @@ pub(super) fn send_saved_prototype(
 /// of its own (its stats come from `PC_HERO`).
 fn spawn_player(
     commands: &mut Commands,
-    gothic_script: &mut ScriptManager,
+    player: &zengin_protocol::PlayerSpawnFacts,
     transform: Option<Transform>,
 ) {
-    let player_instance = gothic_script
-        .symbol_object("pc_hero")
-        .expect("player instance pc_hero should be a valid instance symbol");
-    gothic_script.set_player_instance(player_instance);
-    let Some(handle) = gothic_script.npc_handle(player_instance) else {
-        warn!(
-            "No npc handle for player instance({}), player visual skipped",
-            player_instance.value()
-        );
-        return;
-    };
-    let talent_overlay = crate::script::bridge::talent_overlay_for_handle(&handle);
+    let talent_overlay =
+        crate::npc_routines::talent_overlay(player.one_hand_skill, player.two_hand_skill);
 
     let capsule_center = Vec3::Y * PLAYER_MODEL_ROOT_TO_CAPSULE_CENTER;
     commands.spawn((
@@ -631,7 +625,7 @@ fn spawn_player(
         TransformInterpolation,
         transform.unwrap_or_else(default_player_transform),
         PlayerCharacter,
-        GameNpc::new(handle.instance_id()),
+        GameNpc::new(player.instance),
         PlayerMeleeCombo::default(),
         talent_overlay,
         NpcModel {
@@ -655,245 +649,274 @@ fn spawn_player(
     ));
 }
 
-/// Data needed to spawn one npc entity, extracted from the script state in a
-/// single lock.
-struct NpcSpawnScript {
-    /// Script symbol name, matched by [`NpcSpawnNameFilter`].
-    symbol_name: String,
-    /// Localized display name, matched by [`NpcSpawnNameFilter`].
-    display_name: Option<String>,
-    /// Display name with the guest `get-name` fallback, drawn by selection.
-    spawn_name: String,
-    handle: NpcHandle,
-    body_model: String,
-    body_texture: Option<String>,
-    head_model: Option<String>,
-    face_texture: Option<String>,
-    hierarchy: Option<String>,
-    model_scale: Option<Vec3>,
-    model_fatness: Option<f32>,
-    /// Active routine entry at spawn time; its waypoint takes precedence over
-    /// the spawn location.
-    routine_entry: Option<zengin_sim::state::RoutineEntry>,
-    /// Full routine schedule mirrored for the minute-change updater.
-    routine_schedule: Vec<zengin_sim::state::RoutineEntry>,
-    /// Script combat/perception values mirrored for ECS systems.
-    script_stats: NpcScriptStats,
-    location_name: Option<StringCanon>,
-}
-
-fn npc_spawn_script_data(
-    scripts: &ScriptResource,
-    spawn: &SpawnNpc,
-    minutes_of_day: u32,
-) -> Option<NpcSpawnScript> {
-    let mut script = scripts.lock_script();
-    script.ensure_object_initialized(spawn.instance_id);
-    // The npc init may have created its armor/weapon item objects; run their
-    // queued init bodies so their runtime mirrors (visuals) are ready.
-    script.drain_instance_inits();
-    let symbol_name = script
-        .instance_symbol_name(spawn.instance_id)
-        .unwrap_or_default();
-    let display_name = script.npc_display_name(spawn.instance_id);
-    let spawn_name = display_name
-        .clone()
-        .unwrap_or_else(|| script.call_get_name_instance(spawn.instance_id));
-    let location_name = spawn.location_name.as_deref().map(StringCanon::new);
-    let handle = script.npc_handle(spawn.instance_id)?;
-    script.ensure_npc_routine(spawn.instance_id);
-    let spawn_data = {
-        let state = script.get_loaded_state();
-        let key = crate::script::symbol_id::NpcObjectId::from_instance(spawn.instance_id)?;
-        let instance = state.npc_instances.get(&key)?;
-        let instance = instance
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let typed = script
-            .store
-            .data()
-            .typed
-            .npc(spawn.instance_id.value().cast_unsigned());
-        let (fight_tactic, senses_range) =
-            typed.map_or((0, 0.0), |npc| (npc.fight_tactic, npc.senses_range as f32));
-        NpcSpawnScript {
-            symbol_name,
-            display_name,
-            spawn_name,
-            handle,
-            script_stats: NpcScriptStats {
-                fight_tactic,
-                senses_range,
-            },
-            body_model: instance.visual.body_model.clone(),
-            body_texture: instance.visual.body_texture.clone(),
-            head_model: instance.visual.head_model.clone(),
-            face_texture: instance.visual.face_texture.clone(),
-            hierarchy: instance.visual.hierarchy.clone(),
-            model_scale: instance.visual.model_scale,
-            model_fatness: instance.visual.model_fatness,
-            routine_entry: instance.get_routine_entry(minutes_of_day).cloned(),
-            routine_schedule: instance.routine.entries.clone(),
-            location_name,
-        }
-    };
-    Some(spawn_data)
-}
-
 /// NPC are heavy on CPU so make them spawn closer, static objects can be visible from far away
 const NPC_RESIDENCY_BOOST: f32 = 0.75;
 
-/// Spawns a full npc entity for every requested npc, resolving its placement
-/// from the routine/spawn location and its visuals from the script state and
-/// the shared vfs.
+/// Spawns every npc from the sim-resolved spawn data.
 #[allow(clippy::cognitive_complexity)]
 pub(crate) fn spawn_npc_entities(
-    mut spawns: MessageReader<SpawnNpc>,
+    mut effects: MessageReader<SimEffects>,
+    mut pending: ResMut<PendingNpcSpawns>,
     mut commands: Commands,
-    gothic_scripts: Res<ScriptResource>,
     vfs: Res<ZenginVfs>,
     way_points: Res<WayPoints>,
     spots: Res<Spots>,
-    game_time: Res<GameTime>,
     npc_filter: Res<NpcSpawnNameFilter>,
     position_filter: Res<SpawnPositionFilter>,
 ) {
     let _perf = perf_debug!();
-    for spawn in spawns.read() {
-        let Some(script) = npc_spawn_script_data(&gothic_scripts, spawn, game_time.hour() * 60)
-        else {
-            warn!("No instance state for npc({}) spawn", spawn.instance_id);
-            continue;
-        };
-
-        if !npc_filter.allows(&script.symbol_name, script.display_name.as_deref()) {
-            debug!(
-                "Skipping npc({}) {} spawn, filtered by name",
-                spawn.instance_id, script.symbol_name
-            );
-            continue;
-        }
-
-        let mut transform = if let Some(tr) = spawn.transform {
-            tr
-        } else {
-            // Routine waypoint takes precedence over the spawn location,
-            // spots take precedence over way points
-            let name = script
-                .routine_entry
-                .as_ref()
-                .map(|entry| entry.way_point.clone())
-                .or(script.location_name)
-                .unwrap_or_default();
-            let tr = way_points
-                .points
-                .get(name.as_str())
-                .or_else(|| spots.0.get(name.as_str()));
-            let Some(tr) = tr else {
-                warn!(
-                    "No location found for npc({}) on({})",
-                    spawn.instance_id, name
-                );
+    for batch in effects.read() {
+        for effect in &batch.0 {
+            let SimEffect::NpcSpawnData { request, npcs } = effect else {
                 continue;
             };
-            *tr
-        };
-        // Place the visual on the ground, matching the engine placement. A
-        // restore spawn uses the saved transform verbatim.
-        if !spawn.exact_transform {
-            transform.translation.y -= 0.5;
-            if let Some(scale) = script.model_scale {
-                transform.scale = scale;
-            }
-        }
-        if !position_filter.allows(transform.translation) {
-            debug!(
-                "Skipping npc({}) {} spawn, outside the spawn position filter",
-                spawn.instance_id, script.symbol_name
-            );
-            continue;
-        }
-
-        let Some(body_model) = mesh_body_path(&vfs, &script.body_model) else {
-            warn!(
-                "No mesh for npc({}) body model({})",
-                spawn.instance_id, script.body_model
-            );
-            continue;
-        };
-        let head_model = script.head_model.as_deref().and_then(|name| {
-            let path = mesh_model_path(&vfs, name);
-            if path.is_none() {
-                warn!(
-                    "No mesh for npc({}) head model({})",
-                    spawn.instance_id, name
+            let Some(queued) = pending.0.remove(request) else {
+                continue;
+            };
+            for spawn in queued {
+                let Some(facts) = npcs.iter().find(|npc| npc.requested == spawn.instance_id) else {
+                    warn!("No instance state for npc({}) spawn", spawn.instance_id);
+                    continue;
+                };
+                spawn_npc_from_facts(
+                    &mut commands,
+                    &vfs,
+                    &way_points,
+                    &spots,
+                    &npc_filter,
+                    &position_filter,
+                    spawn,
+                    facts,
                 );
             }
-            path
-        });
-        let hierarchy = script.hierarchy.as_deref().and_then(|name| {
-            let path = mesh_model_path(&vfs, name);
-            if path.is_none() {
-                warn!("No mesh for npc({}) hierarchy({})", spawn.instance_id, name);
-            }
-            path
-        });
+        }
+    }
+}
 
-        // Animations of an npc live in the scheme of its visual (`.mds`), the
-        // body mesh name is unrelated, e.g. the wolf visual `Wolf.mds` uses
-        // `WOLF-*.MAN` while its body mesh is `Wol_Body`.
-        let animation_scheme = script.hierarchy.as_deref().map(normalize_mesh_name);
-        let stand_animation = animation_scheme
-            .as_deref()
-            .and_then(|scheme| resolve_stand_animation(&vfs, scheme));
+/// Spawns one npc entity from the resolved script data.
+#[allow(clippy::too_many_arguments)]
+fn spawn_npc_from_facts(
+    commands: &mut Commands,
+    vfs: &ZenginVfs,
+    way_points: &WayPoints,
+    spots: &Spots,
+    npc_filter: &NpcSpawnNameFilter,
+    position_filter: &SpawnPositionFilter,
+    spawn: SpawnNpc,
+    facts: &zengin_protocol::NpcSpawnFacts,
+) {
+    if !npc_filter.allows(&facts.symbol_name, facts.display_name.as_deref()) {
+        debug!(
+            "Skipping npc({}) {} spawn, filtered by name",
+            spawn.instance_id, facts.symbol_name
+        );
+        return;
+    }
 
-        let npc_name = if script.symbol_name.is_empty() {
-            spawn.instance_id.to_string()
-        } else {
-            script.symbol_name.clone()
+    let mut transform = if let Some(tr) = spawn.transform {
+        tr
+    } else {
+        // Routine waypoint takes precedence over the spawn location,
+        // spots take precedence over way points.
+        let name = facts
+            .routine_entry
+            .as_ref()
+            .map(|entry| entry.way_point.clone())
+            .or_else(|| spawn.location_name.as_deref().map(StringCanon::new))
+            .unwrap_or_default();
+        let tr = way_points
+            .points
+            .get(name.as_str())
+            .or_else(|| spots.0.get(name.as_str()));
+        let Some(tr) = tr else {
+            warn!(
+                "No location found for npc({}) on({})",
+                spawn.instance_id, name
+            );
+            return;
         };
-        let mut entity = commands.spawn((
-            Name::new(npc_name),
-            DisplayName(script.spawn_name.clone()),
-            Visibility::default(),
-            GameNpc::new(script.handle.instance_id()),
-            ResidencyManagedMarker,
-            ResidencyMovingMarker,
-            //
-            ResidencyBoost(1.0 / SKINNED_MESH_BOUNDS_MARGIN * NPC_RESIDENCY_BOOST),
-            NpcModel {
-                hierarchy,
-                body_model,
-                body_texture: script.body_texture.as_deref().map(get_full_texture_path),
-                head_model,
-                head_texture: script.face_texture.as_deref().map(get_full_texture_path),
-                animation_scheme,
-                stand_animation,
-                model_fatness: script.model_fatness,
-            },
-            NpcAnimations::default(),
-            transform,
+        *tr
+    };
+    // Place the visual on the ground, matching the engine placement. A restore
+    // spawn uses the saved transform verbatim.
+    if !spawn.exact_transform {
+        transform.translation.y -= 0.5;
+        if let Some(scale) = facts.model_scale {
+            transform.scale = scale;
+        }
+    }
+    if !position_filter.allows(transform.translation) {
+        debug!(
+            "Skipping npc({}) {} spawn, outside the spawn position filter",
+            spawn.instance_id, facts.symbol_name
+        );
+        return;
+    }
+
+    let Some(body_model) = mesh_body_path(vfs, &facts.body_model) else {
+        warn!(
+            "No mesh for npc({}) body model({})",
+            spawn.instance_id, facts.body_model
+        );
+        return;
+    };
+    let head_model = facts.head_model.as_deref().and_then(|name| {
+        let path = mesh_model_path(vfs, name);
+        if path.is_none() {
+            warn!(
+                "No mesh for npc({}) head model({})",
+                spawn.instance_id, name
+            );
+        }
+        path
+    });
+    let hierarchy = facts.hierarchy.as_deref().and_then(|name| {
+        let path = mesh_model_path(vfs, name);
+        if path.is_none() {
+            warn!("No mesh for npc({}) hierarchy({})", spawn.instance_id, name);
+        }
+        path
+    });
+
+    // Animations of an npc live in the scheme of its visual (`.mds`), the body
+    // mesh name is unrelated, e.g. the wolf visual `Wolf.mds` uses `WOLF-*.MAN`
+    // while its body mesh is `Wol_Body`.
+    let animation_scheme = facts.hierarchy.as_deref().map(normalize_mesh_name);
+    let stand_animation = animation_scheme
+        .as_deref()
+        .and_then(|scheme| resolve_stand_animation(vfs, scheme));
+
+    let npc_name = if facts.symbol_name.is_empty() {
+        spawn.instance_id.to_string()
+    } else {
+        facts.symbol_name.clone()
+    };
+    let mut entity = commands.spawn((
+        Name::new(npc_name),
+        DisplayName(facts.spawn_name.clone()),
+        Visibility::default(),
+        GameNpc::new(facts.instance),
+        ResidencyManagedMarker,
+        ResidencyMovingMarker,
+        //
+        ResidencyBoost(1.0 / SKINNED_MESH_BOUNDS_MARGIN * NPC_RESIDENCY_BOOST),
+        NpcModel {
+            hierarchy,
+            body_model,
+            body_texture: facts.body_texture.as_deref().map(get_full_texture_path),
+            head_model,
+            head_texture: facts.face_texture.as_deref().map(get_full_texture_path),
+            animation_scheme,
+            stand_animation,
+            model_fatness: facts.model_fatness,
+        },
+        NpcAnimations::default(),
+        transform,
+    ));
+    if let Some(handle) = spawn.residency {
+        entity.insert((
+            StreamingProxy::new(handle),
+            RoughPositionXZ::from_world(transform.translation),
         ));
-        if let Some(handle) = spawn.residency {
-            entity.insert((
-                StreamingProxy::new(handle),
-                RoughPositionXZ::from_world(transform.translation),
-            ));
-        }
-        if let Some(entry) = script.routine_entry {
-            entity.insert(RoutineEntry(entry));
-        }
-        entity.insert(NpcRoutineSchedule(script.routine_schedule));
-        entity.insert(script.script_stats);
-        if let Some(overlay) = &spawn.overlay {
-            entity.insert(NpcOverlay(Some(overlay.clone())));
-        }
+    }
+    if let Some(entry) = &facts.routine_entry {
+        entity.insert(RoutineEntry(sim_routine(entry)));
+    }
+    entity.insert(NpcRoutineSchedule(
+        facts.routine_schedule.iter().map(sim_routine).collect(),
+    ));
+    entity.insert(NpcScriptStats {
+        fight_tactic: facts.fight_tactic,
+        senses_range: facts.senses_range,
+    });
+    if let Some(overlay) = &spawn.overlay {
+        entity.insert(NpcOverlay(Some(overlay.clone())));
+    }
+}
+
+/// Converts a protocol routine entry into the sim value the ECS components hold.
+fn sim_routine(entry: &zengin_protocol::NpcSpawnRoutine) -> crate::script::state::RoutineEntry {
+    crate::script::state::RoutineEntry {
+        start_h: entry.start_h,
+        start_m: entry.start_m,
+        stop_h: entry.stop_h,
+        stop_m: entry.stop_m,
+        way_point: entry.way_point.clone(),
+        way_point_id: entry.way_point_id,
+        state_fn: entry.state_fn,
     }
 }
 
 /// Item spawns waiting for the sim to resolve their script data.
 #[derive(Resource, Default)]
 pub(crate) struct PendingItemSpawns(pub(crate) HashMap<u64, Vec<SpawnItem>>);
+
+/// Npc spawns waiting for the sim to resolve their script data.
+#[derive(Resource, Default)]
+pub(crate) struct PendingNpcSpawns(pub(crate) HashMap<u64, Vec<SpawnNpc>>);
+
+/// Player spawns waiting for the sim to resolve their script data.
+#[derive(Resource, Default)]
+pub(crate) struct PendingPlayerSpawns(pub(crate) HashMap<u64, Option<Transform>>);
+
+/// Sends the script data request for every queued npc spawn.
+pub(crate) fn request_npc_spawns(
+    mut spawns: MessageReader<SpawnNpc>,
+    connection: Res<SimConnection>,
+    game_time: Res<GameTime>,
+    mut pending: ResMut<PendingNpcSpawns>,
+    mut next_request: Local<u64>,
+) {
+    let _perf = perf_debug!();
+    let queued: Vec<SpawnNpc> = spawns.read().cloned().collect();
+    if queued.is_empty() {
+        return;
+    }
+    let request = *next_request;
+    *next_request += 1;
+    let instances = queued.iter().map(|spawn| spawn.instance_id).collect();
+    let control = SimControl::ResolveNpcSpawns {
+        request,
+        instances,
+        minutes_of_day: game_time.hour() * 60,
+    };
+    if connection.send_control(control).is_err() {
+        warn!("sim control stream is closed, npc spawns dropped");
+        return;
+    }
+    pending.0.insert(request, queued);
+}
+
+/// Sends a player spawn request while no player exists.
+pub(crate) fn send_player_spawn_request(
+    mut requests: MessageReader<SpawnPlayer>,
+    connection: Res<SimConnection>,
+    players: Query<(), With<PlayerCharacter>>,
+    mut pending: ResMut<PendingPlayerSpawns>,
+    mut next_request: Local<u64>,
+) {
+    let _perf = perf_debug!();
+    let mut player_exists = !players.is_empty();
+    for request in requests.read() {
+        if player_exists || !pending.0.is_empty() {
+            warn!("Player character spawn requested, but the player already exists");
+            continue;
+        }
+        let request_id = *next_request;
+        *next_request += 1;
+        if connection
+            .send_control(SimControl::ResolvePlayerSpawn {
+                request: request_id,
+            })
+            .is_err()
+        {
+            warn!("sim control stream is closed, player spawn dropped");
+            continue;
+        }
+        pending.0.insert(request_id, request.transform);
+        player_exists = true;
+    }
+}
 
 /// Sends the script data request for every queued item spawn.
 pub(crate) fn request_item_spawns(

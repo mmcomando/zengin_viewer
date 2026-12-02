@@ -102,7 +102,20 @@ pub(super) fn spawn_mobs(
             kind,
             residency,
         } = mob;
-        let display_name = mob_focus_names.0.get(&base.focus_name).cloned();
+        let display_name = if base.focus_name.is_empty() {
+            None
+        } else {
+            // World load publishes the resolved names; test rooms and other
+            // direct spawns fall back to the raw focus name, matching
+            // `mob_focus_name` when the script has no variable for it.
+            Some(
+                mob_focus_names
+                    .0
+                    .get(&base.focus_name)
+                    .cloned()
+                    .unwrap_or_else(|| base.focus_name.clone()),
+            )
+        };
         let position = RoughPositionXZ::from_world(tr.translation);
         let no_move = match &kind {
             MobSpawnKind::Interactive(interactive) => interactive.no_move,

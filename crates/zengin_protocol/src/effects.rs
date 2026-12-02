@@ -3,8 +3,8 @@
 use glam::{Quat, Vec3};
 
 use crate::{
-    ActionCommand, ActionSeq, DebugCommand, DialogExecuted, DialogModel, InstanceId, ItemSymbolId,
-    StringCanon,
+    ActionCommand, ActionSeq, DebugCommand, DialogExecuted, DialogModel, FunctionId, InstanceId,
+    ItemSymbolId, StringCanon,
 };
 
 /// Effect stream from the sim to the world.
@@ -47,6 +47,20 @@ pub enum SimEffect {
         request: u64,
         /// Resolved spawn data, one entry per resolved instance.
         items: Vec<ItemSpawnFacts>,
+    },
+    /// Reply to `SimControl::ResolveNpcSpawns`.
+    NpcSpawnData {
+        /// Correlation id from the request.
+        request: u64,
+        /// Resolved spawn data, one entry per resolved instance.
+        npcs: Vec<NpcSpawnFacts>,
+    },
+    /// Reply to `SimControl::ResolvePlayerSpawn`.
+    PlayerSpawnData {
+        /// Correlation id from the request.
+        request: u64,
+        /// Player spawn data, `None` when `pc_hero` cannot be resolved.
+        player: Option<PlayerSpawnFacts>,
     },
     /// Reply to `SimControl::DebugSnapshot`.
     DebugSnapshot {
@@ -190,6 +204,73 @@ pub struct ItemSpawnFacts {
     pub visual: String,
 }
 
+/// Routine entry of an npc spawn.
+#[derive(Debug, Clone)]
+pub struct NpcSpawnRoutine {
+    /// Start hour of the entry's window.
+    pub start_h: u32,
+    /// Start minute of the entry's window.
+    pub start_m: u32,
+    /// Stop hour of the entry's window.
+    pub stop_h: u32,
+    /// Stop minute of the entry's window.
+    pub stop_m: u32,
+    /// Canonical (lowercased) waypoint name.
+    pub way_point: StringCanon,
+    /// Raw script string id of `way_point`, `0` when unset.
+    pub way_point_id: i32,
+    /// Routine state function symbol, `None` when the state has no function.
+    pub state_fn: Option<FunctionId>,
+}
+
+/// Resolved data for one npc spawn.
+#[derive(Debug, Clone)]
+pub struct NpcSpawnFacts {
+    /// Npc id the world asked for.
+    pub requested: InstanceId,
+    /// Npc instance of the resolved handle.
+    pub instance: InstanceId,
+    /// Script symbol name.
+    pub symbol_name: String,
+    /// Localized display name, `None` when the script has no name.
+    pub display_name: Option<String>,
+    /// Display name with the guest `get-name` fallback.
+    pub spawn_name: String,
+    /// Body mesh name.
+    pub body_model: String,
+    /// Body texture name.
+    pub body_texture: Option<String>,
+    /// Head mesh name.
+    pub head_model: Option<String>,
+    /// Face texture name.
+    pub face_texture: Option<String>,
+    /// Animation hierarchy (visual) name.
+    pub hierarchy: Option<String>,
+    /// Visual scale.
+    pub model_scale: Option<Vec3>,
+    /// Visual fatness.
+    pub model_fatness: Option<f32>,
+    /// `C_Npc.fight_tactic`.
+    pub fight_tactic: i32,
+    /// `C_Npc.senses_range` in engine units.
+    pub senses_range: f32,
+    /// Active routine entry at the request minute.
+    pub routine_entry: Option<NpcSpawnRoutine>,
+    /// Full routine schedule.
+    pub routine_schedule: Vec<NpcSpawnRoutine>,
+}
+
+/// Resolved data for the player spawn.
+#[derive(Debug, Clone, Copy)]
+pub struct PlayerSpawnFacts {
+    /// Player script instance.
+    pub instance: InstanceId,
+    /// One-handed weapon skill talent.
+    pub one_hand_skill: i32,
+    /// Two-handed weapon skill talent.
+    pub two_hand_skill: i32,
+}
+
 /// Interactive mob state mirrored into the sim for the mob host functions.
 #[derive(Debug, Clone)]
 pub struct MobSnapshot {
@@ -281,6 +362,20 @@ pub enum SimControl {
         request: u64,
         /// Item symbol or object ids to resolve.
         instances: Vec<InstanceId>,
+    },
+    /// Resolve the script data needed to spawn these npc instances.
+    ResolveNpcSpawns {
+        /// Correlation id echoed in `SimEffect::NpcSpawnData`.
+        request: u64,
+        /// Npc instance ids to resolve.
+        instances: Vec<InstanceId>,
+        /// Minutes since midnight used to pick the active routine entry.
+        minutes_of_day: u32,
+    },
+    /// Resolve the player spawn data and mark the sim player instance.
+    ResolvePlayerSpawn {
+        /// Correlation id echoed in `SimEffect::PlayerSpawnData`.
+        request: u64,
     },
     /// Free the freepoint reservations of these instances.
     ReleaseFreepoints {

@@ -250,6 +250,8 @@ pub fn apply_sim_dialog_effects(
             | SimEffect::SaveData { .. }
             | SimEffect::WorldLoaded { .. }
             | SimEffect::ItemSpawnData { .. }
+            | SimEffect::NpcSpawnData { .. }
+            | SimEffect::PlayerSpawnData { .. }
             | SimEffect::DebugSnapshot { .. } => {}
         }
     }

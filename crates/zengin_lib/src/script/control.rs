@@ -13,7 +13,7 @@ use bevy::prelude::*;
 use dev_util::warn_unimplemented;
 use zengin_protocol::{
     ControlReceiver, DebugCommand, ItemSpawnFacts, ItemVisual, MobBodyState, MobRoutine,
-    SimControl, SimEffect,
+    NpcSpawnFacts, NpcSpawnRoutine, PlayerSpawnFacts, SimControl, SimEffect,
 };
 
 use crate::interaction::debug::{grant_debug_equipment, grant_test_items, seed_test_journal};
@@ -24,7 +24,8 @@ use crate::script::component::ScriptResource;
 use crate::script::manager::ScriptManager;
 use crate::script::protocol_bridge::SimConnection;
 use crate::script::state::{
-    PrintLine, ScriptFreePoint, ScriptMessages, ScriptMob, SetGameTime, UseMobChange, WeaponKind,
+    PrintLine, RoutineEntry, ScriptFreePoint, ScriptMessages, ScriptMob, SetGameTime, UseMobChange,
+    WeaponKind,
 };
 use crate::script::string_value::StringCanon;
 use crate::script::symbol_id::InstanceId;
@@ -316,6 +317,30 @@ pub(crate) fn handle_sim_control(
                     warn!("effect stream is closed, dropping item spawn reply({request})");
                 }
             }
+            SimControl::ResolveNpcSpawns {
+                request,
+                instances,
+                minutes_of_day,
+            } => {
+                let npcs = resolve_npc_spawns(scripts.as_deref(), &instances, minutes_of_day);
+                if connection
+                    .effect_sender()
+                    .send(SimEffect::NpcSpawnData { request, npcs })
+                    .is_err()
+                {
+                    warn!("effect stream is closed, dropping npc spawn reply({request})");
+                }
+            }
+            SimControl::ResolvePlayerSpawn { request } => {
+                let player = resolve_player_spawn(scripts.as_deref());
+                if connection
+                    .effect_sender()
+                    .send(SimEffect::PlayerSpawnData { request, player })
+                    .is_err()
+                {
+                    warn!("effect stream is closed, dropping player spawn reply({request})");
+                }
+            }
             SimControl::Debug(command) => handle_debug_command(
                 command,
                 scripts.as_deref(),
@@ -371,6 +396,105 @@ fn resolve_item_spawns(
         });
     }
     items
+}
+
+/// Converts a sim routine entry into the protocol mirror.
+fn spawn_routine(entry: &RoutineEntry) -> NpcSpawnRoutine {
+    NpcSpawnRoutine {
+        start_h: entry.start_h,
+        start_m: entry.start_m,
+        stop_h: entry.stop_h,
+        stop_m: entry.stop_m,
+        way_point: entry.way_point.clone(),
+        way_point_id: entry.way_point_id,
+        state_fn: entry.state_fn,
+    }
+}
+
+/// Resolves the script data needed to spawn the requested npc instances.
+fn resolve_npc_spawns(
+    scripts: Option<&ScriptResource>,
+    instances: &[InstanceId],
+    minutes_of_day: u32,
+) -> Vec<NpcSpawnFacts> {
+    let Some(scripts) = scripts else {
+        return Vec::new();
+    };
+    let mut script = scripts.lock_script();
+    let mut npcs = Vec::with_capacity(instances.len());
+    for &requested in instances {
+        script.ensure_object_initialized(requested);
+        // The npc init may have created its armor/weapon item objects; run their
+        // queued init bodies so their runtime mirrors (visuals) are ready.
+        script.drain_instance_inits();
+        let Some(handle) = script.npc_handle(requested) else {
+            warn!("No npc handle for npc({}) spawn", requested.value());
+            continue;
+        };
+        script.ensure_npc_routine(requested);
+        let symbol_name = script.instance_symbol_name(requested).unwrap_or_default();
+        let display_name = script.npc_display_name(requested);
+        let spawn_name = display_name
+            .clone()
+            .unwrap_or_else(|| script.call_get_name_instance(requested));
+        let Some(key) = crate::script::symbol_id::NpcObjectId::from_instance(requested) else {
+            continue;
+        };
+        let Some(runtime) = script.get_loaded_state().npc_instances.get(&key) else {
+            warn!("No instance state for npc({}) spawn", requested.value());
+            continue;
+        };
+        let runtime = runtime.read().unwrap_or_else(PoisonError::into_inner);
+        let (fight_tactic, senses_range) = script
+            .store
+            .data()
+            .typed
+            .npc(requested.value().cast_unsigned())
+            .map_or((0, 0.0), |npc| (npc.fight_tactic, npc.senses_range as f32));
+        npcs.push(NpcSpawnFacts {
+            requested,
+            instance: handle.instance_id(),
+            symbol_name,
+            display_name,
+            spawn_name,
+            body_model: runtime.visual.body_model.clone(),
+            body_texture: runtime.visual.body_texture.clone(),
+            head_model: runtime.visual.head_model.clone(),
+            face_texture: runtime.visual.face_texture.clone(),
+            hierarchy: runtime.visual.hierarchy.clone(),
+            model_scale: runtime.visual.model_scale,
+            model_fatness: runtime.visual.model_fatness,
+            fight_tactic,
+            senses_range,
+            routine_entry: runtime.get_routine_entry(minutes_of_day).map(spawn_routine),
+            routine_schedule: runtime.routine.entries.iter().map(spawn_routine).collect(),
+        });
+    }
+    npcs
+}
+
+/// Resolves the player spawn data and marks the sim player instance.
+fn resolve_player_spawn(scripts: Option<&ScriptResource>) -> Option<PlayerSpawnFacts> {
+    let scripts = scripts?;
+    let mut script = scripts.lock_script();
+    let player = script.symbol_object("pc_hero")?;
+    script.set_player_instance(player);
+    let handle = script.npc_handle(player)?;
+    let (one_hand_skill, two_hand_skill) = {
+        let runtime = handle
+            .runtime()
+            .read()
+            .unwrap_or_else(PoisonError::into_inner);
+        (
+            runtime.talents.skill(daedalus_typed::TALENT_1H as i32),
+            runtime.talents.skill(daedalus_typed::TALENT_2H as i32),
+        )
+    };
+    Some(PlayerSpawnFacts {
+        instance: handle.instance_id(),
+        one_hand_skill,
+        two_hand_skill,
+    })
 }
 
 /// Applies one debug/replay command. Every variant that needs the script locks

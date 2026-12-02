@@ -20,9 +20,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-LOCK_BASELINE = 2
-# The remaining sites are the player and npc spawn reads; P7.2c turns them into
-# sim-provided spawn data when `zengin_world` is extracted.
+LOCK_BASELINE = 0
+# Every world-side read of the script state now uses protocol facts/effects or
+# the worker port. Keep this at zero.
 # P5/P6 removed every ECS handle read; all remaining reads are inside the sim.
 HANDLE_BASELINE = 0
 
