@@ -4,20 +4,18 @@ use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, OnceLock, PoisonError};
 use std::thread::{self, JoinHandle, Thread};
 
-use bevy::log::warn;
-use bevy::prelude::Resource;
+use tracing::warn;
 
 use super::context::ScriptRuntimeContext;
 use super::executor::{RuntimeCommand, run_runtime};
 use super::shared::RuntimeShared;
 use super::types::{NpcEvent, ScriptDialogEvent, ScriptInputAction, ScriptTaskId};
-use crate::script::output::ScriptOutputHandle;
-use crate::script::symbol_id::InstanceId;
-use crate::script::worker::{ScriptCallError, ScriptWorkerHandle};
+use crate::output::ScriptOutputHandle;
+use crate::symbol_id::InstanceId;
+use crate::worker::{ScriptCallError, ScriptWorkerHandle};
 use zengin_protocol::{EffectSender, HitEvent, PerceptionFacts};
 
-/// Resource handle to the flow runtime thread.
-#[derive(Resource)]
+/// Handle to the flow runtime thread.
 pub struct ScriptFlowRuntime {
     sender: Option<Sender<RuntimeCommand>>,
     join: Option<JoinHandle<()>>,

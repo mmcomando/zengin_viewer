@@ -2,14 +2,14 @@
 
 use std::collections::VecDeque;
 
-use crate::script::string_value::StringCanon;
-use crate::script::symbol_id::{FunctionId, InstanceId};
+use crate::string_value::StringCanon;
+use crate::symbol_id::{FunctionId, InstanceId};
 
 /// Upper bound of queued actions, including the action at the front.
 const MAX_QUEUED_ACTIONS: usize = 8;
 
 #[derive(Debug, Clone, PartialEq)]
-pub(super) enum QueuedAction {
+pub enum QueuedAction {
     GoTo(StringCanon),
     GotoNpc(InstanceId),
     Attack(InstanceId),
@@ -33,13 +33,13 @@ pub(super) enum QueuedAction {
 }
 
 #[derive(Default)]
-pub(super) struct ActionQueue {
+pub struct ActionQueue {
     actions: VecDeque<QueuedAction>,
 }
 
 impl ActionQueue {
     /// A new destination replaces the queued one instead of stacking behind it.
-    pub(super) fn push_goto(&mut self, waypoint: StringCanon) -> bool {
+    pub fn push_goto(&mut self, waypoint: StringCanon) -> bool {
         let queued = self
             .actions
             .iter()
@@ -54,7 +54,7 @@ impl ActionQueue {
     }
 
     /// Repeated `AI_GotoNpc` requests for the same target do not stack.
-    pub(super) fn push_goto_npc(&mut self, target: InstanceId) -> bool {
+    pub fn push_goto_npc(&mut self, target: InstanceId) -> bool {
         let queued = self
             .actions
             .iter()
@@ -67,7 +67,7 @@ impl ActionQueue {
 
     /// Only the latest request for a mob scheme matters; the routine loop
     /// re-issues it until the body state changes.
-    pub(super) fn push_use_mob(&mut self, scheme: StringCanon, state: i32) -> bool {
+    pub fn push_use_mob(&mut self, scheme: StringCanon, state: i32) -> bool {
         let queued = self
             .actions
             .iter()
@@ -86,7 +86,7 @@ impl ActionQueue {
     }
 
     /// Only an identical `AI_UseItemToState` request is deduplicated.
-    pub(super) fn push_use_item_state(
+    pub fn push_use_item_state(
         &mut self,
         item: InstanceId,
         scheme: StringCanon,
@@ -107,12 +107,12 @@ impl ActionQueue {
     }
 
     /// Waits always append; several waits in a row are legitimate.
-    pub(super) fn push_wait(&mut self, remaining: f32) -> bool {
+    pub fn push_wait(&mut self, remaining: f32) -> bool {
         self.push_back(QueuedAction::Wait { remaining })
     }
 
     /// A repeated `AI_StandUp` is a no-op.
-    pub(super) fn push_stand_up(&mut self) -> bool {
+    pub fn push_stand_up(&mut self) -> bool {
         if self
             .actions
             .iter()
@@ -124,7 +124,7 @@ impl ActionQueue {
     }
 
     /// A repeated `AI_StartState` for the same state is a no-op.
-    pub(super) fn push_start_state(
+    pub fn push_start_state(
         &mut self,
         state: FunctionId,
         other: Option<InstanceId>,
@@ -138,27 +138,27 @@ impl ActionQueue {
     }
 
     /// Attacks always append; the AI-state loop gate prevents duplicates.
-    pub(super) fn push_attack(&mut self, target: InstanceId) -> bool {
+    pub fn push_attack(&mut self, target: InstanceId) -> bool {
         self.push_back(QueuedAction::Attack(target))
     }
 
     /// Whether an attack on `target` is already queued.
-    pub(super) fn has_attack(&self, target: InstanceId) -> bool {
+    pub fn has_attack(&self, target: InstanceId) -> bool {
         self.actions
             .iter()
             .any(|action| matches!(action, QueuedAction::Attack(queued) if *queued == target))
     }
 
-    pub(super) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.actions.is_empty()
     }
 
-    pub(super) fn pop_front(&mut self) -> Option<QueuedAction> {
+    pub fn pop_front(&mut self) -> Option<QueuedAction> {
         self.actions.pop_front()
     }
 
     /// Drops every queued action (`Npc_ClearAIQueue`).
-    pub(super) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         self.actions.clear();
     }
 

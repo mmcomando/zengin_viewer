@@ -7,7 +7,7 @@ use std::task::{Context, Poll, Waker};
 
 use super::shared::RuntimeShared;
 use super::types::{NpcEvent, ScriptDialogEvent, ScriptInputAction};
-use crate::script::symbol_id::InstanceId;
+use crate::symbol_id::InstanceId;
 use zengin_protocol::HitEvent;
 
 pub(super) struct EventQueue<T> {

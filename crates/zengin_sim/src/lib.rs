@@ -9,6 +9,8 @@
 //! Modules are private; every public item is re-exported at the crate root, so
 //! each symbol has exactly one public path.
 
+#[allow(missing_docs, reason = "moved sim internals; docs pass is P7.4")]
+pub mod async_runtime;
 mod bindings;
 mod handles;
 mod hash;
@@ -24,7 +26,11 @@ mod string_value;
 mod symbol_id;
 mod tuning;
 mod units;
+#[allow(missing_docs, reason = "moved sim internals; docs pass is P7.4")]
+mod worker;
 
+#[allow(missing_docs, reason = "moved sim internals; docs pass is P7.4")]
+pub mod flows;
 #[allow(missing_docs, reason = "moved sim internals; docs pass is P7.4")]
 pub mod manager;
 #[allow(missing_docs, reason = "moved sim internals; docs pass is P7.4")]
@@ -49,6 +55,9 @@ pub use tuning::{
     DEFAULT_SIGHT_RANGE_METERS, FREEPOINT_SEARCH_RADIUS, MAX_AI_USE_DISTANCE, MOB_SEARCH_RADIUS,
 };
 pub use units::{horizontal_offset, to_world_units, to_zengin_units};
+pub use worker::{
+    CallFuture, CallScriptFunctMessage, ScriptCallError, ScriptWorker, ScriptWorkerHandle,
+};
 
 #[cfg(test)]
 mod debug_zengin_scripts;

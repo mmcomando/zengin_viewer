@@ -7,13 +7,13 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::task::{Context, Poll, Wake, Waker};
 use std::thread::{self, Thread};
 
-use bevy::log::warn;
+use tracing::warn;
 
 use super::futures::SleepClock;
 use super::shared::RuntimeShared;
 use super::types::{NpcEvent, ScriptDialogEvent, ScriptInputAction, ScriptTaskId};
-use crate::script::symbol_id::InstanceId;
-use crate::script::worker::ScriptCallError;
+use crate::symbol_id::InstanceId;
+use crate::worker::ScriptCallError;
 use zengin_protocol::{HitEvent, PerceptionFacts};
 
 pub(super) type FlowFuture =

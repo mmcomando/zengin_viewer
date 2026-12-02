@@ -73,7 +73,7 @@ fn forward_gameplay_input(
     };
     for action in FORWARDED_GAMEPLAY {
         if action_state.just_pressed(action) {
-            worker.forward_input(ScriptInputAction::Gameplay(*action));
+            worker.forward_input(ScriptInputAction::Gameplay(*action as u32));
         }
     }
 }
@@ -87,7 +87,7 @@ fn forward_gui_input(
     };
     for action in FORWARDED_GUI {
         if action_state.just_pressed(action) {
-            worker.forward_input(ScriptInputAction::Gui(*action));
+            worker.forward_input(ScriptInputAction::Gui(*action as u32));
         }
     }
 }
@@ -101,7 +101,7 @@ fn forward_shared_input(
     };
     for action in FORWARDED_SHARED {
         if action_state.just_pressed(action) {
-            worker.forward_input(ScriptInputAction::Shared(*action));
+            worker.forward_input(ScriptInputAction::Shared(*action as u32));
         }
     }
 }

@@ -1,17 +1,22 @@
-use bevy::ecs::entity::Entity;
-use input_core::{GameplayAction, GuiAction, SharedAction};
+use crate::state::RoutineEntry;
+use crate::symbol_id::{FunctionId, InstanceId};
 
-use crate::script::state::RoutineEntry;
-use crate::script::symbol_id::{FunctionId, InstanceId};
+/// Opaque entity token carried by flow events; the world maps it to its own
+/// entity type.
+pub type EntityToken = u64;
 
-pub use crate::script::state::ActionCommand;
+pub use crate::state::ActionCommand;
 
-/// Input action forwarded from the ECS to runtime futures.
+/// Input action forwarded from the ECS to runtime futures. The payload is the
+/// input map's action tag; the world owns the tag assignment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScriptInputAction {
-    Gameplay(GameplayAction),
-    Gui(GuiAction),
-    Shared(SharedAction),
+    /// Gameplay action tag.
+    Gameplay(u32),
+    /// GUI action tag.
+    Gui(u32),
+    /// Shared action tag.
+    Shared(u32),
 }
 
 /// Handle to a flow spawned on the runtime thread.
@@ -74,9 +79,9 @@ pub enum NpcEvent {
     /// An entity of the instance gained a visual, with the entry active at that
     /// moment.
     Activated {
-        entity: Entity,
+        entity: EntityToken,
         entry: Option<RoutineEntry>,
     },
     /// An entity of the instance lost its visual.
-    Deactivated(Entity),
+    Deactivated(EntityToken),
 }

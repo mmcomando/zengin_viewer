@@ -9,11 +9,11 @@ use super::futures::{
 };
 use super::shared::RuntimeShared;
 use super::types::{NpcEvent, ScriptDialogEvent, ScriptInputAction};
-use crate::script::output::ScriptOutputHandle;
-use crate::script::symbol_id::{InstanceId, NpcObjectId};
-use crate::script::worker::ScriptWorkerHandle;
+use crate::output::ScriptOutputHandle;
+use crate::symbol_id::{InstanceId, NpcObjectId};
+use crate::worker::ScriptWorkerHandle;
 use zengin_protocol::{EffectSender, HitEvent, SimEffect};
-use zengin_sim::ScriptOutput;
+use crate::ScriptOutput;
 
 /// Cloneable runtime handle captured by spawned flows.
 #[derive(Clone)]

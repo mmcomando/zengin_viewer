@@ -19,10 +19,14 @@ use crate::{DisplayName, GameItem, GameNpc};
 use dev_util::perf_debug;
 use input_core::{GameplayAction, GameplayInputMarker};
 
+const EQUIP_MELEE: u32 = GameplayAction::EquipMelee as u32;
+const EQUIP_RANGED: u32 = GameplayAction::EquipRanged as u32;
+const DRAW_WEAPON: u32 = GameplayAction::DrawWeapon as u32;
+
 const WEAPON_ACTIONS: &[ScriptInputAction] = &[
-    ScriptInputAction::Gameplay(GameplayAction::EquipMelee),
-    ScriptInputAction::Gameplay(GameplayAction::EquipRanged),
-    ScriptInputAction::Gameplay(GameplayAction::DrawWeapon),
+    ScriptInputAction::Gameplay(EQUIP_MELEE),
+    ScriptInputAction::Gameplay(EQUIP_RANGED),
+    ScriptInputAction::Gameplay(DRAW_WEAPON),
 ];
 
 /// Starts the player weapon flow once the player exists.
@@ -53,11 +57,11 @@ async fn weapon_flow(context: ScriptRuntimeContext) -> Result<(), ScriptCallErro
         let ScriptInputAction::Gameplay(action) = action else {
             continue;
         };
-        if action == GameplayAction::EquipMelee {
+        if action == EQUIP_MELEE {
             toggle_weapon(&context, player, false).await?;
-        } else if action == GameplayAction::EquipRanged {
+        } else if action == EQUIP_RANGED {
             toggle_weapon(&context, player, true).await?;
-        } else if action == GameplayAction::DrawWeapon {
+        } else if action == DRAW_WEAPON {
             toggle_last_weapon(&context, player).await?;
         }
     }

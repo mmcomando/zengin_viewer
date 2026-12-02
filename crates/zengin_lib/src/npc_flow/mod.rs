@@ -1,7 +1,6 @@
 //! Bridges the per-instance npc flows with the ECS: spawns/cancels flows,
 //! forwards script enqueues and routine state, and executes the flow's actions.
 
-mod actions;
 mod flow;
 
 use std::collections::{HashMap, VecDeque};
@@ -145,7 +144,10 @@ fn spawn_npc_flows(
         if registry.flows.contains_key(&instance) {
             continue;
         }
-        runtime.spawn_npc_flow(instance, npc_flow(runtime.context(), instance, entity));
+        runtime.spawn_npc_flow(
+            instance,
+            npc_flow(runtime.context(), instance, entity.to_bits()),
+        );
         registry.flows.insert(
             instance,
             FlowEntry {
@@ -156,7 +158,7 @@ fn spawn_npc_flows(
         runtime.send_npc_event(
             instance,
             NpcEvent::Activated {
-                entity,
+                entity: entity.to_bits(),
                 entry: entry.map(|entry| entry.0.clone()),
             },
         );
@@ -187,7 +189,7 @@ fn cancel_npc_flows(
             .find(|(_, flow)| flow.entity == entity)
             .map(|(instance, _)| *instance);
         if let Some(instance) = instance {
-            runtime.send_npc_event(instance, NpcEvent::Deactivated(entity));
+            runtime.send_npc_event(instance, NpcEvent::Deactivated(entity.to_bits()));
         }
     }
     // Despawned entities cannot run their end hook, cancel immediately.
