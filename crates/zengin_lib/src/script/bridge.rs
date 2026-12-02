@@ -23,7 +23,7 @@ use crate::npc_routines::{
     NpcRoutineSchedule, NpcTalentOverlay, NpcWalkMode, NpcWeaponMode, overlay_scheme,
     talent_overlay,
 };
-use crate::script::component::ScriptResource;
+use crate::script::component::{ScriptResource, ScriptSymbolName};
 use crate::script::control::{ScriptControlInbox, handle_sim_control};
 use crate::script::journal::{
     JournalAction, JournalChange, JournalSection, JournalStatus, RefreshJournalTopics,
@@ -1020,10 +1020,17 @@ fn seed_npc_components_on_add(
                 .entity(entity)
                 .try_insert(NpcWalkMode(instance.live.walk_mode));
         }
-        let equipment = {
+        let (equipment, symbol_name) = {
             let mut script = gothic_script.lock_script();
-            equipment_handles(&mut script, npc.instance_id())
+            let symbol_name = script.instance_symbol_name(npc.instance_id());
+            let equipment = equipment_handles(&mut script, npc.instance_id());
+            (equipment, symbol_name)
         };
+        if let Some(symbol_name) = symbol_name {
+            commands
+                .entity(entity)
+                .try_insert(ScriptSymbolName(symbol_name));
+        }
         if equipment.unresolved {
             warn_once!("Equipped item handle is not available yet");
         }

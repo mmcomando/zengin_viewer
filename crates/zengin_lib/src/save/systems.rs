@@ -194,6 +194,7 @@ fn quick_save(
 }
 
 /// Writes the save once the sim answers with its script snapshot.
+#[allow(clippy::cognitive_complexity)]
 fn apply_save_data(
     mut effects: MessageReader<SimEffects>,
     mut commands: Commands,

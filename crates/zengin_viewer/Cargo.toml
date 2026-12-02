@@ -22,6 +22,7 @@ daedalus_typed = { path = "../daedalus_typed" }
 dev_util = { path = "../dev_util" }
 input_core = { path = "../input_core" }
 zengin_lib = { path = "../zengin_lib" }
+zengin_protocol = { path = "../zengin_protocol" }
 
 # VR
 openxr = { workspace = true }

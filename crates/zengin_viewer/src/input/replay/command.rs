@@ -5,15 +5,14 @@ use crate::debug::DebugNpc;
 use crate::input::log_capture::LogBuffer;
 use input_core::{EditorAction, GameplayAction, GuiAction, SharedAction};
 use zengin_lib::AppState;
-use zengin_lib::GameLog;
 use zengin_lib::GameTime;
 use zengin_lib::PlayerCharacter;
 use zengin_lib::SavedObjectBuilder;
 use zengin_lib::{
-    GameNpc, NpcSpawnNameFilter, ScriptMessages, ScriptResource, SetGameTime, SpawnFromSavedObject,
-    SpawnPoint, SpawnPositionFilter, StringCanon, UseMobChange, VobPrototypes, WorldSpawnMessages,
-    add_waypoint, enqueue_npc_goto, grant_test_items, load_world_prototypes, seed_test_journal,
+    GameNpc, InstanceId, NpcSpawnNameFilter, SimConnection, SpawnFromSavedObject, SpawnPoint,
+    SpawnPositionFilter, VobPrototypes, WorldSpawnMessages, add_waypoint, load_world_prototypes,
 };
+use zengin_protocol::{DebugCommand, SimControl};
 
 use daedalus_typed::{TALENT_1H, TALENT_2H};
 
@@ -23,10 +22,7 @@ use super::frame_times::FrameTimeGather;
 use super::log_check::{check_log_exists, check_log_not_exists};
 use super::screenshot::apply_replay_screenshot;
 use super::state::{ActionReplay, PendingLocations};
-use super::world::{
-    equip_player_weapon, kill_npc, rotation_from_degrees, set_camera_location,
-    set_player_attribute, set_player_fight_skill, teleport_player, toggle_player_armor,
-};
+use super::world::{rotation_from_degrees, set_camera_location, teleport_player};
 use crate::test_world::TestCubeSpawn;
 use dev_util::perf_debug;
 
@@ -277,6 +273,27 @@ pub(crate) enum ReplayCommand {
 /// [`ReplayCommand::Wait`].
 pub(crate) const DEFAULT_FRAME_DT: u64 = 5;
 
+/// Player instance of the spawned player, warning when there is none.
+fn player_instance(player_npc: &Query<&GameNpc, With<PlayerCharacter>>) -> Option<InstanceId> {
+    let Ok(player_npc) = player_npc.single() else {
+        warn!("Replay command: player npc is not spawned");
+        return None;
+    };
+    Some(player_npc.instance_id())
+}
+
+/// Queues one control command, warning when the sim side is gone.
+fn send_control(connection: &SimConnection, control: SimControl) {
+    if connection.send_control(control).is_err() {
+        warn!("Replay command: the sim control stream is closed");
+    }
+}
+
+/// Queues one debug-only command.
+fn debug_command(connection: &SimConnection, command: DebugCommand) {
+    send_control(connection, SimControl::Debug(command));
+}
+
 /// Applies buffered replay location commands after the camera toggle, so a
 /// camera switch sync point overrides the toggle's placement at the drifted
 /// free camera.
@@ -300,12 +317,11 @@ pub(super) fn apply_replay_locations(
 pub(super) fn apply_replay_command(
     replay: &mut ActionReplay,
     command: &ReplayCommand,
-    gothic_script: Option<&ScriptResource>,
+    connection: &SimConnection,
     player_npc: &Query<&GameNpc, With<PlayerCharacter>>,
     game_time: &mut GameTime,
     pending: &mut PendingLocations,
     commands: &mut Commands,
-    game_log: &mut GameLog,
     next_state: &mut NextState<AppState>,
     npc_filter: &mut NpcSpawnNameFilter,
     spawn_filter: &mut SpawnPositionFilter,
@@ -382,78 +398,86 @@ pub(super) fn apply_replay_command(
         }
         ReplayCommand::ZenginSetGameTime { hour, minute } => {
             let (hour, minute) = (*hour, *minute);
-            commands.queue(move |world: &mut World| {
-                let Some(mut times) = world.get_resource_mut::<Messages<SetGameTime>>() else {
-                    warn!(
-                        "ZenginSetGameTime replay command: game time messages are not registered"
-                    );
-                    return;
-                };
-                times.write(SetGameTime { hour, minute });
-            });
+            send_control(connection, SimControl::SetGameTime { hour, minute });
             info!("Replay set the in-game time to {hour:02}:{minute:02}");
         }
         ReplayCommand::ZenginEquipWeapon { item } => {
-            let Some(gothic_script) = gothic_script else {
-                warn!("ZenginEquipWeapon replay command: game script is not loaded");
+            let Some(player_id) = player_instance(player_npc) else {
                 return false;
             };
-            equip_player_weapon(gothic_script, player_npc, item);
+            debug_command(
+                connection,
+                DebugCommand::EquipWeapon {
+                    npc: player_id,
+                    item: item.clone(),
+                },
+            );
         }
         ReplayCommand::ZenginSetPlayerOneHandSkill { skill } => {
-            let Some(gothic_script) = gothic_script else {
-                warn!("ZenginSetPlayerOneHandSkill replay command: game script is not loaded");
+            let Some(player_id) = player_instance(player_npc) else {
                 return false;
             };
-            let Ok(player_npc) = player_npc.single() else {
-                warn!("ZenginSetPlayerOneHandSkill replay command: player npc is not spawned");
-                return false;
-            };
-            let player_id = player_npc.instance_id();
-            gothic_script
-                .lock_script()
-                .npc_state_mut(player_id)
-                .talents
-                .set_skill(TALENT_1H as i32, *skill);
+            debug_command(
+                connection,
+                DebugCommand::SetTalentSkill {
+                    npc: player_id,
+                    talent: TALENT_1H as i32,
+                    skill: *skill,
+                },
+            );
             info!("Replay set the player 1H talent skill to {skill}");
         }
         ReplayCommand::ZenginSetPlayerTwoHandSkill { skill } => {
-            let Some(gothic_script) = gothic_script else {
-                warn!("ZenginSetPlayerTwoHandSkill replay command: game script is not loaded");
+            let Some(player_id) = player_instance(player_npc) else {
                 return false;
             };
-            let Ok(player_npc) = player_npc.single() else {
-                warn!("ZenginSetPlayerTwoHandSkill replay command: player npc is not spawned");
-                return false;
-            };
-            let player_id = player_npc.instance_id();
-            gothic_script
-                .lock_script()
-                .npc_state_mut(player_id)
-                .talents
-                .set_skill(TALENT_2H as i32, *skill);
+            debug_command(
+                connection,
+                DebugCommand::SetTalentSkill {
+                    npc: player_id,
+                    talent: TALENT_2H as i32,
+                    skill: *skill,
+                },
+            );
             info!("Replay set the player 2H talent skill to {skill}");
         }
         ReplayCommand::ZenginSetPlayerAttribute { attribute, value } => {
-            let Some(gothic_script) = gothic_script else {
-                warn!("ZenginSetPlayerAttribute replay command: game script is not loaded");
+            let Some(player_id) = player_instance(player_npc) else {
                 return false;
             };
-            set_player_attribute(gothic_script, player_npc, attribute, *value);
+            debug_command(
+                connection,
+                DebugCommand::SetAttribute {
+                    npc: player_id,
+                    attribute: attribute.clone(),
+                    value: *value,
+                },
+            );
         }
         ReplayCommand::ZenginSetPlayerFightSkill { talent, value } => {
-            let Some(gothic_script) = gothic_script else {
-                warn!("ZenginSetPlayerFightSkill replay command: game script is not loaded");
+            let Some(player_id) = player_instance(player_npc) else {
                 return false;
             };
-            set_player_fight_skill(gothic_script, player_npc, *talent, *value);
+            debug_command(
+                connection,
+                DebugCommand::SetFightSkill {
+                    npc: player_id,
+                    talent: *talent,
+                    value: *value,
+                },
+            );
         }
         ReplayCommand::ZenginToggleArmor { item } => {
-            let Some(gothic_script) = gothic_script else {
-                warn!("ZenginToggleArmor replay command: game script is not loaded");
+            let Some(player_id) = player_instance(player_npc) else {
                 return false;
             };
-            toggle_player_armor(gothic_script, player_npc, item);
+            debug_command(
+                connection,
+                DebugCommand::ToggleArmor {
+                    npc: player_id,
+                    item: item.clone(),
+                },
+            );
         }
         ReplayCommand::Screenshot { path } => {
             return apply_replay_screenshot(replay, path, commands, false);
@@ -462,35 +486,18 @@ pub(super) fn apply_replay_command(
             return apply_replay_screenshot(replay, path, commands, true);
         }
         ReplayCommand::ZenginGiveTestItems => {
-            let Some(gothic_script) = gothic_script else {
-                warn!("ZenginGiveTestItems replay command: game script is not loaded");
+            let Some(player_id) = player_instance(player_npc) else {
                 return false;
             };
-            let Ok(player_npc) = player_npc.single() else {
-                warn!("ZenginGiveTestItems replay command: player npc is not spawned");
-                return false;
-            };
-            let player_id = player_npc.instance_id();
-            let mut script = gothic_script.lock_script();
-            let lines = grant_test_items(&mut script, player_id);
-            if !lines.is_empty() {
-                game_log.add(lines.join("\n"));
-            }
-            info!(
-                "Replay granted {} test item stack(s) to player({})",
-                lines.len(),
-                player_id
+            debug_command(
+                connection,
+                DebugCommand::GrantTestItems { player: player_id },
             );
+            info!("Replay requested the test items for player({player_id})");
         }
         ReplayCommand::ZenginGiveTestJournal => {
-            let Some(gothic_script) = gothic_script else {
-                warn!("ZenginGiveTestJournal replay command: game script is not loaded");
-                return false;
-            };
-            let mut script = gothic_script.lock_script();
-            let count = seed_test_journal(&mut script);
-            game_log.add(format!("Seeded {count} test journal topic(s)"));
-            info!("Replay seeded {count} test journal topic(s)");
+            debug_command(connection, DebugCommand::SeedTestJournal);
+            info!("Replay requested the test journal seed");
         }
         ReplayCommand::OpenMainMenu => {
             info!("Replay opened the main menu");
@@ -577,16 +584,13 @@ pub(super) fn apply_replay_command(
             });
         }
         ReplayCommand::ZenginScriptStartup { world, clean_world } => {
-            let Some(gothic_script) = gothic_script else {
-                panic!("ZenginScriptStartup replay command: game script is not loaded");
-            };
             info!("Replay running the script entry points of {world}");
-            let started = gothic_script
-                .lock_script()
-                .run_world_scripts(world, *clean_world);
-            assert!(
-                started,
-                "ZenginScriptStartup replay command: no script name for world({world})"
+            debug_command(
+                connection,
+                DebugCommand::RunWorldScripts {
+                    world: world.clone(),
+                    clean_world: *clean_world,
+                },
             );
         }
         // Includes are expanded while loading the scenario, before scheduling.
@@ -626,11 +630,7 @@ pub(super) fn apply_replay_command(
             info!("Replay spawn position filters: {points:?}");
         }
         ReplayCommand::ZenginKillNpc { name } => {
-            let Some(gothic_script) = gothic_script else {
-                warn!("ZenginKillNpc replay command: game script is not loaded");
-                return false;
-            };
-            kill_npc(gothic_script, name);
+            send_control(connection, SimControl::KillNpc { name: name.clone() });
         }
         ReplayCommand::ZenginSetDebugNpc { name, clear } => {
             info!("Replay debug npc filter: {name:?} clear({clear})");
@@ -646,45 +646,24 @@ pub(super) fn apply_replay_command(
             rotation,
         } => {
             info!("Replay spawning npc {name:?} at {translation:?}");
-            let Some(gothic_script) = gothic_script else {
-                warn!("ZenginSpawnNpc replay command: game script is not loaded");
-                return false;
-            };
-            let instance_id = gothic_script.lock_script().symbol_object(name);
-            let Some(instance_id) = instance_id else {
-                warn!("ZenginSpawnNpc replay command: no npc instance named {name:?}");
-                return false;
-            };
-            let transform = Transform {
-                translation: *translation,
-                rotation: rotation_from_degrees(*rotation),
-                scale: Vec3::ONE,
-            };
-            commands.queue(move |world: &mut World| {
-                let Some(spawns) = world.get_resource::<WorldSpawnMessages>() else {
-                    warn!("ZenginSpawnNpc replay command: world spawn messages are not registered");
-                    return;
-                };
-                spawns.objects.send(SpawnFromSavedObject {
-                    object: SavedObjectBuilder::new(transform).npc(instance_id).build(),
-                    residency: None,
-                });
-            });
+            send_control(
+                connection,
+                SimControl::SpawnNpc {
+                    name: name.clone(),
+                    position: Some(*translation),
+                    rotation: Some(rotation_from_degrees(*rotation)),
+                },
+            );
         }
         ReplayCommand::ZenginNpcGotoWaypoint { name, waypoint } => {
             info!("Replay npc {name:?} goes to waypoint {waypoint:?}");
-            let Some(gothic_script) = gothic_script else {
-                warn!("ZenginNpcGotoWaypoint replay command: game script is not loaded");
-                return false;
-            };
-            let Some(instance_id) = gothic_script.lock_script().symbol_object(name) else {
-                warn!("ZenginNpcGotoWaypoint replay command: no npc instance named {name:?}");
-                return false;
-            };
-            let waypoint = StringCanon::new(waypoint);
-            commands.queue(move |world: &mut World| {
-                enqueue_npc_goto(world, instance_id, waypoint);
-            });
+            debug_command(
+                connection,
+                DebugCommand::NpcGotoWaypoint {
+                    name: name.clone(),
+                    waypoint: waypoint.clone(),
+                },
+            );
         }
         ReplayCommand::ZenginAddWaypoint {
             name,
@@ -705,27 +684,14 @@ pub(super) fn apply_replay_command(
             state,
         } => {
             info!("Replay npc {name:?} uses mob scheme {scheme:?} state {state}");
-            let Some(gothic_script) = gothic_script else {
-                warn!("ZenginNpcUseMob replay command: game script is not loaded");
-                return false;
-            };
-            let Some(instance_id) = gothic_script.lock_script().symbol_object(name) else {
-                warn!("ZenginNpcUseMob replay command: no npc instance named {name:?}");
-                return false;
-            };
-            let scheme = scheme.clone();
-            let state_value = *state;
-            commands.queue(move |world: &mut World| {
-                let Some(messages) = world.get_resource::<ScriptMessages>() else {
-                    warn!("ZenginNpcUseMob replay command: script messages are not registered");
-                    return;
-                };
-                messages.use_mob.send(UseMobChange {
-                    instance_id,
-                    mob_name: StringCanon::new(&scheme),
-                    state: state_value,
-                });
-            });
+            debug_command(
+                connection,
+                DebugCommand::NpcUseMob {
+                    name: name.clone(),
+                    scheme: scheme.clone(),
+                    state: *state,
+                },
+            );
         }
         ReplayCommand::TestClearLogBuffer => {
             let Some(log_buffer) = log_buffer else {

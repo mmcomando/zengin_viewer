@@ -1,8 +1,6 @@
 //! Manual per-npc trace: animations, position, weapons and actions of the npc
 //! selected by [`DebugNpc`].
 
-use std::sync::PoisonError;
-
 use bevy::asset::AssetPath;
 use bevy::prelude::*;
 
@@ -12,9 +10,9 @@ use zengin_lib::AnimationController;
 use zengin_lib::PlayerCharacter;
 use zengin_lib::{
     AttackAction, ClearAiQueueChange, GameMob, GameNpc, GoToNpcAction, GoToWaypointAction,
-    InstanceId, ItemObjectId, MobBase, MobPose, MobUsePose, NpcDied, NpcEntitiesChanged,
-    NpcEquippedWeapon, NpcHealth, NpcMobUse, NpcWeaponMode, ScriptManager, ScriptResource,
-    StandUpAction, UseItemStateAction, UseMobAction, WeaponMode,
+    InstanceId, ItemObjectId, MobBase, MobPose, MobUsePose, NpcDied, NpcEquippedWeapon, NpcHealth,
+    NpcMobUse, NpcWeaponMode, ScriptSymbolName, StandUpAction, UseItemStateAction, UseMobAction,
+    WeaponMode,
 };
 
 /// Adds the [`DebugNpc`] trace systems.
@@ -134,35 +132,37 @@ fn debug_npc_configured(debug_npc: Res<DebugNpc>) -> bool {
     !debug_npc.is_empty()
 }
 
+#[allow(clippy::type_complexity)]
 fn mark_debug_npc(
     mut commands: Commands,
-    scripts: Option<Res<ScriptResource>>,
     debug_npc: Res<DebugNpc>,
-    npcs: Query<(Entity, &GameNpc, Has<DebugNpcTrace>)>,
-    spawned: Query<Entity, Added<GameNpc>>,
+    npcs: Query<(
+        Entity,
+        &GameNpc,
+        Option<&ScriptSymbolName>,
+        Has<DebugNpcTrace>,
+    )>,
+    // The symbol name is seeded through `Commands`, so an npc can be `Added` a
+    // frame before its name is; treat both as the moment to evaluate it.
+    spawned: Query<Entity, Or<(Added<GameNpc>, Added<ScriptSymbolName>)>>,
 ) {
     let _perf = perf_debug!();
     if debug_npc.is_empty() {
         return;
     }
-    let Some(scripts) = scripts else {
-        return;
-    };
     // A changed filter has to be re-evaluated for npcs marked by the old one,
     // otherwise only newly spawned npcs need to be considered.
     let rescan = debug_npc.is_changed();
-    let scripts = scripts.lock_script();
-    for (entity, npc, traced) in &npcs {
+    for (entity, npc, symbol_name, traced) in &npcs {
         if !rescan && (traced || !spawned.contains(entity)) {
             continue;
         }
-        let name = scripts.instance_symbol_name(npc.instance_id());
-        let matches = name.as_deref().is_some_and(|name| debug_npc.matches(name));
+        let matches = symbol_name.is_some_and(|name| debug_npc.matches(&name.0));
         match (matches, traced) {
             (true, false) => {
                 info!(
                     "DebugNPC: tracing npc({}) instance({}) entity({entity})",
-                    name.as_deref().unwrap_or_default(),
+                    symbol_name.map_or("", |name| name.0.as_str()),
                     npc.instance_id()
                 );
                 commands.entity(entity).insert(DebugNpcTrace::default());
@@ -347,33 +347,37 @@ fn log_health_changes(mut npcs: Query<(Entity, &mut DebugNpcTrace, Option<&NpcHe
 }
 
 fn log_weapon_changes(
-    mut changes: MessageReader<NpcEntitiesChanged>,
-    mut npcs: Query<(Entity, &mut DebugNpcTrace)>,
+    mut npcs: Query<(
+        Entity,
+        &mut DebugNpcTrace,
+        Option<&NpcWeaponMode>,
+        Option<&NpcEquippedWeapon>,
+    )>,
 ) {
-    for change in changes.read() {
-        let (mode, items) = {
-            let runtime = change.handle.runtime();
-            let state = runtime.read().unwrap_or_else(PoisonError::into_inner);
+    for (entity, mut trace, mode, equipped) in &mut npcs {
+        let mode = mode.map(|mode| mode.0);
+        let items = equipped.map_or((None, None), |equipped| {
             (
-                state.equipment.weapon_mode,
-                (state.equipment.melee, state.equipment.ranged),
+                equipped
+                    .melee
+                    .as_ref()
+                    .and_then(|handle| ItemObjectId::from_instance(handle.instance_id())),
+                equipped
+                    .ranged
+                    .as_ref()
+                    .and_then(|handle| ItemObjectId::from_instance(handle.instance_id())),
             )
+        });
+        let previous = trace
+            .weapon_seen
+            .then_some((trace.weapon_mode, trace.weapon_items));
+        trace.weapon_seen = true;
+        trace.weapon_mode = mode;
+        trace.weapon_items = items;
+        let Some((previous_mode, previous_items)) = previous else {
+            continue;
         };
-        for &entity in &change.entities {
-            let Ok((entity, mut trace)) = npcs.get_mut(entity) else {
-                continue;
-            };
-            let previous = trace
-                .weapon_seen
-                .then_some((trace.weapon_mode, trace.weapon_items));
-            trace.weapon_seen = true;
-            trace.weapon_mode = mode;
-            trace.weapon_items = items;
-            let Some((previous_mode, previous_items)) = previous else {
-                continue;
-            };
-            log_weapon_change(entity, previous_mode, previous_items, mode, items);
-        }
+        log_weapon_change(entity, previous_mode, previous_items, mode, items);
     }
 }
 
@@ -445,7 +449,6 @@ fn is_traced(traced: &Query<&GameNpc, With<DebugNpcTrace>>, instances: &[Instanc
 #[allow(clippy::type_complexity)]
 fn log_periodic_state(
     time: Res<Time>,
-    scripts: Option<Res<ScriptResource>>,
     mut npcs: Query<(
         &GlobalTransform,
         &mut DebugNpcTrace,
@@ -454,26 +457,18 @@ fn log_periodic_state(
     )>,
 ) {
     let _perf = perf_debug!();
-    let Some(scripts) = scripts else {
-        return;
-    };
     for (transform, mut trace, weapon, mode) in &mut npcs {
         if !trace.timer.tick(time.delta()).just_finished() {
             continue;
         }
         let position = transform.translation();
         let weapon_mode = mode.map_or_else(|| "none".to_string(), |mode| format!("{:?}", mode.0));
-        let mut script = scripts.lock_script();
-        let melee = weapon.and_then(|weapon| weapon.melee.as_ref()).map_or_else(
-            || "none".to_string(),
-            |item| item_name(&mut script, item.instance_id()),
-        );
+        let melee = weapon
+            .and_then(|weapon| weapon.melee_visual.as_deref())
+            .unwrap_or("none");
         let ranged = weapon
-            .and_then(|weapon| weapon.ranged.as_ref())
-            .map_or_else(
-                || "none".to_string(),
-                |item| item_name(&mut script, item.instance_id()),
-            );
+            .and_then(|weapon| weapon.ranged_visual.as_deref())
+            .unwrap_or("none");
         test_log!(
             "DebugNPC: state position=({:.2}, {:.2}, {:.2}) weapon_mode={weapon_mode} melee={melee} ranged={ranged}",
             position.x,
@@ -491,13 +486,4 @@ fn animation_label(path: Option<&AssetPath>) -> String {
         || path.path().display().to_string(),
         |stem| stem.to_string_lossy().into_owned(),
     )
-}
-
-fn item_name(script: &mut ScriptManager, item: InstanceId) -> String {
-    if let Some(name) = script.item_display_name(item) {
-        return name;
-    }
-    script
-        .instance_symbol_name(item)
-        .unwrap_or_else(|| item.to_string())
 }

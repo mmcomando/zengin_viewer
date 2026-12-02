@@ -3,13 +3,13 @@
 
 use bevy::log::{info, warn};
 use bevy::prelude::*;
+use zengin_protocol::{DebugCommand, SimControl};
 
 use crate::GameNpc;
 use crate::PlayerCharacter;
-use crate::gui::GameLog;
-use crate::script::component::ScriptResource;
 use crate::script::journal::{JournalSection, JournalStatus};
 use crate::script::manager::{ScriptManager, TALENT_PICKLOCK};
+use crate::script::protocol_bridge::SimConnection;
 use crate::script::symbol_id::InstanceId;
 use dev_util::perf_debug;
 
@@ -83,11 +83,16 @@ const TEST_JOURNAL: &[(&str, JournalSection, JournalStatus, &[&str])] = &[
 
 /// Seeds [`TEST_JOURNAL`] into the script journal at startup so the journal UI
 /// has content to show without progressing through the story.
-pub fn seed_test_journal_on_start(gothic_script: Res<ScriptResource>) {
+pub fn seed_test_journal_on_start(connection: Res<SimConnection>) {
     let _perf = perf_debug!();
-    let mut script = gothic_script.lock_script();
-    let count = seed_test_journal(&mut script);
-    info!("Seeded {count} test journal topic(s) at startup");
+    if connection
+        .send_control(SimControl::Debug(DebugCommand::SeedTestJournal))
+        .is_err()
+    {
+        warn!("sim control stream is closed, test journal not seeded");
+        return;
+    }
+    info!("Requested the test journal seed");
 }
 
 /// Seeds [`TEST_JOURNAL`] into the journal, returning the number of topics it
@@ -142,25 +147,39 @@ fn grant_test_item(
 /// Grants the debug equipment to the player once its entity appears and equips
 /// the first melee and ranged weapon from [`TEST_ITEMS`] (sheathed, the player
 /// draws them with the weapon toggle inputs).
-#[allow(clippy::cognitive_complexity)]
 pub fn debug_equipment_on_start(
-    gothic_script: Res<ScriptResource>,
+    connection: Res<SimConnection>,
     player_npc: Query<&GameNpc, (With<PlayerCharacter>, Added<GameNpc>)>,
-    mut game_log: ResMut<GameLog>,
 ) {
     let _perf = perf_debug!();
     let Ok(player_npc) = player_npc.single() else {
         return;
     };
     let player_id = player_npc.instance_id();
-    let mut script = gothic_script.lock_script();
+    if connection
+        .send_control(SimControl::Debug(DebugCommand::GiveDebugEquipment {
+            player: player_id,
+        }))
+        .is_err()
+    {
+        warn!("sim control stream is closed, debug equipment not granted");
+        return;
+    }
+    info!("Requested debug equipment for player({player_id})");
+}
 
+/// Grants [`TEST_ITEMS`] and equips the first melee and ranged weapon (sheathed,
+/// the player draws them with the weapon toggle inputs). Returns one log line per
+/// granted stack.
+pub(crate) fn grant_debug_equipment(
+    script: &mut ScriptManager,
+    player_id: InstanceId,
+) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     let mut melee = None;
     let mut ranged = None;
-    let mut armor = None;
     for (item_name, count) in TEST_ITEMS {
-        let Some(item) = grant_test_item(&mut script, player_id, item_name, *count) else {
+        let Some(item) = grant_test_item(script, player_id, item_name, *count) else {
             warn!("Test item {item_name} not found among the loaded instances");
             continue;
         };
@@ -173,8 +192,6 @@ pub fn debug_equipment_on_start(
             melee = melee.or(Some(item));
         } else if item_name.starts_with("ITRW_") && !is_ammo {
             ranged = ranged.or(Some(item));
-        } else if item_name.starts_with("ITAR_") {
-            armor = armor.or(Some(item));
         }
         lines.push(format!("{} x{count}", script.item_log_name(item)));
     }
@@ -188,15 +205,5 @@ pub fn debug_equipment_on_start(
         .npc_state_mut(player_id)
         .talents
         .set_skill(TALENT_PICKLOCK, 1);
-    // if let Some(armor) = armor {
-    //     info!(
-    //         "Player({}) equipped debug armor({})",
-    //         player_id.value(),
-    //         armor.value()
-    //     );
-    //     script.equip_item(player_id, armor);
-    // }
-    drop(script);
-    game_log.add(format!("Debug equipment:\n{}", lines.join("\n")));
-    info!("Granted debug equipment to player({})", player_id);
+    lines
 }

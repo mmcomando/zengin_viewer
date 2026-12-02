@@ -20,10 +20,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-LOCK_BASELINE = 39
-# P5 removed the lib-side reads. The remaining reads are viewer debug/replay
-# tools; P6 moves them to SimControl.
-HANDLE_BASELINE = 7
+LOCK_BASELINE = 20
+# P5/P6 removed every ECS handle read; all remaining reads are inside the sim.
+HANDLE_BASELINE = 0
 
 SOURCE_ROOTS = [
     ROOT / "crates/zengin_lib/src",

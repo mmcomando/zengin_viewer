@@ -11,14 +11,19 @@ use std::sync::{Mutex, PoisonError};
 
 use bevy::prelude::*;
 use dev_util::warn_unimplemented;
-use zengin_protocol::{ControlReceiver, SimControl, SimEffect};
+use zengin_protocol::{ControlReceiver, DebugCommand, SimControl, SimEffect};
 
-use crate::save::format::ScriptSnapshot;
+use crate::interaction::debug::{grant_debug_equipment, grant_test_items, seed_test_journal};
+use crate::npc_flow::NpcFlowRegistry;
+use crate::save::format::{SavedObjectBuilder, ScriptSnapshot};
+use crate::script::async_runtime::{ActionCommand, NpcEvent, ScriptFlowRuntime};
 use crate::script::component::ScriptResource;
 use crate::script::manager::ScriptManager;
 use crate::script::protocol_bridge::SimConnection;
-use crate::script::state::SetGameTime;
+use crate::script::state::{PrintLine, ScriptMessages, SetGameTime, UseMobChange, WeaponKind};
+use crate::script::string_value::StringCanon;
 use crate::script::symbol_id::InstanceId;
+use crate::world_spawn::SpawnFromSavedObject;
 
 /// Receiving half of the app -> sim control stream.
 ///
@@ -45,10 +50,14 @@ impl ScriptControlInbox {
 }
 
 /// Applies every queued control command once per frame.
+#[allow(clippy::cognitive_complexity)]
 pub(crate) fn handle_sim_control(
     inbox: Res<ScriptControlInbox>,
     connection: Res<SimConnection>,
     scripts: Option<Res<ScriptResource>>,
+    messages: Option<Res<ScriptMessages>>,
+    flows: Option<Res<ScriptFlowRuntime>>,
+    flow_registry: Option<Res<NpcFlowRegistry>>,
     mut game_time: MessageWriter<SetGameTime>,
 ) {
     for control in inbox.drain() {
@@ -158,9 +167,223 @@ pub(crate) fn handle_sim_control(
                     warn!("effect stream is closed, dropping debug snapshot({request})");
                 }
             }
-            SimControl::LoadSave { .. }
-            | SimControl::SpawnNpc { .. }
-            | SimControl::KillNpc { .. } => warn_unimplemented!("sim control {control:?}"),
+            SimControl::SpawnNpc {
+                name,
+                position,
+                rotation,
+            } => {
+                let (Some(scripts), Some(messages)) = (scripts.as_deref(), messages.as_deref())
+                else {
+                    warn!("npc spawn requested before the game script is loaded");
+                    continue;
+                };
+                let instance = scripts.lock_script().symbol_object(&name);
+                let Some(instance) = instance else {
+                    warn!("no npc instance named {name:?}");
+                    continue;
+                };
+                let transform = Transform {
+                    translation: position.unwrap_or_default(),
+                    rotation: rotation.unwrap_or(Quat::IDENTITY),
+                    scale: Vec3::ONE,
+                };
+                messages.spawn_objects.send(SpawnFromSavedObject {
+                    object: SavedObjectBuilder::new(transform).npc(instance).build(),
+                    residency: None,
+                });
+            }
+            SimControl::KillNpc { name } => {
+                let Some(scripts) = scripts.as_deref() else {
+                    warn!("npc kill requested before the game script is loaded");
+                    continue;
+                };
+                let mut script = scripts.lock_script();
+                let Some(instance) = script.symbol_object(&name) else {
+                    warn!("no npc instance named {name:?}");
+                    continue;
+                };
+                script.kill_npc_via_change_attribute(instance);
+            }
+            SimControl::Debug(command) => handle_debug_command(
+                command,
+                scripts.as_deref(),
+                messages.as_deref(),
+                flows.as_deref(),
+                flow_registry.as_deref(),
+            ),
+            SimControl::LoadSave { .. } => warn_unimplemented!("sim control {control:?}"),
+        }
+    }
+}
+
+/// Applies one debug/replay command. Every variant that needs the script locks
+/// once here and releases it before returning.
+#[allow(clippy::cognitive_complexity)]
+fn handle_debug_command(
+    command: DebugCommand,
+    scripts: Option<&ScriptResource>,
+    messages: Option<&ScriptMessages>,
+    flows: Option<&ScriptFlowRuntime>,
+    flow_registry: Option<&NpcFlowRegistry>,
+) {
+    let Some(scripts) = scripts else {
+        warn!("debug sim command before the game script is loaded: {command:?}");
+        return;
+    };
+    let mut script = scripts.lock_script();
+    match command {
+        DebugCommand::RunWorldScripts { world, clean_world } => {
+            if !script.run_world_scripts(&world, clean_world) {
+                warn!("no script entry points for world({world})");
+            }
+        }
+        DebugCommand::EquipWeapon { npc, item } => {
+            let lowered = item.to_lowercase();
+            let Some(item_id) = script.symbol_object(&lowered) else {
+                warn!("no item instance named {item}");
+                return;
+            };
+            let ranged =
+                WeaponKind::from_symbol_name(&lowered).is_some_and(|kind| kind.is_ranged());
+            script.equip_item(npc, item_id);
+            script.draw_weapon(npc, ranged);
+        }
+        DebugCommand::ToggleArmor { npc, item } => {
+            let lowered = item.to_lowercase();
+            let Some(item_id) = script.symbol_object(&lowered) else {
+                warn!("no item instance named {item}");
+                return;
+            };
+            let equipped = script.npc_state(npc).map(|state| state.equipment.armor);
+            if equipped
+                == Some(crate::script::symbol_id::ItemObjectId::from_instance(
+                    item_id,
+                ))
+            {
+                script.unequip_armor(npc);
+                return;
+            }
+            script.equip_item(npc, item_id);
+        }
+        DebugCommand::SetAttribute {
+            npc,
+            attribute,
+            value,
+        } => {
+            let Some(handle) = script.npc_handle(npc) else {
+                warn!("npc({}) has no typed data", npc.value());
+                return;
+            };
+            {
+                let mut data = handle
+                    .typed()
+                    .write()
+                    .unwrap_or_else(PoisonError::into_inner);
+                match attribute.to_ascii_lowercase().as_str() {
+                    "strength" => data.strength = value,
+                    "dexterity" => data.dexterity = value,
+                    other => {
+                        warn!("unknown attribute({other})");
+                        return;
+                    }
+                }
+            }
+            script.pending_changes().npc_changed.insert(npc);
+        }
+        DebugCommand::SetFightSkill { npc, talent, value } => {
+            let Some(handle) = script.npc_handle(npc) else {
+                warn!("npc({}) has no typed data", npc.value());
+                return;
+            };
+            {
+                let mut data = handle
+                    .typed()
+                    .write()
+                    .unwrap_or_else(PoisonError::into_inner);
+                let Some(slot) = usize::try_from(talent)
+                    .ok()
+                    .and_then(|talent| data.hitchance.get_mut(talent))
+                else {
+                    warn!("talent({talent}) is out of range");
+                    return;
+                };
+                *slot = value;
+            }
+            script.pending_changes().npc_changed.insert(npc);
+        }
+        DebugCommand::SetTalentSkill { npc, talent, skill } => {
+            script.npc_state_mut(npc).talents.set_skill(talent, skill);
+        }
+        DebugCommand::GrantTestItems { player } => {
+            let Some(messages) = messages else {
+                warn!("test item grant requested without script messages");
+                return;
+            };
+            let lines = grant_test_items(&mut script, player);
+            if !lines.is_empty() {
+                messages.print_lines.send(PrintLine {
+                    text: lines.join("\n"),
+                });
+            }
+        }
+        DebugCommand::GiveDebugEquipment { player } => {
+            let Some(messages) = messages else {
+                warn!("debug equipment requested without script messages");
+                return;
+            };
+            let lines = grant_debug_equipment(&mut script, player);
+            messages.print_lines.send(PrintLine {
+                text: format!("Debug equipment:\n{}", lines.join("\n")),
+            });
+        }
+        DebugCommand::SeedTestJournal => {
+            let Some(messages) = messages else {
+                warn!("test journal seeding requested without script messages");
+                return;
+            };
+            let count = seed_test_journal(&mut script);
+            messages.print_lines.send(PrintLine {
+                text: format!("Seeded {count} test journal topic(s)"),
+            });
+        }
+        DebugCommand::NpcGotoWaypoint { name, waypoint } => {
+            let Some(instance) = script.symbol_object(&name) else {
+                warn!("no npc instance named {name:?}");
+                return;
+            };
+            drop(script);
+            let Some(flows) = flows else {
+                warn!("npc flow runtime is not running");
+                return;
+            };
+            if flow_registry.is_some_and(|registry| !registry.contains(instance)) {
+                warn!("npc({name}) has no flow");
+                return;
+            }
+            flows.send_npc_event(
+                instance,
+                NpcEvent::Command(ActionCommand::Goto(StringCanon::new(&waypoint))),
+            );
+        }
+        DebugCommand::NpcUseMob {
+            name,
+            scheme,
+            state,
+        } => {
+            let Some(instance) = script.symbol_object(&name) else {
+                warn!("no npc instance named {name:?}");
+                return;
+            };
+            let Some(messages) = messages else {
+                warn!("npc use mob requested without script messages");
+                return;
+            };
+            drop(script);
+            messages.use_mob.send(UseMobChange {
+                instance_id: instance,
+                mob_name: StringCanon::new(&scheme),
+                state,
+            });
         }
     }
 }

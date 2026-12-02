@@ -4,8 +4,9 @@ use egui_dock::DockState;
 use zengin_lib::PlayerCharacter;
 use zengin_lib::WorldEntityMarker;
 use zengin_lib::{
-    GameChest, GameItem, GameMob, GameMover, GameNpc, MobBase, MobPose, NpcEquippedWeapon,
-    NpcFlowStateMarker, NpcHealth, NpcWeaponMode,
+    DisplayName, GameChest, GameItem, GameMob, GameMover, GameNpc, InstanceId, ItemData, MobBase,
+    MobPose, NpcEquippedWeapon, NpcFlowStateMarker, NpcHealth, NpcStats, NpcWeaponMode,
+    ScriptSymbolName,
 };
 use zengin_lib::{NpcBodyRootOffset, NpcModel};
 
@@ -131,6 +132,12 @@ pub(crate) type EntityQueryItem<'a> = (
         Option<&'a MobBase>,
         Option<&'a MobPose>,
     ),
+    (
+        Option<&'a DisplayName>,
+        Option<&'a ScriptSymbolName>,
+        Option<&'a NpcStats>,
+        Option<&'a ItemData>,
+    ),
     Option<&'a PlayerCharacter>,
 );
 
@@ -170,6 +177,10 @@ pub(crate) struct DetailsData<'a> {
     pub(crate) mover: Option<&'a GameMover>,
     pub(crate) mob_base: Option<&'a MobBase>,
     pub(crate) mob_pose: Option<&'a MobPose>,
+    pub(crate) display_name: Option<&'a DisplayName>,
+    pub(crate) symbol_name: Option<&'a ScriptSymbolName>,
+    pub(crate) npc_stats: Option<&'a NpcStats>,
+    pub(crate) item_data: Option<&'a ItemData>,
     pub(crate) is_player: bool,
 }
 
@@ -200,6 +211,26 @@ impl DetailsData<'_> {
         self.name
             .map_or_else(|| self.entity.to_string(), |name| name.as_str().to_owned())
     }
+
+    /// Sim instance the details of this entity belong to, if any.
+    pub(crate) fn script_instance(&self) -> Option<InstanceId> {
+        if let Some(npc) = self.npc {
+            return Some(npc.instance_id());
+        }
+        self.item.map(GameItem::instance_id)
+    }
+}
+
+/// Last sim state dump, requested from the control port for the selected
+/// entity.
+#[derive(Resource, Default)]
+pub(crate) struct DebugSnapshots {
+    /// Instance the dump belongs to.
+    pub(crate) instance: Option<InstanceId>,
+    /// Request id of the dump in flight.
+    pub(crate) request: Option<u64>,
+    pub(crate) next_request: u64,
+    pub(crate) text: String,
 }
 
 pub(crate) fn details_data(item: EntityQueryItem<'_>) -> DetailsData<'_> {
@@ -217,6 +248,7 @@ pub(crate) fn details_data(item: EntityQueryItem<'_>) -> DetailsData<'_> {
             npc_routine_executor,
         ),
         (item, chest, mob, mover, mob_base, mob_pose),
+        (display_name, symbol_name, npc_stats, item_data),
         is_player,
     ) = item;
     DetailsData {
@@ -240,6 +272,10 @@ pub(crate) fn details_data(item: EntityQueryItem<'_>) -> DetailsData<'_> {
         mover,
         mob_base,
         mob_pose,
+        display_name,
+        symbol_name,
+        npc_stats,
+        item_data,
         is_player: is_player.is_some(),
     }
 }

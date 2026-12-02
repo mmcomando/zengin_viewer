@@ -10,10 +10,9 @@ use input_core::{
     GuiInputMarker, SharedAction, SharedInputMarker,
 };
 use zengin_lib::AppState;
-use zengin_lib::GameLog;
 use zengin_lib::GameTime;
 use zengin_lib::PlayerCharacter;
-use zengin_lib::{GameNpc, NpcSpawnNameFilter, ScriptResource, SpawnPositionFilter};
+use zengin_lib::{GameNpc, NpcSpawnNameFilter, SimConnection, SpawnPositionFilter};
 
 use super::command::apply_replay_command;
 use super::failures::TestFailures;
@@ -32,11 +31,10 @@ pub(super) fn replay_actions(
     mut gui: Query<&mut ActionState<GuiAction>, With<GuiInputMarker>>,
     mut shared: Query<&mut ActionState<SharedAction>, With<SharedInputMarker>>,
     mut editor: Query<&mut ActionState<EditorAction>, With<EditorInputMarker>>,
-    gothic_script: Option<Res<ScriptResource>>,
+    connection: Res<SimConnection>,
     player_npc: Query<&GameNpc, With<PlayerCharacter>>,
     mut game_time: ResMut<GameTime>,
     mut pending: ResMut<PendingLocations>,
-    mut game_log: ResMut<GameLog>,
     mut next_state: ResMut<NextState<AppState>>,
     mut npc_filter: ResMut<NpcSpawnNameFilter>,
     mut spawn_filter: ResMut<SpawnPositionFilter>,
@@ -61,12 +59,11 @@ pub(super) fn replay_actions(
         if apply_replay_command(
             &mut replay,
             &command,
-            gothic_script.as_deref(),
+            &connection,
             &player_npc,
             &mut game_time,
             &mut pending,
             &mut commands,
-            &mut game_log,
             &mut next_state,
             &mut npc_filter,
             &mut spawn_filter,

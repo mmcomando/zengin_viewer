@@ -153,6 +153,7 @@ pub use crate::dialog::SpeechSounds;
 pub use crate::game_state::{AppState, GameStatePlugin};
 pub use crate::interaction::selection::Selection;
 pub use crate::interaction::{NpcDied, grant_test_items, seed_test_journal};
+pub use crate::item_visual::ItemData;
 pub use crate::loaders::vdf::{ZenginVfs, create_zengin_asset_loader, create_zengin_vfs};
 pub use crate::mobs::NpcMobUse;
 pub use crate::movers::GameMover;
@@ -171,8 +172,9 @@ pub use crate::script::async_runtime::{
     ActionCommand, NpcEvent, ScriptDialogEvent, ScriptFlowRuntime, ScriptInputAction,
     ScriptRuntimeContext, ScriptTaskId,
 };
-pub use crate::script::component::ScriptResource;
+pub use crate::script::component::{ScriptResource, ScriptSymbolName};
 pub use crate::script::manager::ScriptManager;
+pub use crate::script::protocol_bridge::{SimConnection, SimEffects};
 pub use crate::script::state::ScriptSound;
 pub use crate::script::state::SetGameTime;
 pub use crate::script::state::WeaponKind;
@@ -247,7 +249,8 @@ pub(crate) use crate::loaders::asset_paths::{resolve_sound_asset, resolve_textur
 pub(crate) use crate::loaders::vdf::get_zengin_asset_bytes;
 pub(crate) use crate::mobs::{MobHiddenModel, MobOccupant, MobRegistry};
 pub(crate) use crate::movers::VobTrigger;
-pub(crate) use crate::npc_data::{NpcHandle, NpcScriptStats, NpcStats};
+pub(crate) use crate::npc_data::NpcHandle;
+pub use crate::npc_data::{NpcScriptStats, NpcStats};
 pub(crate) use crate::npc_perception::VisibilityRefresh;
 pub(crate) use crate::npc_routines::{AnimationFiles, NpcTalentOverlay};
 pub(crate) use crate::resources::CachedAssetHandles;

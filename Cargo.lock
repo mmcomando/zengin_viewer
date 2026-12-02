@@ -9457,6 +9457,7 @@ dependencies = [
  "serde",
  "strum",
  "zengin_lib",
+ "zengin_protocol",
 ]
 
 [[package]]

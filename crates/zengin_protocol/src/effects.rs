@@ -1,8 +1,10 @@
 //! Effects produced by the simulation and applied by the ECS world.
 
-use glam::Vec3;
+use glam::{Quat, Vec3};
 
-use crate::{ActionCommand, ActionSeq, DialogExecuted, DialogModel, InstanceId, StringCanon};
+use crate::{
+    ActionCommand, ActionSeq, DebugCommand, DialogExecuted, DialogModel, InstanceId, StringCanon,
+};
 
 /// Effect stream from the sim to the world.
 #[derive(Debug, Clone)]
@@ -164,6 +166,8 @@ pub enum SimControl {
         name: String,
         /// Optional world position in meters.
         position: Option<Vec3>,
+        /// Optional world rotation, identity when omitted.
+        rotation: Option<Quat>,
     },
     /// Kill an npc by script name.
     KillNpc {
@@ -177,6 +181,8 @@ pub enum SimControl {
         /// Minute.
         minute: i32,
     },
+    /// Debug/replay-only mutation of sim state.
+    Debug(DebugCommand),
     /// Dump the sim-owned state of one instance for the debug UI.
     DebugSnapshot {
         /// Correlation id echoed in `SimEffect::DebugSnapshot`.

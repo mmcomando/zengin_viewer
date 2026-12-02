@@ -144,6 +144,11 @@ fn flush_script_call_stats(script: Option<Res<ScriptResource>>) {
     script.lock().flush_call_stats();
 }
 
+/// Script symbol name of the instance carried by an entity. Mirrored when the
+/// npc spawns so debug tools can match npcs without the script lock.
+#[derive(Component, Debug, Clone)]
+pub struct ScriptSymbolName(pub String);
+
 /// Bevy resource holding the script vm behind `Arc<Mutex>`. The script worker
 /// owns the VM; the ECS side shares the mutex for synchronous reads and writes.
 #[derive(Resource, Clone)]

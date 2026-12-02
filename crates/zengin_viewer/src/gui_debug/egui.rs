@@ -6,11 +6,13 @@ use crate::gui_debug::entity_details::{DetailsAction, entity_details_ui};
 use crate::gui_debug::entity_list::{entity_list_ui, rebuild_rows};
 use crate::gui_debug::info_tab::{InfoParams, info_tab_ui};
 use crate::gui_debug::state::{
-    DebugTab, DebugUiState, EntityQueryData, EntityQueryFilter, EntityRow, details_data,
+    DebugSnapshots, DebugTab, DebugUiState, EntityQueryData, EntityQueryFilter, EntityRow,
+    details_data,
 };
 use dev_util::perf_debug;
-use zengin_lib::{CameraResource, EditorMode};
-use zengin_lib::{ScriptResource, Selection};
+use zengin_lib::Selection;
+use zengin_lib::{CameraResource, EditorMode, SimConnection, SimEffects};
+use zengin_protocol::{SimControl, SimEffect};
 
 pub struct GameDebugUI;
 impl Plugin for GameDebugUI {
@@ -18,9 +20,11 @@ impl Plugin for GameDebugUI {
         app.add_plugins(EguiPlugin::default());
         app.add_plugins(DefaultInspectorConfigPlugin);
         app.init_resource::<DebugUiState>();
+        app.init_resource::<DebugSnapshots>();
         app.world_mut()
             .resource_mut::<EguiGlobalSettings>()
             .enable_absorb_bevy_input_system = true;
+        app.add_systems(Update, receive_debug_snapshot);
         app.add_systems(EguiPrimaryContextPass, debug_ui_system);
     }
 }
@@ -85,7 +89,8 @@ fn debug_ui_system(
     mut info: InfoParams,
     mut editor_mode: ResMut<EditorMode>,
     mut camera: ResMut<CameraResource>,
-    scripts: Option<Res<ScriptResource>>,
+    connection: Res<SimConnection>,
+    mut snapshots: ResMut<DebugSnapshots>,
     selection: Res<Selection>,
     type_registry: Res<AppTypeRegistry>,
     entities: Query<EntityQueryData, EntityQueryFilter>,
@@ -183,8 +188,9 @@ fn debug_ui_system(
             .show_collapsible(&mut root, right_open, |ui| {
                 if let Ok(item) = entities.get(entity) {
                     let details = details_data(item);
+                    request_snapshot(&details, &connection, &mut snapshots);
                     details_action =
-                        entity_details_ui(ui, &details, &type_registry.read(), scripts.as_deref());
+                        entity_details_ui(ui, &details, &type_registry.read(), &snapshots.text);
                 } else {
                     ui.heading("Entity gone");
                     ui.label(format!("Entity {entity} no longer exists."));
@@ -218,6 +224,51 @@ fn debug_ui_system(
         camera_info_overlay(ctx, camera, selected.is_some() && *right_open);
     }
     Ok(())
+}
+
+/// Requests a fresh sim dump when the selected entity belongs to a new
+/// instance.
+fn request_snapshot(
+    details: &crate::gui_debug::state::DetailsData,
+    connection: &SimConnection,
+    snapshots: &mut DebugSnapshots,
+) {
+    let Some(instance) = details.script_instance() else {
+        snapshots.instance = None;
+        snapshots.request = None;
+        snapshots.text.clear();
+        return;
+    };
+    if snapshots.instance == Some(instance) {
+        return;
+    }
+    let request = snapshots.next_request;
+    snapshots.next_request += 1;
+    if connection
+        .send_control(SimControl::DebugSnapshot { request, instance })
+        .is_err()
+    {
+        bevy::log::warn!("debug ui: the sim control stream is closed");
+        return;
+    }
+    snapshots.instance = Some(instance);
+    snapshots.request = Some(request);
+    snapshots.text.clear();
+}
+
+/// Keeps the latest sim dump of the selected instance.
+fn receive_debug_snapshot(
+    mut effects: MessageReader<SimEffects>,
+    mut snapshots: ResMut<DebugSnapshots>,
+) {
+    for effect in effects.read().flat_map(|batch| batch.0.iter()) {
+        let SimEffect::DebugSnapshot { request, text } = effect else {
+            continue;
+        };
+        if snapshots.request == Some(*request) {
+            snapshots.text.clone_from(text);
+        }
+    }
 }
 
 /// Shows text with camera position and rotation.

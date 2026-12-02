@@ -12,6 +12,7 @@
 
 mod actions;
 mod combat;
+mod debug;
 mod dialog;
 mod effects;
 mod events;
@@ -25,6 +26,7 @@ mod weapons;
 
 pub use actions::ActionCommand;
 pub use combat::AttackKind;
+pub use debug::DebugCommand;
 pub use dialog::{DialogChoice, DialogExecuted, DialogLine, DialogRoot};
 pub use effects::{DamageOutcome, MobUseOutcome, SimControl, SimEffect};
 pub use events::{ActionResult, DialogEvent, HitEvent, SimEvent};
