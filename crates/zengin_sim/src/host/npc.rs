@@ -1,5 +1,5 @@
-use daedalus_typed::ATR_HITPOINTS;
 use crate::warn_once;
+use daedalus_typed::ATR_HITPOINTS;
 
 use super::*;
 
@@ -165,6 +165,10 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
             if !dead {
                 self.pending.npc_deaths.entry(npc).or_insert(killer);
                 self.output.signals().mark_npc_deaths();
+                self.output.send(ScriptOutput::NpcDied {
+                    instance: npc,
+                    killer,
+                });
             }
         }
     }

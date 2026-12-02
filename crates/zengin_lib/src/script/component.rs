@@ -5,7 +5,7 @@ use crate::script::protocol_bridge::SimConnection;
 use crate::script::state::ScriptClock;
 use crate::script::string_value::StringCanon;
 use crate::script::worker::ScriptCallWorker;
-use crate::world_spawn::ItemSymbolIds;
+use crate::world_spawn::{ItemSymbolIds, WorldMenuText};
 use crate::{GameNpc, NpcHandle, VisibilityRefresh, load_fight_ai_tables};
 use crate::{
     common::{gothic_dat_path, gothic2_dir},
@@ -33,7 +33,10 @@ impl Plugin for GothicScriptsPlugin {
                 .run_if(not(resource_exists::<ScriptResource>))
                 .run_if(crate::loading_screen_ready),
         );
-        app.add_systems(Update, update_script_npc_state);
+        app.add_systems(
+            Update,
+            update_script_npc_state.run_if(resource_exists::<ScriptResource>),
+        );
         app.add_systems(
             Last,
             (shutdown_script_flow_runtime, shutdown_script_call_worker).chain(),
@@ -58,8 +61,14 @@ fn initialize_game_script(world: &mut World) {
     }
     info!("Load game script");
     let output = world.resource::<ScriptOutputResource>().0.clone();
-    let script = load_gothic_script_manager(output.clone());
+    let mut script = load_gothic_script_manager(output.clone());
     world.insert_resource(ItemSymbolIds(script.item_symbol_ids()));
+    let (guilds, talent_titles, talent_skills) = script.menu_text();
+    world.insert_resource(WorldMenuText {
+        guilds,
+        talent_titles,
+        talent_skills,
+    });
     world.insert_resource(ScriptResource::from_manager(script));
     let worker = {
         let script = world.resource::<ScriptResource>();
@@ -94,12 +103,17 @@ fn update_script_npc_state(
         (&GameNpc, &GlobalTransform),
         Or<(Changed<GlobalTransform>, Changed<GameNpc>)>,
     >,
+    scripts: Res<ScriptResource>,
     mut visibility: MessageWriter<VisibilityRefresh>,
 ) {
     let _perf = perf_debug!();
+    let mut script = scripts.lock_script();
     for (npc, transform) in &changed_npcs {
+        let Some(handle) = script.npc_handle(npc.instance_id()) else {
+            continue;
+        };
         let facing = transform.rotation() * Vec3::Z;
-        if set_npc_script_position(npc.handle(), Some(transform.translation()), Some(facing)) {
+        if set_npc_script_position(&handle, Some(transform.translation()), Some(facing)) {
             // A teleport invalidates every observer that saw the npc.
             visibility.write(VisibilityRefresh);
         }

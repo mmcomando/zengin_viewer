@@ -18,13 +18,14 @@ use crate::npc_actions::NpcItemUse;
 use crate::npc_routines::AnimationFiles;
 use crate::resources::CachedAssetHandles;
 use crate::resources::{SELECTABLE, ZenGinModelComponent, ZenGinModelComponentLoaded};
-use crate::script::component::ScriptResource;
-use crate::script::state::ScriptMob;
-use crate::script::state::{BS_ITEMINTERACT, MobRoutineEntry};
+use crate::script::protocol_bridge::SimConnection;
+use crate::script::state::BS_ITEMINTERACT;
+
 use crate::script::string_value::StringCanon;
 use crate::visual::model::ZenGinModel;
 use crate::{AnimationController, AnimationData, AnimationEnds, animation_name_from_path};
 use dev_util::perf_debug;
+use zengin_protocol::{MobRoutine, MobSnapshot, SimControl};
 
 mod colliders;
 mod positions;
@@ -45,6 +46,11 @@ use routines::{
 /// Lower bound of a mob selection collider half extent, in meters, so tiny
 /// vobs stay selectable.
 const MIN_MOB_COLLIDER_HALF_EXTENT: f32 = 0.2;
+
+/// Time-of-day mob states registered by the world script, mirrored from the sim
+/// at world load so applying them never needs the script mutex.
+#[derive(Resource, Default)]
+pub struct MobSchedule(pub Vec<MobRoutine>);
 
 pub struct MobsPlugin;
 
@@ -305,11 +311,11 @@ mod tests {
         )
     }
 
-    fn routine(hour: i32, minute: i32, state: i32) -> MobRoutineEntry {
-        MobRoutineEntry {
+    fn routine(hour: i32, minute: i32, state: i32) -> MobRoutine {
+        MobRoutine {
             hour,
             minute,
-            mob_name: "FIREPLACE".to_string(),
+            mob: "FIREPLACE".to_string(),
             state,
         }
     }

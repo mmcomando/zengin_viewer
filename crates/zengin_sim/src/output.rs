@@ -194,6 +194,12 @@ pub enum ScriptOutput {
         topic: String,
         action: JournalAction,
     },
+    /// `Npc_ChangeAttribute` brought the hitpoints to zero.
+    NpcDied {
+        instance: InstanceId,
+        /// Last hitter recorded by the sim, `None` when unknown.
+        killer: Option<InstanceId>,
+    },
 }
 
 /// Receiving side of the sim -> world output stream.

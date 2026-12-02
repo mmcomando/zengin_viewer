@@ -3,9 +3,7 @@
 
 use bevy::prelude::*;
 
-use crate::item_data::ItemHandle;
-use crate::npc_data::NpcHandle;
-use crate::script::symbol_id::{InstanceId, ItemSymbolId};
+use crate::script::symbol_id::{InstanceId, ItemObjectId, ItemSymbolId};
 
 /// Entity spawned from the loaded world data or its scripts.
 ///
@@ -53,22 +51,17 @@ pub struct PlayerCharacter;
 #[derive(Debug, Component, Clone)]
 #[require(WorldEntityMarker)]
 pub struct GameNpc {
-    handle: NpcHandle,
+    instance_id: InstanceId,
 }
 
 impl GameNpc {
-    pub fn new(handle: NpcHandle) -> Self {
-        Self { handle }
+    pub fn new(instance_id: InstanceId) -> Self {
+        Self { instance_id }
     }
 
     /// Script instance id of this npc.
     pub fn instance_id(&self) -> InstanceId {
-        self.handle.instance_id()
-    }
-
-    /// Shared typed and runtime data of this npc.
-    pub fn handle(&self) -> &NpcHandle {
-        &self.handle
+        self.instance_id
     }
 }
 
@@ -82,22 +75,22 @@ pub struct NpcCorpseMarker;
 #[derive(Debug, Component, Clone)]
 #[require(WorldEntityMarker)]
 pub struct GameItem {
-    handle: ItemHandle,
+    object_id: ItemObjectId,
 }
 
 impl GameItem {
-    pub fn new(handle: ItemHandle) -> Self {
-        Self { handle }
+    pub fn new(object_id: ItemObjectId) -> Self {
+        Self { object_id }
     }
 
     /// Script instance id of this item.
     pub fn instance_id(&self) -> InstanceId {
-        self.handle.instance_id()
+        self.object_id.instance()
     }
 
-    /// Shared typed and runtime data of this item.
-    pub fn handle(&self) -> &ItemHandle {
-        &self.handle
+    /// Runtime object id of this item.
+    pub fn object_id(&self) -> ItemObjectId {
+        self.object_id
     }
 }
 

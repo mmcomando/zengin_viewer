@@ -536,22 +536,11 @@ mod tests {
 
     /// Equipped melee weapon carrying the two-handed `C_Item.flags`.
     fn two_handed_weapon() -> NpcEquippedWeapon {
-        use std::sync::{Arc, RwLock};
-
-        use daedalus_typed::{ITEM_2HD_SWD, Item};
-
-        use crate::{ItemHandle, ItemObjectId, ItemRuntime};
+        use crate::ItemObjectId;
 
         let object = ItemObjectId::new(InstanceId::FIRST + 1).expect("object id");
         NpcEquippedWeapon {
-            melee: Some(ItemHandle::new(
-                object,
-                Arc::new(RwLock::new(Item {
-                    flags: ITEM_2HD_SWD,
-                    ..default()
-                })),
-                Arc::new(RwLock::new(ItemRuntime::default())),
-            )),
+            melee: Some(object),
             ranged: None,
             melee_class: Some(WeaponClass::TwoHanded),
             ranged_kind: None,

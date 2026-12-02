@@ -404,6 +404,29 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
             );
             return;
         };
+        // Entering a pose requires the item to be in the inventory; releasing an
+        // already held one does not.
+        if state >= 0 {
+            let Some(object) = self.resolve_item(item.value()) else {
+                tracing::debug!(
+                    "AI_UseItemToState npc({}) item({}) has no item type object",
+                    npc.value(),
+                    item.value()
+                );
+                return;
+            };
+            let present = self
+                .npc_state(npc)
+                .is_some_and(|state| state.inventory.count(object) > 0);
+            if !present {
+                tracing::debug!(
+                    "AI_UseItemToState npc({}) item({}) missing from inventory, cancelling",
+                    npc.value(),
+                    item.value()
+                );
+                return;
+            }
+        }
         self.output.send(ScriptOutput::UseItemState {
             instance_id: npc,
             item,

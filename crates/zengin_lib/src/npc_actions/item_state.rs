@@ -9,7 +9,6 @@
 
 use bevy::prelude::*;
 
-use crate::ItemObjectId;
 use crate::common::choose_animation_scheme;
 use crate::gameplay::objects::NpcModel;
 use crate::npc_actions::action::ExecutingActionMarker;
@@ -18,7 +17,6 @@ use crate::npc_routines::{
     queue_stand_animation,
 };
 use crate::resources::CachedAssetHandles;
-use crate::script::component::ScriptResource;
 use crate::script::state::BS_ITEMINTERACT;
 use crate::script::string_value::StringCanon;
 use crate::script::symbol_id::InstanceId;
@@ -59,7 +57,6 @@ pub struct UseItemStateAction {
 #[allow(clippy::type_complexity)]
 pub fn run_use_item_state_action(
     mut commands: Commands,
-    gothic_script: Res<ScriptResource>,
     files: Res<AnimationFiles>,
     mut handles: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
@@ -80,7 +77,7 @@ pub fn run_use_item_state_action(
     let _perf = perf_debug!();
     for (
         entity,
-        npc,
+        _npc,
         action,
         item_use,
         mut controller,
@@ -98,7 +95,6 @@ pub fn run_use_item_state_action(
         run_item_use_state(
             &mut commands,
             entity,
-            npc,
             action.item,
             &action.scheme,
             action.state,
@@ -109,7 +105,6 @@ pub fn run_use_item_state_action(
             overlay,
             moving,
             busy_with_mob,
-            &gothic_script,
             &files,
             graph.as_deref(),
             &mut handles,
@@ -122,7 +117,6 @@ pub fn run_use_item_state_action(
 fn run_item_use_state(
     commands: &mut Commands,
     entity: Entity,
-    npc: &GameNpc,
     item: InstanceId,
     scheme: &StringCanon,
     state: i32,
@@ -133,7 +127,6 @@ fn run_item_use_state(
     overlay: Option<&NpcOverlay>,
     moving: bool,
     busy_with_mob: bool,
-    gothic_script: &ScriptResource,
     files: &AnimationFiles,
     graph: Option<&AnimationGraph>,
     handles: &mut CachedAssetHandles,
@@ -167,21 +160,6 @@ fn run_item_use_state(
         if let Some(item_use) = item_use.as_deref_mut() {
             item_use.target = state;
         }
-        commands.entity(entity).remove::<ExecutingActionMarker>();
-        return;
-    }
-
-    let present = gothic_script
-        .lock_script()
-        .inventory(npc.instance_id())
-        .iter()
-        .any(|(queued, _)| Some(*queued) == ItemObjectId::from_instance(item));
-    if !present {
-        debug!(
-            "AI_UseItemToState npc({}) item({}) missing from inventory, cancelling",
-            npc.instance_id(),
-            item.value()
-        );
         commands.entity(entity).remove::<ExecutingActionMarker>();
         return;
     }

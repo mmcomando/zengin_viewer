@@ -15,8 +15,8 @@ use super::journal::{JournalChange, RefreshJournalTopics};
 use super::state::{
     AlignToWpChange, AnimationChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange,
     GotoNpcChange, InventoryGain, NpcFlowMessage, OverlayChange, PassivePerception, PrintLine,
-    ProcessInfosChange, ScreenMessage, ScriptSound, SetGameTime, StandUpChange, StartStateChange,
-    SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
+    ProcessInfosChange, ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange,
+    StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
 };
 use crate::world_spawn::SpawnFromSavedObject;
 
@@ -78,6 +78,8 @@ pub struct ScriptMessages {
     pub refresh_journal_topics: ExternalMessageSender<RefreshJournalTopics>,
     /// `Wld_SetTime` requests produced by the script.
     pub game_time: ExternalMessageSender<SetGameTime>,
+    /// `Npc_ChangeAttribute` deaths of the script.
+    pub npc_deaths: ExternalMessageSender<ScriptNpcDeath>,
 
     /// Commands from the per-instance npc flows.
     pub npc_flow: ExternalMessageSender<NpcFlowMessage>,

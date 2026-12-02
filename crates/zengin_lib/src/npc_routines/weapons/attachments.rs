@@ -1,6 +1,6 @@
 use super::*;
 
-use crate::ItemHandle;
+use crate::ItemObjectId;
 
 /// One attachment slot of an npc: the managed child entity and the source
 /// values it was last built from.
@@ -24,10 +24,10 @@ pub struct NpcAttachmentMarker;
 
 /// Weapons equipped by the npc (`EquipItem`), maintained by the script bridge.
 /// A melee and a ranged weapon can be equipped at the same time.
-#[derive(Component, Clone, Default)]
+#[derive(Component, Clone, Default, PartialEq)]
 pub struct NpcEquippedWeapon {
-    pub melee: Option<ItemHandle>,
-    pub ranged: Option<ItemHandle>,
+    pub melee: Option<ItemObjectId>,
+    pub ranged: Option<ItemObjectId>,
     /// Melee class resolved from the equipped item's flags.
     pub melee_class: Option<WeaponClass>,
     /// Ranged kind resolved from the equipped item's symbol name.
@@ -42,19 +42,6 @@ impl NpcEquippedWeapon {
     /// Class of the equipped melee weapon, `None` when there is none.
     pub fn melee_class(&self) -> Option<WeaponClass> {
         self.melee_class
-    }
-}
-
-impl PartialEq for NpcEquippedWeapon {
-    fn eq(&self, other: &Self) -> bool {
-        self.melee.as_ref().map(ItemHandle::instance_id)
-            == other.melee.as_ref().map(ItemHandle::instance_id)
-            && self.ranged.as_ref().map(ItemHandle::instance_id)
-                == other.ranged.as_ref().map(ItemHandle::instance_id)
-            && self.melee_class == other.melee_class
-            && self.ranged_kind == other.ranged_kind
-            && self.melee_visual == other.melee_visual
-            && self.ranged_visual == other.ranged_visual
     }
 }
 
@@ -102,8 +89,8 @@ pub fn update_npc_attachments(
             entity,
             slots,
             attachments,
-            equipped.and_then(|equipped| equipped.melee.as_ref()),
-            equipped.and_then(|equipped| equipped.ranged.as_ref()),
+            equipped.and_then(|equipped| equipped.melee),
+            equipped.and_then(|equipped| equipped.ranged),
             equipped.and_then(|equipped| equipped.melee_visual.as_deref()),
             equipped.and_then(|equipped| equipped.ranged_visual.as_deref()),
             equipped.and_then(|equipped| equipped.ranged_kind),
@@ -124,8 +111,8 @@ fn sync_npc_attachments(
     entity: Entity,
     slots: &NpcWeaponSlots,
     attachments: Option<Mut<'_, NpcAttachments>>,
-    melee_item: Option<&ItemHandle>,
-    ranged_item: Option<&ItemHandle>,
+    melee_item: Option<ItemObjectId>,
+    ranged_item: Option<ItemObjectId>,
     melee_visual: Option<&str>,
     ranged_visual: Option<&str>,
     ranged_kind: Option<WeaponKind>,
@@ -155,7 +142,7 @@ fn sync_npc_attachments(
         let target_slot = slots
             .slot_for(kind, drawn)
             .filter(|slot| entities.contains(*slot));
-        let item_id = item.map(ItemHandle::instance_id);
+        let item_id = item.map(ItemObjectId::instance);
         let model_path = visual.and_then(|visual| mesh_model_path(vfs, visual));
         update_attachment(
             commands,

@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 
@@ -14,7 +14,6 @@ use crate::npc_routines::{
     queue_root_motion_animation, queue_stand_animation,
 };
 use crate::resources::{CachedAssetHandles, ZenGinModelComponent};
-use crate::script::component::ScriptResource;
 use crate::script::state::{BS_LIE, BS_SIT, UseMobChange};
 use crate::script::string_value::StringCanon;
 use crate::script::worker::ScriptCallWorker;
@@ -28,6 +27,12 @@ use crate::{
 use dev_util::perf_debug;
 
 const MOB_USE_DISTANCE: f32 = MAX_AI_USE_DISTANCE;
+
+/// Body state of every scheme in the `MOB_*` script lists, keyed by uppercase
+/// scheme. Published by the sim at world load so the mob-use action can tell a
+/// seated/lying pose from a standing one without the script lock.
+#[derive(Resource, Default)]
+pub struct MobBodyStates(pub HashMap<String, i32>);
 
 /// Uses a mob with the given `AI_UseMob` scheme.
 #[derive(Component)]
@@ -222,7 +227,7 @@ pub fn start_use_mob_action(
 )]
 pub fn run_use_mob_action(
     mut commands: Commands,
-    gothic_script: Res<ScriptResource>,
+    mob_body_states: Res<MobBodyStates>,
     worker: Res<ScriptCallWorker>,
     files: Res<AnimationFiles>,
     mut handles: ResMut<CachedAssetHandles>,
@@ -389,8 +394,11 @@ pub fn run_use_mob_action(
         // work poses (anvil, sawmill, forge) stay on the `ZS_POS*` stand point
         // and cancel their (potentially large) authored horizontal root.
         let seated = {
-            let mut script = gothic_script.lock_script();
-            let body_state = script.scheme_body_state(action.scheme.as_str());
+            let body_state = mob_body_states
+                .0
+                .get(&action.scheme.as_str().to_uppercase())
+                .copied()
+                .unwrap_or_default();
             body_state == BS_SIT || body_state == BS_LIE
         };
         let (pose_offset, cancel_root_translation) = if seated {

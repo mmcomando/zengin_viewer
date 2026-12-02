@@ -11,7 +11,9 @@ use std::sync::{Mutex, PoisonError};
 
 use bevy::prelude::*;
 use dev_util::warn_unimplemented;
-use zengin_protocol::{ControlReceiver, DebugCommand, SimControl, SimEffect};
+use zengin_protocol::{
+    ControlReceiver, DebugCommand, ItemVisual, MobBodyState, MobRoutine, SimControl, SimEffect,
+};
 
 use crate::interaction::debug::{grant_debug_equipment, grant_test_items, seed_test_journal};
 use crate::npc_flow::NpcFlowRegistry;
@@ -20,7 +22,9 @@ use crate::script::async_runtime::{ActionCommand, NpcEvent, ScriptFlowRuntime};
 use crate::script::component::ScriptResource;
 use crate::script::manager::ScriptManager;
 use crate::script::protocol_bridge::SimConnection;
-use crate::script::state::{PrintLine, ScriptMessages, SetGameTime, UseMobChange, WeaponKind};
+use crate::script::state::{
+    PrintLine, ScriptFreePoint, ScriptMessages, ScriptMob, SetGameTime, UseMobChange, WeaponKind,
+};
 use crate::script::string_value::StringCanon;
 use crate::script::symbol_id::InstanceId;
 use crate::world_spawn::SpawnFromSavedObject;
@@ -98,6 +102,31 @@ pub(crate) fn handle_sim_control(
                 }
                 let has_player_instance = script.has_player_instance();
                 let item_arrow_visual = arrow_visual(&mut script);
+                let mob_routines = script
+                    .get_loaded_state()
+                    .mob_routines
+                    .iter()
+                    .map(|routine| MobRoutine {
+                        mob: routine.mob_name.to_lowercase(),
+                        hour: routine.hour,
+                        minute: routine.minute,
+                        state: routine.state,
+                    })
+                    .collect();
+                let item_visuals = script
+                    .item_type_visuals()
+                    .into_iter()
+                    .map(|(name, object, visual)| ItemVisual {
+                        name,
+                        object,
+                        visual,
+                    })
+                    .collect();
+                let mob_body_states = script
+                    .mob_body_states()
+                    .into_iter()
+                    .map(|(scheme, state)| MobBodyState { scheme, state })
+                    .collect();
                 drop(script);
                 if connection
                     .effect_sender()
@@ -105,6 +134,9 @@ pub(crate) fn handle_sim_control(
                         request,
                         has_player_instance,
                         item_arrow_visual,
+                        mob_routines,
+                        item_visuals,
+                        mob_body_states,
                     })
                     .is_err()
                 {
@@ -204,6 +236,65 @@ pub(crate) fn handle_sim_control(
                     continue;
                 };
                 script.kill_npc_via_change_attribute(instance);
+            }
+            SimControl::SetContainers { containers } => {
+                if let Some(scripts) = scripts.as_deref() {
+                    scripts.lock_script().set_containers(containers);
+                }
+            }
+            SimControl::SetFreepoints { points } => {
+                if let Some(scripts) = scripts.as_deref() {
+                    scripts.lock_script().set_freepoints(
+                        points
+                            .into_iter()
+                            .map(|(name, position)| ScriptFreePoint { name, position })
+                            .collect(),
+                    );
+                }
+            }
+            SimControl::SetMobs { mobs } => {
+                if let Some(scripts) = scripts.as_deref() {
+                    scripts.lock_script().set_mobs(
+                        mobs.into_iter()
+                            .map(|mob| {
+                                (
+                                    mob.scheme,
+                                    ScriptMob {
+                                        position: mob.position,
+                                        occupied: mob.occupied,
+                                        state: mob.state,
+                                    },
+                                )
+                            })
+                            .collect(),
+                    );
+                }
+            }
+            SimControl::ReleaseFreepoints { instances } => {
+                if let Some(scripts) = scripts.as_deref() {
+                    let mut script = scripts.lock_script();
+                    for instance in instances {
+                        script.release_freepoint(instance);
+                    }
+                }
+            }
+            SimControl::RemoveInventory {
+                instance,
+                item,
+                count,
+            } => {
+                if let Some(scripts) = scripts.as_deref() {
+                    let removed = scripts
+                        .lock_script()
+                        .remove_inventory(instance, item, count);
+                    if removed == 0 {
+                        warn!(
+                            "removed item({}) of npc({}) was not in its inventory",
+                            item.value(),
+                            instance.value()
+                        );
+                    }
+                }
             }
             SimControl::Debug(command) => handle_debug_command(
                 command,

@@ -1,7 +1,8 @@
 use bevy::log::warn;
 use bevy::prelude::*;
 
-use crate::{MenuDefinition, MenuItemDefinition, NpcStats, ScriptResource};
+use crate::world_spawn::WorldMenuText;
+use crate::{MenuDefinition, MenuItemDefinition, NpcStats};
 
 /// The projected `menu_status` screen, `None` when MENU.DAT could not be read.
 #[derive(Resource, Default)]
@@ -24,15 +25,13 @@ pub struct StatsMenuText {
 }
 
 impl StatsMenuText {
-    /// Reads the three text arrays from the game script.
-    pub fn load(script: &ScriptResource) -> Self {
-        let mut script = script.lock_script();
+    /// Takes the text arrays published by the script at world load.
+    #[must_use]
+    pub fn from_world(text: &WorldMenuText) -> Self {
         Self {
-            guilds: script.string_array("txt_guilds").unwrap_or_default(),
-            talent_titles: script.string_array("txt_talents").unwrap_or_default(),
-            talent_skills: script
-                .string_array("txt_talents_skills")
-                .unwrap_or_default(),
+            guilds: text.guilds.clone(),
+            talent_titles: text.talent_titles.clone(),
+            talent_skills: text.talent_skills.clone(),
         }
     }
 }

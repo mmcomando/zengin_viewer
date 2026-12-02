@@ -37,9 +37,9 @@ use crate::script::state::{
     EquipmentHandles, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged,
     ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged, NpcFlowMessage, OverlayChange,
     OverlayRequest, PassivePerception, PrintLine, ProcessInfosChange, ScreenMessage,
-    ScriptMessages, ScriptSignals, ScriptSound, SetGameTime, StandUpChange, StartStateChange,
-    SvmLine, TALENTS_MAX, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
-    WeaponClass, WeaponKind, WeaponMode,
+    ScriptMessages, ScriptNpcDeath, ScriptSignals, ScriptSound, SetGameTime, StandUpChange,
+    StartStateChange, SvmLine, TALENTS_MAX, TurnToNpcChange, UseItemStateChange, UseMobChange,
+    WaitChange, WeaponClass, WeaponKind, WeaponMode,
 };
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::ScriptCallWorker;
@@ -89,6 +89,7 @@ impl Plugin for ScriptBridgePlugin {
             journal_changes: app.add_external_message::<JournalChange>(),
             refresh_journal_topics: app.add_external_message::<RefreshJournalTopics>(),
             game_time: app.add_external_message::<SetGameTime>(),
+            npc_deaths: app.add_external_message::<ScriptNpcDeath>(),
 
             npc_flow: app.add_external_message::<NpcFlowMessage>(),
 
@@ -634,12 +635,17 @@ fn set_weapon_mode(commands: &mut Commands, entity: Entity, mode: Option<WeaponM
 fn seed_item_data_on_add(
     mut commands: Commands,
     items: Query<(Entity, &GameItem), Added<GameItem>>,
+    gothic_script: Res<ScriptResource>,
 ) {
     let _perf = perf_debug!();
     for (entity, item) in &items {
+        let script = gothic_script.lock_script();
+        let Some(runtime) = script.item_state(item.instance_id()) else {
+            continue;
+        };
         commands
             .entity(entity)
-            .try_insert(item_data(item.handle().runtime()));
+            .try_insert(item_data_from_runtime(&runtime));
     }
 }
 
@@ -665,6 +671,10 @@ fn item_data(runtime: &std::sync::RwLock<crate::script::state::ItemRuntime>) -> 
     let runtime = runtime
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    item_data_from_runtime(&runtime)
+}
+
+fn item_data_from_runtime(runtime: &crate::script::state::ItemRuntime) -> ItemData {
     ItemData {
         name: runtime.name.clone(),
         visual: runtime.visual.clone(),
@@ -760,10 +770,7 @@ fn sync_npc_equipped_weapon(
             warn_once!("Equipped weapon item handle is not available yet");
             continue;
         }
-        let equipped = equipped_weapon(
-            change.equipment.melee.clone(),
-            change.equipment.ranged.clone(),
-        );
+        let equipped = equipped_weapon(&change.equipment);
         for &entity in &change.entities {
             let needs_update = match (&equipped, npcs.get(entity).ok()) {
                 (Some(equipped), Some(current)) => equipped != current,
@@ -778,14 +785,13 @@ fn sync_npc_equipped_weapon(
     }
 }
 
-fn equipped_weapon(
-    melee: Option<ItemHandle>,
-    ranged: Option<ItemHandle>,
-) -> Option<NpcEquippedWeapon> {
+fn equipped_weapon(equipment: &EquipmentHandles) -> Option<NpcEquippedWeapon> {
+    let melee = equipment.melee.as_ref();
+    let ranged = equipment.ranged.as_ref();
     if melee.is_none() && ranged.is_none() {
         return None;
     }
-    let melee_class = melee.as_ref().and_then(|handle| {
+    let melee_class = melee.and_then(|handle| {
         let typed = handle
             .typed()
             .read()
@@ -793,7 +799,6 @@ fn equipped_weapon(
         WeaponClass::from_item_flags(typed.flags)
     });
     let ranged_kind = ranged
-        .as_ref()
         .and_then(|handle| {
             let runtime = handle
                 .runtime()
@@ -802,7 +807,7 @@ fn equipped_weapon(
             WeaponKind::from_symbol_name(&runtime.name.to_lowercase())
         })
         .filter(|kind| *kind != WeaponKind::Melee);
-    let melee_visual = melee.as_ref().map(|handle| {
+    let melee_visual = melee.map(|handle| {
         handle
             .runtime()
             .read()
@@ -810,7 +815,7 @@ fn equipped_weapon(
             .chosen_visual()
             .to_string()
     });
-    let ranged_visual = ranged.as_ref().map(|handle| {
+    let ranged_visual = ranged.map(|handle| {
         handle
             .runtime()
             .read()
@@ -819,8 +824,8 @@ fn equipped_weapon(
             .to_string()
     });
     Some(NpcEquippedWeapon {
-        melee,
-        ranged,
+        melee: melee.map(ItemHandle::object_id),
+        ranged: ranged.map(ItemHandle::object_id),
         melee_class,
         ranged_kind,
         melee_visual,
@@ -840,8 +845,8 @@ fn sync_npc_armor(
             warn_once!("Armor item handle is not available yet");
             continue;
         }
-        let armor = change.equipment.armor.clone();
-        let armor_visual = armor.as_ref().map(|handle| {
+        let armor = change.equipment.armor.as_ref();
+        let armor_visual = armor.map(|handle| {
             handle
                 .runtime()
                 .read()
@@ -849,20 +854,15 @@ fn sync_npc_armor(
                 .chosen_visual()
                 .to_string()
         });
-        let armor_id = armor.as_ref().map(ItemHandle::instance_id);
+        let armor_id = armor.map(ItemHandle::object_id);
         for &entity in &change.entities {
-            let current_id = npcs
-                .get(entity)
-                .ok()
-                .and_then(|current| current.0.as_ref())
-                .map(ItemHandle::instance_id);
+            let current_id = npcs.get(entity).ok().and_then(|current| current.0);
             if current_id == armor_id {
                 continue;
             }
-            commands.entity(entity).try_insert((
-                NpcArmorItem(armor.clone()),
-                NpcArmorVisual(armor_visual.clone()),
-            ));
+            commands
+                .entity(entity)
+                .try_insert((NpcArmorItem(armor_id), NpcArmorVisual(armor_visual.clone())));
         }
     }
 }
@@ -1008,9 +1008,11 @@ fn seed_npc_components_on_add(
 
     let minutes = game_time.minutes_of_day();
     for (entity, npc) in &added_npcs {
+        let Some(handle) = gothic_script.lock_script().npc_handle(npc.instance_id()) else {
+            continue;
+        };
         let (hitpoints, hitpoints_max) = {
-            let typed = npc
-                .handle()
+            let typed = handle
                 .typed()
                 .read()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -1021,11 +1023,10 @@ fn seed_npc_components_on_add(
             .try_insert(NpcHealth::new(hitpoints, hitpoints_max));
         commands
             .entity(entity)
-            .try_insert(npc_stats_from_handle(npc.handle()));
+            .try_insert(npc_stats_from_handle(&handle));
 
         {
-            let instance = npc
-                .handle()
+            let instance = handle
                 .runtime()
                 .read()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
@@ -1054,8 +1055,8 @@ fn seed_npc_components_on_add(
         if equipment.unresolved {
             warn_once!("Equipped item handle is not available yet");
         }
-        let armor = equipment.armor.clone();
-        let armor_visual = armor.as_ref().map(|handle| {
+        let armor_id = equipment.armor.as_ref().map(ItemHandle::object_id);
+        let armor_visual = equipment.armor.as_ref().map(|handle| {
             handle
                 .runtime()
                 .read()
@@ -1065,8 +1066,8 @@ fn seed_npc_components_on_add(
         });
         commands
             .entity(entity)
-            .try_insert((NpcArmorItem(armor), NpcArmorVisual(armor_visual)));
-        let equipped = equipped_weapon(equipment.melee, equipment.ranged);
+            .try_insert((NpcArmorItem(armor_id), NpcArmorVisual(armor_visual)));
+        let equipped = equipped_weapon(&equipment);
         set_equipped_weapon(&mut commands, entity, equipped);
     }
 }

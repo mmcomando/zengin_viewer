@@ -52,14 +52,14 @@ pub(super) fn sync_npc_body_state(
 /// Applies the `Wld_SetMobRoutine` states of the current time to the nearby mobs.
 #[allow(clippy::type_complexity)]
 pub(super) fn apply_mob_routines(
-    gothic_script: Option<Res<ScriptResource>>,
+    schedule: Option<Res<MobSchedule>>,
     game_time: Res<GameTime>,
     mut mobs: Query<(&mut MobPose, &MobBase), With<GameMob>>,
     newly_spawned: Query<(), Added<GameMob>>,
     mut last_minutes: Local<Option<u32>>,
 ) {
     let perf = perf_debug!();
-    let Some(gothic_script) = gothic_script else {
+    let Some(schedule) = schedule else {
         return;
     };
     let minutes = game_time.minutes_of_day();
@@ -69,27 +69,23 @@ pub(super) fn apply_mob_routines(
         return;
     }
     *last_minutes = Some(minutes);
-    let routines = {
-        let script = gothic_script.lock_script();
-        let routines = &script.get_loaded_state().mob_routines;
-        if routines.is_empty() {
-            return;
-        }
-        routines.clone()
-    };
+    let routines = &schedule.0;
+    if routines.is_empty() {
+        return;
+    }
     perf.increment_tag("routines", routines.len() as u64);
     let mut states: Vec<(String, i32)> = Vec::new();
-    for routine in &routines {
+    for routine in routines {
         if states
             .iter()
-            .any(|(scheme, _)| scheme.eq_ignore_ascii_case(&routine.mob_name))
+            .any(|(scheme, _)| scheme.eq_ignore_ascii_case(&routine.mob))
         {
             continue;
         }
-        states.push((routine.mob_name.clone(), 0));
+        states.push((routine.mob.clone(), 0));
     }
     for (scheme, state) in &mut states {
-        *state = routine_state_at(&routines, scheme, minutes).unwrap_or(0);
+        *state = routine_state_at(routines, scheme, minutes).unwrap_or(0);
     }
     perf.increment_tag("states", states.len() as u64);
     for (mut pose, base) in &mut mobs {
@@ -115,15 +111,11 @@ pub(super) fn apply_mob_routines(
 
 /// State of the last schedule entry at or before `minutes`, the last entry when
 /// every entry is still ahead, matching the engine `MobStates` semantics.
-pub(super) fn routine_state_at(
-    routines: &[MobRoutineEntry],
-    scheme: &str,
-    minutes: u32,
-) -> Option<i32> {
+pub(super) fn routine_state_at(routines: &[MobRoutine], scheme: &str, minutes: u32) -> Option<i32> {
     let mut active: Option<(u32, i32)> = None;
     let mut latest: Option<(u32, i32)> = None;
     for routine in routines {
-        if !routine.mob_name.eq_ignore_ascii_case(scheme) {
+        if !routine.mob.eq_ignore_ascii_case(scheme) {
             continue;
         }
         let at = (routine.hour.max(0) as u32) * 60 + routine.minute.max(0) as u32;
@@ -291,7 +283,7 @@ pub(super) fn advance_mob_state_transition(
 
 /// Publishes the mob table for `Wld_IsMobAvailable`/`Wld_GetMobState`.
 pub(super) fn sync_script_mobs(
-    gothic_script: Option<Res<ScriptResource>>,
+    connection: Res<SimConnection>,
     mobs: Query<(&MobPose, &GlobalTransform, Option<&MobOccupant>), With<GameMob>>,
     mut initialized: Local<bool>,
     added_occupancy: Query<(), Added<MobOccupant>>,
@@ -307,22 +299,21 @@ pub(super) fn sync_script_mobs(
     if !dirty {
         return;
     }
-    let Some(gothic_script) = gothic_script else {
-        return;
-    };
     let snapshot = mobs
         .iter()
-        .map(|(pose, mob_tr, occupant)| {
-            (
-                pose.scheme.to_lowercase(),
-                ScriptMob {
-                    position: mob_tr.translation(),
-                    occupied: occupant.is_some(),
-                    state: pose.state,
-                },
-            )
+        .map(|(pose, mob_tr, occupant)| MobSnapshot {
+            scheme: pose.scheme.to_lowercase(),
+            position: mob_tr.translation(),
+            occupied: occupant.is_some(),
+            state: pose.state,
         })
         .collect();
-    gothic_script.lock_script().set_mobs(snapshot);
+    if connection
+        .send_control(SimControl::SetMobs { mobs: snapshot })
+        .is_err()
+    {
+        warn!("sim control stream is closed, mobs not published");
+        return;
+    }
     *initialized = true;
 }

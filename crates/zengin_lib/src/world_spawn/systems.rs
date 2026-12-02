@@ -216,7 +216,7 @@ pub(super) fn spawn_mobs(
 /// Publishes named container contents for `Mob_HasItems`. Unnamed chests are
 /// skipped, they have no key the scripts could use.
 pub(super) fn sync_script_containers(
-    gothic_script: Option<Res<ScriptResource>>,
+    connection: Res<crate::SimConnection>,
     chests: Query<(&GameChest, &MobBase)>,
     added: Query<(), Added<GameChest>>,
     changed: Query<(), Changed<GameChest>>,
@@ -229,15 +229,17 @@ pub(super) fn sync_script_containers(
     if !dirty {
         return;
     }
-    let Some(gothic_script) = gothic_script else {
-        return;
-    };
     let containers = chests
         .iter()
         .filter(|(_, base)| !base.vob_name.is_empty())
         .map(|(chest, base)| (base.vob_name.to_lowercase(), chest.items.clone()))
         .collect();
-    gothic_script.lock_script().set_containers(containers);
+    if connection
+        .send_control(zengin_protocol::SimControl::SetContainers { containers })
+        .is_err()
+    {
+        warn!("sim control stream is closed, containers not published");
+    }
     *initialized = true;
 }
 

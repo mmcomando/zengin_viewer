@@ -281,6 +281,9 @@ pub(crate) fn apply_world_loaded(
             request,
             has_player_instance,
             item_arrow_visual,
+            mob_routines,
+            item_visuals,
+            mob_body_states,
         } = effect
         else {
             continue;
@@ -309,6 +312,23 @@ pub(crate) fn apply_world_loaded(
         commands.insert_resource(WayPoints { points: way_points });
         commands.insert_resource(Spots(spots));
         commands.insert_resource(music_zones);
+        commands.insert_resource(crate::mobs::MobSchedule(mob_routines.clone()));
+        commands.insert_resource(ItemTypeVisuals {
+            by_name: item_visuals
+                .iter()
+                .map(|item| (item.name.clone(), item.object))
+                .collect(),
+            by_object: item_visuals
+                .iter()
+                .map(|item| (item.object, item.visual.clone()))
+                .collect(),
+        });
+        commands.insert_resource(crate::npc_actions::MobBodyStates(
+            mob_body_states
+                .iter()
+                .map(|body| (body.scheme.clone(), body.state))
+                .collect(),
+        ));
         spawn_waypoint_entities(&mut commands, &waypoint_graph);
         commands.insert_resource(waypoint_graph);
 
@@ -608,7 +628,7 @@ fn spawn_player(
         TransformInterpolation,
         transform.unwrap_or_else(default_player_transform),
         PlayerCharacter,
-        GameNpc::new(handle),
+        GameNpc::new(handle.instance_id()),
         PlayerMeleeCombo::default(),
         talent_overlay,
         NpcModel {
@@ -833,7 +853,7 @@ pub(crate) fn spawn_npc_entities(
             Name::new(npc_name),
             DisplayName(script.spawn_name.clone()),
             Visibility::default(),
-            GameNpc::new(script.handle.clone()),
+            GameNpc::new(script.handle.instance_id()),
             ResidencyManagedMarker,
             ResidencyMovingMarker,
             //
@@ -935,7 +955,7 @@ pub(crate) fn spawn_item_entities(
             },
             Visibility::default(),
             waypoint_tr,
-            GameItem::new(handle),
+            GameItem::new(handle.object_id()),
         ));
         if let Some(handle) = spawn.residency {
             entity.insert((

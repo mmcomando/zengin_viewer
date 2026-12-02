@@ -356,18 +356,7 @@ fn log_weapon_changes(
 ) {
     for (entity, mut trace, mode, equipped) in &mut npcs {
         let mode = mode.map(|mode| mode.0);
-        let items = equipped.map_or((None, None), |equipped| {
-            (
-                equipped
-                    .melee
-                    .as_ref()
-                    .and_then(|handle| ItemObjectId::from_instance(handle.instance_id())),
-                equipped
-                    .ranged
-                    .as_ref()
-                    .and_then(|handle| ItemObjectId::from_instance(handle.instance_id())),
-            )
-        });
+        let items = equipped.map_or((None, None), |equipped| (equipped.melee, equipped.ranged));
         let previous = trace
             .weapon_seen
             .then_some((trace.weapon_mode, trace.weapon_items));

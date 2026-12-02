@@ -28,7 +28,10 @@ pub use actions::ActionCommand;
 pub use combat::AttackKind;
 pub use debug::DebugCommand;
 pub use dialog::{DialogChoice, DialogExecuted, DialogLine, DialogRoot};
-pub use effects::{DamageOutcome, MobUseOutcome, SimControl, SimEffect};
+pub use effects::{
+    DamageOutcome, ItemVisual, MobBodyState, MobRoutine, MobSnapshot, MobUseOutcome, SimControl,
+    SimEffect,
+};
 pub use events::{ActionResult, DialogEvent, HitEvent, SimEvent};
 pub use facts::{
     GameTimeFacts, InteractionFacts, NpcFacts, PerceptionFacts, PlayerFacts, WorldFacts,

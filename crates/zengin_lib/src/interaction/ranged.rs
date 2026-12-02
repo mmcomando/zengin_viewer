@@ -86,8 +86,8 @@ fn spawn_arrows(
         };
         let shooter = npc.instance_id();
         let weapon = equipped
-            .and_then(|equipped| equipped.ranged.as_ref())
-            .map(crate::ItemHandle::instance_id);
+            .and_then(|equipped| equipped.ranged)
+            .map(crate::ItemObjectId::instance);
         spawn_shot(
             &mut commands,
             &transforms,

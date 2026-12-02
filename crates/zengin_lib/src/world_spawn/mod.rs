@@ -18,7 +18,7 @@ use crate::save::format::SavedObject;
 use crate::script::bridge::ScriptChangesApplied;
 use crate::script::component::ScriptResource;
 use crate::script::state::SpawnItem;
-use crate::script::symbol_id::ItemSymbolId;
+use crate::script::symbol_id::{InstanceId, ItemSymbolId};
 use crate::visual::model::ZenGinModel;
 use crate::{GameChest, GameMob, MobBase, MobPose};
 use crate::{StaticMesh, WorldMesh};
@@ -92,6 +92,9 @@ impl Plugin for WorldSpawnPlugin {
         app.init_resource::<SpawnPositionFilter>();
         app.init_resource::<VobPrototypes>();
         app.init_resource::<ItemSymbolIds>();
+        app.init_resource::<ItemTypeVisuals>();
+        app.init_resource::<WorldMenuText>();
+        app.init_resource::<crate::npc_actions::MobBodyStates>();
         app.init_resource::<spawn::PendingWorldLoad>();
         app.add_systems(
             Update,
@@ -266,6 +269,24 @@ pub enum VobPrototype {
 /// for them.
 #[derive(Resource, Default, Debug)]
 pub struct ItemSymbolIds(pub HashMap<String, ItemSymbolId>);
+
+/// Item type visuals published by the sim at world load, keyed by symbol name
+/// and by materialized item type object. Lets the held-item systems resolve
+/// visuals without the script mutex.
+#[derive(Resource, Default, Debug)]
+pub struct ItemTypeVisuals {
+    pub by_name: HashMap<String, InstanceId>,
+    pub by_object: HashMap<InstanceId, String>,
+}
+
+/// Menu text arrays read from the script at world load, used by the status
+/// screen without the script mutex.
+#[derive(Resource, Default, Debug, Clone)]
+pub struct WorldMenuText {
+    pub guilds: Vec<String>,
+    pub talent_titles: Vec<String>,
+    pub talent_skills: Vec<String>,
+}
 
 /// Spawn prototypes of the currently loaded world, keyed by the vob id in the
 /// ZEN archive.

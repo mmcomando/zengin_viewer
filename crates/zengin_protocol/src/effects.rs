@@ -3,7 +3,8 @@
 use glam::{Quat, Vec3};
 
 use crate::{
-    ActionCommand, ActionSeq, DebugCommand, DialogExecuted, DialogModel, InstanceId, StringCanon,
+    ActionCommand, ActionSeq, DebugCommand, DialogExecuted, DialogModel, InstanceId, ItemSymbolId,
+    StringCanon,
 };
 
 /// Effect stream from the sim to the world.
@@ -64,6 +65,12 @@ pub enum SimEffect {
         has_player_instance: bool,
         /// Visual name of the named arrow item, `None` when the script lacks it.
         item_arrow_visual: Option<String>,
+        /// Time-of-day mob states registered by `Wld_SetMobRoutine`.
+        mob_routines: Vec<MobRoutine>,
+        /// Materialized item type objects and their visuals.
+        item_visuals: Vec<ItemVisual>,
+        /// Body states of the mob schemes listed in the `MOB_*` script lists.
+        mob_body_states: Vec<MobBodyState>,
     },
 }
 
@@ -126,6 +133,52 @@ pub struct DamageOutcome {
     pub position: Vec3,
 }
 
+/// Materialized item type object and visual published at world load.
+#[derive(Debug, Clone)]
+pub struct ItemVisual {
+    /// Lowercased item symbol name.
+    pub name: String,
+    /// Materialized item type object.
+    pub object: InstanceId,
+    /// Visual name of the item type.
+    pub visual: String,
+}
+
+/// Body state of one mob scheme from the `MOB_*` script lists.
+#[derive(Debug, Clone)]
+pub struct MobBodyState {
+    /// Uppercased scheme name.
+    pub scheme: String,
+    /// Body state the scheme reports to the scripts.
+    pub state: i32,
+}
+
+/// Time-of-day mob state assignment registered by `Wld_SetMobRoutine`.
+#[derive(Debug, Clone)]
+pub struct MobRoutine {
+    /// Lowercased mob scheme name.
+    pub mob: String,
+    /// Hour of the assignment.
+    pub hour: i32,
+    /// Minute of the assignment.
+    pub minute: i32,
+    /// Mob state to switch to.
+    pub state: i32,
+}
+
+/// Interactive mob state mirrored into the sim for the mob host functions.
+#[derive(Debug, Clone)]
+pub struct MobSnapshot {
+    /// Lowercased mob scheme name.
+    pub scheme: String,
+    /// World position in meters.
+    pub position: Vec3,
+    /// Every interaction point is taken.
+    pub occupied: bool,
+    /// Current mob state.
+    pub state: i32,
+}
+
 /// Privileged/bulk commands from the app to the sim.
 ///
 /// Gameplay uses `SimEvent` and `SimEffect`; load, save, restart and debug
@@ -180,6 +233,35 @@ pub enum SimControl {
         hour: i32,
         /// Minute.
         minute: i32,
+    },
+    /// Replace the container contents table used by `Mob_HasItems`.
+    SetContainers {
+        /// Lowercased vob name and its contents.
+        containers: Vec<(String, Vec<(ItemSymbolId, i32)>)>,
+    },
+    /// Replace the freepoint table used by the goto-freepoint host functions.
+    SetFreepoints {
+        /// Lowercased name and world position.
+        points: Vec<(String, Vec3)>,
+    },
+    /// Replace the interactive mob table used by the mob host functions.
+    SetMobs {
+        /// One entry per interactive mob.
+        mobs: Vec<MobSnapshot>,
+    },
+    /// Free the freepoint reservations of these instances.
+    ReleaseFreepoints {
+        /// Instances whose reservation is dropped.
+        instances: Vec<InstanceId>,
+    },
+    /// Remove `count` of an item from an npc inventory (death drop).
+    RemoveInventory {
+        /// Npc instance.
+        instance: InstanceId,
+        /// Item instance to remove.
+        item: InstanceId,
+        /// Number of items to remove.
+        count: i32,
     },
     /// Debug/replay-only mutation of sim state.
     Debug(DebugCommand),

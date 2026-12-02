@@ -1,9 +1,7 @@
 use tracing::warn;
 
 use super::*;
-use crate::symbol_id::{
-    FunctionId, InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, SymbolId,
-};
+use crate::symbol_id::{FunctionId, InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, SymbolId};
 
 impl ScriptManager {
     /// Source instance symbol of an object, or the symbol itself when the
@@ -27,7 +25,8 @@ impl ScriptManager {
     }
 
     /// Item symbol name -> item symbol id for world item vobs and container
-    /// contents. Uses symbol metadata, so it does not materialize any object.
+    /// Name -> item symbol id for world item vobs and container contents.
+    /// Uses symbol metadata, so it does not materialize any object.
     pub fn item_symbol_ids(&self) -> HashMap<String, ItemSymbolId> {
         let typed = &self.store.data().typed;
         let mut ids = HashMap::new();
@@ -44,6 +43,42 @@ impl ScriptManager {
             ids.insert(name.to_lowercase(), ItemSymbolId::from_symbol(id));
         }
         ids
+    }
+
+    /// Materializes every item type object and returns its symbol name, object
+    /// id and visual. Published once at world load so the ECS can resolve item
+    /// visuals without the script mutex.
+    pub fn item_type_visuals(&mut self) -> Vec<(String, InstanceId, String)> {
+        let symbols: Vec<(String, SymbolId)> = {
+            let typed = &self.store.data().typed;
+            typed
+                .instance_symbols()
+                .filter(|symbol| {
+                    typed.symbol_class(*symbol) == Some(daedalus_typed::ClassKind::Item)
+                })
+                .filter_map(|symbol| {
+                    let name = typed.name(symbol)?;
+                    let id = SymbolId::from_raw_u32(symbol)?;
+                    Some((name.to_lowercase(), id))
+                })
+                .collect()
+        };
+        let mut visuals = Vec::with_capacity(symbols.len());
+        for (name, symbol) in symbols {
+            let Some(object) = self.ensure_object(symbol) else {
+                continue;
+            };
+            let Some(runtime) = self.store.data().loaded_state.items_instances.get(&object) else {
+                continue;
+            };
+            let visual = runtime
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .chosen_visual()
+                .to_string();
+            visuals.push((name, object, visual));
+        }
+        visuals
     }
 
     /// Type object of an item argument. World item objects normalize to the

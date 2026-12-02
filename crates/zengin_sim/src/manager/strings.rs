@@ -75,6 +75,16 @@ impl super::ScriptManager {
         )
     }
 
+    /// Menu text arrays the status screen needs (`TXT_GUILDS`, `TXT_TALENTS`,
+    /// `TXT_TALENTS_SKILLS`), read once at world load.
+    pub fn menu_text(&mut self) -> (Vec<String>, Vec<String>, Vec<String>) {
+        (
+            self.string_array("txt_guilds").unwrap_or_default(),
+            self.string_array("txt_talents").unwrap_or_default(),
+            self.string_array("txt_talents_skills").unwrap_or_default(),
+        )
+    }
+
     /// Content of a scalar string symbol, `None` when the symbol is missing,
     /// unset, or has no value slot.
     pub fn string_variable(&mut self, symbol_name: &str) -> Option<String> {

@@ -13,6 +13,7 @@ use crate::gameplay::objects::NpcModel;
 use crate::gui::GameLog;
 use crate::instance_index::InstanceIndex;
 use crate::npc_actions::ExecutingActionMarker;
+use crate::npc_actions::attack::AttackAction;
 use crate::npc_flow::NpcFlowRegistry;
 use crate::npc_routines::NpcPath;
 use crate::npc_routines::{
@@ -21,17 +22,16 @@ use crate::npc_routines::{
 use crate::resources::CachedAssetHandles;
 use crate::save::format::SavedObjectBuilder;
 use crate::script::async_runtime::{NpcEvent, ScriptFlowRuntime};
-use crate::script::component::ScriptResource;
 use crate::script::manager::AttackKind;
-use crate::script::protocol_bridge::SimEffects;
-use crate::script::state::ScriptMessages;
+use crate::script::protocol_bridge::{SimConnection, SimEffects};
+use crate::script::state::ScriptNpcDeath;
 use crate::script::state::WeaponMode;
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::ScriptCallWorker;
 use crate::{GameNpc, NpcCorpseMarker, VisibilityRefresh};
 use crate::{NpcHitReaction, play_hit_reaction};
 use dev_util::perf_debug;
-use zengin_protocol::{DamageOutcome, HitEvent, SimEffect};
+use zengin_protocol::{DamageOutcome, HitEvent, SimControl, SimEffect};
 
 /// Query data of the npc state needed to apply hits and deaths.
 /// Shared with the ranged hit system in [`super::ranged`].
@@ -119,16 +119,14 @@ pub fn melee_swing_hit(
     }
 }
 
-/// Applies a melee hit of an npc to its `Npc_SetTarget` target. The player's
-/// hitpoints are floored at one, it never dies.
+/// Applies a melee hit of an npc to the target of its running `AttackAction`.
+/// The player's hitpoints are floored at one, it never dies.
 #[allow(clippy::too_many_arguments, clippy::cognitive_complexity)]
 pub fn npc_melee_swing_hit(
     mut hits: MessageReader<MeleeHit>,
-    index: Res<InstanceIndex>,
-    shooters: Query<(&GameNpc, &GlobalTransform), Without<PlayerCharacter>>,
+    shooters: Query<(&GameNpc, &GlobalTransform, &AttackAction), Without<PlayerCharacter>>,
     mut targets: Query<NpcHitQueryData>,
     transforms: Query<&GlobalTransform>,
-    gothic_script: Res<ScriptResource>,
     runtime: Option<Res<ScriptFlowRuntime>>,
 ) {
     let _perf = perf_debug!();
@@ -136,32 +134,15 @@ pub fn npc_melee_swing_hit(
         return;
     };
     for hit in hits.read() {
-        let Ok((npc, npc_tr)) = shooters.get(hit.shooter) else {
+        let Ok((npc, npc_tr, attack)) = shooters.get(hit.shooter) else {
             // Player swings are handled by `melee_swing_hit`.
             continue;
         };
         let attacker_id = npc.instance_id();
-        let Some(target_id) = gothic_script
-            .lock_script()
-            .npc_state(attacker_id)
-            .and_then(|npc| npc.live.target)
-        else {
-            warn!(
-                "Npc({}) melee hit ignored: no target set (Npc_SetTarget)",
-                attacker_id.value()
-            );
-            continue;
-        };
-        let Some(&target_entity) = index.npcs(target_id).first() else {
-            warn!(
-                "Npc({}) melee hit ignored: target({target_id}) has no entity",
-                attacker_id.value()
-            );
-            continue;
-        };
+        let target_entity = attack.target;
         let Ok(target_tr) = transforms.get(target_entity) else {
             warn!(
-                "Npc({}) melee hit ignored: target({target_id}) has no transform",
+                "Npc({}) melee hit ignored: attack target has no transform",
                 attacker_id.value()
             );
             continue;
@@ -171,7 +152,7 @@ pub fn npc_melee_swing_hit(
             .length();
         if distance > MELEE_HIT_RANGE {
             warn!(
-                "Npc({}) swing missed target({target_id}) at {distance:.2}m (> {MELEE_HIT_RANGE}m)",
+                "Npc({}) swing missed its target at {distance:.2}m (> {MELEE_HIT_RANGE}m)",
                 attacker_id.value()
             );
             continue;
@@ -179,7 +160,7 @@ pub fn npc_melee_swing_hit(
 
         let Ok((target_npc, target_gt, .., is_player)) = targets.get_mut(target_entity) else {
             warn!(
-                "Npc({}) melee hit ignored: target({target_id}) is not a damageable entity",
+                "Npc({}) melee hit ignored: target is not a damageable entity",
                 attacker_id.value()
             );
             continue;
@@ -278,18 +259,22 @@ fn apply_damage_outcome_one(
 /// Removes the drawn weapon from the dead npc's inventory and queues it on the
 /// ground as a pickable item.
 fn drop_drawn_weapon(
-    gothic_scripts: &ScriptResource,
+    connection: &SimConnection,
     spawn_items: &mut MessageWriter<SpawnFromSavedObject>,
     npc_id: InstanceId,
     item: InstanceId,
     position: Vec3,
 ) {
-    let removed = gothic_scripts
-        .lock_script()
-        .remove_inventory(npc_id, item, 1);
-    if removed == 0 {
+    if connection
+        .send_control(SimControl::RemoveInventory {
+            instance: npc_id,
+            item,
+            count: 1,
+        })
+        .is_err()
+    {
         warn!(
-            "Dropped weapon item({}) of npc({}) was not in its inventory",
+            "sim control stream is closed, dropped weapon item({}) of npc({}) not removed",
             item.value(),
             npc_id.value()
         );
@@ -318,19 +303,16 @@ pub struct NpcDeathResolved {
 /// Forwards script driven deaths (`Npc_ChangeAttribute` reaching zero hitpoints)
 /// into the regular death flow.
 pub fn script_npc_deaths(
-    gothic_script: Res<ScriptResource>,
     worker: Res<ScriptCallWorker>,
     index: Res<InstanceIndex>,
-    messages: Res<ScriptMessages>,
+    mut deaths_in: MessageReader<ScriptNpcDeath>,
     transforms: Query<&GlobalTransform>,
     mut deaths: MessageWriter<NpcDied>,
 ) {
     let _perf = perf_debug!();
-    if !messages.signals.take_npc_deaths() {
-        return;
-    }
-    let requests = gothic_script.lock_script().drain_npc_deaths();
-    for (instance_id, killer) in requests {
+    for death in deaths_in.read() {
+        let instance_id = death.instance_id;
+        let killer = death.killer;
         let Some(&entity) = index.npcs(instance_id).first() else {
             run_death_state_without_flow(&worker, instance_id, killer);
             info!("Npc({}) died without an entity", instance_id.value());
@@ -393,11 +375,11 @@ pub fn handle_npc_death(
         // the corpse inventory.
         let dropped = match weapon_mode.map_or(WeaponMode::Fists, |mode| mode.0) {
             WeaponMode::Melee => equipped
-                .and_then(|equipped| equipped.melee.as_ref())
-                .map(|handle| handle.instance_id()),
+                .and_then(|equipped| equipped.melee)
+                .map(crate::ItemObjectId::instance),
             WeaponMode::Ranged => equipped
-                .and_then(|equipped| equipped.ranged.as_ref())
-                .map(|handle| handle.instance_id()),
+                .and_then(|equipped| equipped.ranged)
+                .map(crate::ItemObjectId::instance),
             WeaponMode::Fists => None,
         };
 
@@ -446,7 +428,7 @@ fn run_death_state_without_flow(
 
 /// Drops the drawn weapon of a dead npc on the ground.
 pub fn drop_npc_death_weapon(
-    gothic_scripts: Res<ScriptResource>,
+    connection: Res<SimConnection>,
     mut resolved: MessageReader<NpcDeathResolved>,
     mut spawn_items: MessageWriter<SpawnFromSavedObject>,
 ) {
@@ -456,7 +438,7 @@ pub fn drop_npc_death_weapon(
             continue;
         };
         drop_drawn_weapon(
-            &gothic_scripts,
+            &connection,
             &mut spawn_items,
             death.npc_id,
             item,

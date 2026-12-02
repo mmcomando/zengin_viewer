@@ -20,10 +20,9 @@ use crate::common::{DEFAULT_SIGHT_RANGE_METERS, to_world_units};
 use crate::instance_index::InstanceIndexUpdated;
 use crate::script::async_runtime::{ScriptFlowRuntime, ScriptRuntimeContext, ScriptTaskId};
 use crate::script::bridge::ScriptChangesApplied;
-use crate::script::component::ScriptResource;
 use crate::script::state::PassivePerception;
 use crate::script::symbol_id::{InstanceId, NpcObjectId};
-use crate::script::worker::ScriptCallError;
+use crate::script::worker::{ScriptCallError, ScriptCallWorker};
 use dev_util::perf_debug;
 use zengin_protocol::{PerceptionFacts, Tick};
 
@@ -309,31 +308,31 @@ fn cancel_stale_perception_flows(
 /// npcs receive broadcasts, matching the engine process policy.
 fn dispatch_passive_perceptions(
     mut changes: MessageReader<PassivePerception>,
-    gothic_script: Res<ScriptResource>,
+    worker: Res<ScriptCallWorker>,
     npcs: Query<&GameNpc, (With<AnimationController>, Without<ChildOf>)>,
 ) {
     let _perf = perf_debug!();
     if changes.is_empty() {
         return;
     }
-    // Collect before locking, the reader borrow ends here.
+    let receivers: Vec<InstanceId> = npcs.iter().map(GameNpc::instance_id).collect();
     let changes: Vec<PassivePerception> = changes.read().copied().collect();
-    let mut script = gothic_script.lock_script();
-    for change in changes {
-        for npc in &npcs {
-            let receiver = npc.instance_id();
-            if receiver == change.source {
-                continue;
+    worker.run(move |script| {
+        for change in changes {
+            for receiver in &receivers {
+                if *receiver == change.source {
+                    continue;
+                }
+                script.run_passive_perception(
+                    *receiver,
+                    change.source,
+                    change.other,
+                    change.victim,
+                    change.perception,
+                );
             }
-            script.run_passive_perception(
-                receiver,
-                change.source,
-                change.other,
-                change.victim,
-                change.perception,
-            );
         }
-    }
+    });
 }
 
 async fn perception_flow(

@@ -71,6 +71,14 @@ pub struct NpcEntitiesChanged {
     pub entities: Vec<Entity>,
 }
 
+/// Signal that an npc's hitpoints reached zero through `Npc_ChangeAttribute`.
+#[derive(Debug, Clone, Copy, Message)]
+pub struct ScriptNpcDeath {
+    pub instance_id: InstanceId,
+    /// Last hitter recorded by the sim, `None` when unknown.
+    pub killer: Option<InstanceId>,
+}
+
 /// Signal that a script requested an animation for an npc
 /// (`AI_PlayAni`/`AI_PlayAniBS`). Later requests from the same script call
 /// override earlier ones.

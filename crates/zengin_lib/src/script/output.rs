@@ -10,8 +10,8 @@ use zengin_sim::{NpcFlowCommand, ScriptOutput, ScriptOutputPort, ScriptSignals, 
 use super::state::{
     AnimationChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange, GotoNpcChange,
     InventoryGain, NpcFlowMessage, OverlayChange, PassivePerception, PrintLine, ProcessInfosChange,
-    ScreenMessage, ScriptMessages, ScriptSound, SetGameTime, StandUpChange, StartStateChange,
-    SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
+    ScreenMessage, ScriptMessages, ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange,
+    StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
 };
 use crate::save::format::SavedObjectBuilder;
 use crate::world_spawn::SpawnFromSavedObject;
@@ -253,6 +253,12 @@ impl ScriptOutputPort for BevyScriptOutput {
                 self.messages
                     .journal_changes
                     .send(super::journal::JournalChange { topic, action });
+            }
+            ScriptOutput::NpcDied { instance, killer } => {
+                self.messages.npc_deaths.send(ScriptNpcDeath {
+                    instance_id: instance,
+                    killer,
+                });
             }
         }
     }

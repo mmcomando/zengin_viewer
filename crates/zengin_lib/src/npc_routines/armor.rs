@@ -5,7 +5,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
 use bevy::prelude::*;
 
-use crate::ItemHandle;
+use crate::ItemObjectId;
 use crate::ZenginVfs;
 use crate::gameplay::objects::NpcModel;
 use crate::loaders::asset_paths::mesh_model_path;
@@ -16,7 +16,7 @@ use dev_util::perf_debug;
 /// Armor equipped by the npc (`EquipItem`/`Mdl_SetVisualBody`), maintained by
 /// the script bridge. Always present, `None` when no armor is equipped.
 #[derive(Component, Clone)]
-pub struct NpcArmorItem(pub Option<ItemHandle>);
+pub struct NpcArmorItem(pub Option<ItemObjectId>);
 
 /// Armor item visual mirrored for mesh path resolution.
 #[derive(Component, Clone, Default, Debug, PartialEq)]
@@ -32,7 +32,7 @@ pub struct NpcBodyMarker;
 #[derive(Component)]
 pub struct ArmorVisual {
     wearer: Entity,
-    item: ItemHandle,
+    item: ItemObjectId,
     visual: Option<String>,
 }
 
@@ -85,7 +85,7 @@ pub fn sync_npc_armor_visual(
             &bodies,
             &armors,
             entity,
-            armor.0.clone(),
+            armor.0,
             visual.and_then(|visual| visual.0.clone()),
         );
     }
@@ -127,7 +127,7 @@ pub fn materialize_armor_visuals(
         else {
             warn!(
                 "No armor mesh path for item({})",
-                armor.item.instance_id().value()
+                armor.item.instance().value()
             );
             commands.entity(entity).insert(ArmorVisualFailedMarker);
             continue;
@@ -161,7 +161,7 @@ pub fn materialize_armor_visuals(
         });
         debug!(
             "armor item({}) materialized on npc entity({:?})",
-            armor.item.instance_id().value(),
+            armor.item.instance().value(),
             armor.wearer
         );
     }
@@ -173,7 +173,7 @@ fn reconcile_npc_armor(
     bodies: &Query<(), With<NpcBodyMarker>>,
     armors: &Query<&ArmorVisual>,
     entity: Entity,
-    item: Option<ItemHandle>,
+    item: Option<ItemObjectId>,
     visual: Option<String>,
 ) {
     let wearer_children = children.get(entity).ok();
@@ -183,8 +183,8 @@ fn reconcile_npc_armor(
         wearer_children.and_then(|children| children.iter().find(|child| armors.contains(*child)));
     let current_item = armor_child
         .and_then(|child| armors.get(child).ok())
-        .map(|armor| armor.item.instance_id());
-    let item_id = item.as_ref().map(ItemHandle::instance_id);
+        .map(|armor| armor.item.instance());
+    let item_id = item.map(ItemObjectId::instance);
 
     if let Some(body) = body {
         let visibility = if item.is_some() {
@@ -206,7 +206,7 @@ fn reconcile_npc_armor(
     let Some(item) = item else {
         return;
     };
-    let item_id = item.instance_id();
+    let item_id = item.instance();
     commands.spawn((
         Visibility::default(),
         Transform::IDENTITY,

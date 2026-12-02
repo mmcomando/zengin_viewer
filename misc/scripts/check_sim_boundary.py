@@ -20,7 +20,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-LOCK_BASELINE = 20
+LOCK_BASELINE = 6
+# The remaining sites are all spawn/load-time (player, npc and item spawn plus
+# the world-load bulk reads); P7.2 turns them into sim-provided spawn data when
+# `zengin_world` is extracted.
 # P5/P6 removed every ECS handle read; all remaining reads are inside the sim.
 HANDLE_BASELINE = 0
 

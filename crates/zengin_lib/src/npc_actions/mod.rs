@@ -28,8 +28,8 @@ pub use item_state::{
 };
 pub use stand_up::{StandUpAction, start_stand_up_action};
 pub use use_mob::{
-    MobUsePose, UseMobAction, advance_mob_use_pose, end_use_mob_action, enter_animation_name,
-    mob_animation_name, mob_scheme_has_player_pose, release_mob_use, release_mob_use_actions,
-    run_use_mob_action, start_use_mob_action,
+    MobBodyStates, MobUsePose, UseMobAction, advance_mob_use_pose, end_use_mob_action,
+    enter_animation_name, mob_animation_name, mob_scheme_has_player_pose, release_mob_use,
+    release_mob_use_actions, run_use_mob_action, start_use_mob_action,
 };
 pub use wait::{WaitAction, run_wait_action};

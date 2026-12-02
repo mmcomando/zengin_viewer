@@ -12,7 +12,8 @@ pub use state::StatsUiState;
 use bevy::prelude::*;
 
 use crate::AppState;
-use crate::{ScriptResource, ensure_menu_script};
+use crate::ensure_menu_script;
+use crate::world_spawn::WorldMenuText;
 
 use data::{StatsMenuData, StatsMenuText};
 use dev_util::perf_debug;
@@ -65,11 +66,11 @@ fn load_stats_menu_data(world: &mut World) {
     world.insert_resource(text);
 }
 
-/// Loads the menu text arrays from the game script, empty when it is missing.
+/// Loads the menu text arrays published at world load, empty when unavailable.
 fn load_stats_menu_text(world: &mut World) -> StatsMenuText {
-    if let Some(script) = world.get_resource::<ScriptResource>() {
-        return StatsMenuText::load(script);
-    }
-    error!("Status menu text unavailable: the game script is not loaded");
-    StatsMenuText::default()
+    let Some(text) = world.get_resource::<WorldMenuText>() else {
+        error!("Status menu text unavailable: the world was not loaded");
+        return StatsMenuText::default();
+    };
+    StatsMenuText::from_world(text)
 }

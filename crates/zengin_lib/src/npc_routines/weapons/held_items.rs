@@ -30,7 +30,7 @@ struct HeldItemRequest {
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_npc_mob_use_items(
     mut commands: Commands,
-    gothic_scripts: Res<ScriptResource>,
+    item_visuals: Res<ItemTypeVisuals>,
     vfs: Res<ZenginVfs>,
     mut handles: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
@@ -60,7 +60,7 @@ pub fn update_npc_mob_use_items(
         sync_mob_use_items(
             &mut commands,
             entities,
-            &gothic_scripts,
+            &item_visuals,
             &vfs,
             &mut handles,
             &asset_server,
@@ -128,7 +128,7 @@ fn mob_use_held_items(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn update_npc_item_use_items(
     mut commands: Commands,
-    gothic_scripts: Res<ScriptResource>,
+    item_visuals: Res<ItemTypeVisuals>,
     vfs: Res<ZenginVfs>,
     mut handles: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
@@ -149,7 +149,7 @@ pub fn update_npc_item_use_items(
             continue;
         };
         let requests = item_use.map_or_else(Vec::new, |item_use| {
-            item_use_held_items(&triggers, &gothic_scripts, item_use)
+            item_use_held_items(&triggers, &item_visuals, item_use)
         });
         let previous = tracked.as_deref().cloned();
 
@@ -172,7 +172,7 @@ pub fn update_npc_item_use_items(
             items: sync_held_items(
                 &mut commands,
                 entities,
-                &gothic_scripts,
+                &item_visuals,
                 &vfs,
                 &mut handles,
                 &asset_server,
@@ -197,12 +197,11 @@ fn item_use_entry_name(item_use: &NpcItemUse) -> String {
 /// takes the used item, `ITEM_CREATE`/`ITEM_EXCHANGE` take the event item.
 fn item_use_held_items(
     triggers: &AnimationTriggers,
-    gothic_scripts: &ScriptResource,
+    item_visuals: &ItemTypeVisuals,
     item_use: &NpcItemUse,
 ) -> Vec<(InstanceId, String)> {
     let animation = item_use_entry_name(item_use);
     let mut requests: Vec<(InstanceId, String)> = Vec::new();
-    let mut script = gothic_scripts.lock_script();
     for event in triggers.item_events(&animation) {
         match event.kind.as_str() {
             "ITEM_INSERT" => {
@@ -213,7 +212,7 @@ fn item_use_held_items(
                 if event.item.is_empty() {
                     continue;
                 }
-                let Some(item) = script.symbol_object(&event.item.to_lowercase()) else {
+                let Some(item) = item_visuals.by_name.get(&event.item.to_lowercase()) else {
                     warn!(
                         "item use item({}) is not declared in the scripts",
                         event.item
@@ -221,7 +220,7 @@ fn item_use_held_items(
                     continue;
                 };
                 requests.retain(|(_, slot)| *slot != event.slot);
-                requests.push((item, event.slot.clone()));
+                requests.push((*item, event.slot.clone()));
             }
             "ITEM_REMOVE" | "ITEM_DESTROY" => {
                 requests.retain(|(_, slot)| *slot != event.slot);
@@ -237,7 +236,7 @@ fn item_use_held_items(
 fn sync_mob_use_items(
     commands: &mut Commands,
     entities: &Entities,
-    gothic_scripts: &ScriptResource,
+    item_visuals: &ItemTypeVisuals,
     vfs: &ZenginVfs,
     handles: &mut CachedAssetHandles,
     asset_server: &Res<AssetServer>,
@@ -250,35 +249,32 @@ fn sync_mob_use_items(
 
     // Resolve the requested items to instances and slots
     let mut desired: Vec<(InstanceId, Entity)> = Vec::new();
-    {
-        let mut script = gothic_scripts.lock_script();
-        for request in requests {
-            let Some(slot) = slots
-                .slot_by_name(&request.slot)
-                .filter(|slot| entities.contains(*slot))
-            else {
-                debug!(
-                    "mob use item({}) slot({}) is not available on the model",
-                    request.item, request.slot
-                );
-                continue;
-            };
-            let Some(item) = script.symbol_object(&request.item.to_lowercase()) else {
-                warn!(
-                    "item use item({}) is not declared in the scripts",
-                    request.item
-                );
-                continue;
-            };
-            desired.push((item, slot));
-        }
+    for request in requests {
+        let Some(slot) = slots
+            .slot_by_name(&request.slot)
+            .filter(|slot| entities.contains(*slot))
+        else {
+            debug!(
+                "mob use item({}) slot({}) is not available on the model",
+                request.item, request.slot
+            );
+            continue;
+        };
+        let Some(item) = item_visuals.by_name.get(&request.item.to_lowercase()) else {
+            warn!(
+                "item use item({}) is not declared in the scripts",
+                request.item
+            );
+            continue;
+        };
+        desired.push((*item, slot));
     }
 
     let updated = NpcMobUseItems {
         items: sync_held_items(
             commands,
             entities,
-            gothic_scripts,
+            item_visuals,
             vfs,
             handles,
             asset_server,
@@ -300,7 +296,7 @@ fn sync_mob_use_items(
 fn sync_held_items(
     commands: &mut Commands,
     entities: &Entities,
-    gothic_scripts: &ScriptResource,
+    item_visuals: &ItemTypeVisuals,
     vfs: &ZenginVfs,
     handles: &mut CachedAssetHandles,
     asset_server: &Res<AssetServer>,
@@ -329,7 +325,10 @@ fn sync_held_items(
             Some(index) => remaining.remove(index),
             None => NpcAttachment::default(),
         };
-        let model_path = item_model_path(gothic_scripts, vfs, item);
+        let model_path = item_visuals
+            .by_object
+            .get(&item)
+            .and_then(|visual| mesh_model_path(vfs, visual));
         update_attachment(
             commands,
             entities,

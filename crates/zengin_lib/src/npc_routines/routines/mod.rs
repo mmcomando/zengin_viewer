@@ -18,13 +18,13 @@ use bevy::prelude::*;
 use crate::AutoAnimSequencer;
 use crate::GameNpc;
 use crate::NpcCorpseMarker;
+use crate::SimConnection;
 use crate::gameplay::game_time::GameTime;
 use crate::npc_actions::NpcItemUse;
 use crate::npc_flow::NpcFlowStateMarker;
-use crate::script::component::ScriptResource;
-use crate::script::state::ScriptFreePoint;
 use crate::waypoint_graph::Spots;
 use dev_util::perf_debug;
+use zengin_protocol::{InstanceId, SimControl};
 use zengin_sim::state::RoutineEntry as ScriptRoutineEntry;
 
 /// Waypoint transforms of the loaded world. Spots take precedence over way points,
@@ -91,7 +91,7 @@ pub fn update_npc_routine_entries(
 
 /// Publishes the world spots (freepoints) for the freepoint host functions.
 pub fn sync_script_freepoints(
-    gothic_script: Option<Res<ScriptResource>>,
+    connection: Res<SimConnection>,
     spots: Res<Spots>,
     mut initialized: Local<bool>,
 ) {
@@ -99,28 +99,27 @@ pub fn sync_script_freepoints(
     if *initialized && !spots.is_changed() {
         return;
     }
-    let Some(gothic_script) = gothic_script else {
-        return;
-    };
     if spots.0.is_empty() {
         return;
     }
-    let freepoints: Vec<ScriptFreePoint> = spots
+    let points: Vec<(String, Vec3)> = spots
         .0
         .iter()
-        .map(|(name, tr)| ScriptFreePoint {
-            name: name.clone(),
-            position: tr.translation,
-        })
+        .map(|(name, tr)| (name.clone(), tr.translation))
         .collect();
-    debug!("published {} freepoints", freepoints.len());
-    gothic_script.lock_script().set_freepoints(freepoints);
+    debug!("published {} freepoints", points.len());
+    if connection
+        .send_control(SimControl::SetFreepoints { points })
+        .is_err()
+    {
+        warn!("sim control stream is closed, freepoints not published");
+    }
     *initialized = true;
 }
 
 /// Frees the freepoint of an npc whose routine state changed or ended.
 pub fn release_npc_freepoints(
-    gothic_script: Res<ScriptResource>,
+    connection: Res<SimConnection>,
     changed: Query<&GameNpc, Changed<NpcFlowStateMarker>>,
     mut removed: RemovedComponents<NpcFlowStateMarker>,
     npcs: Query<&GameNpc>,
@@ -130,15 +129,21 @@ pub fn release_npc_freepoints(
     if changed.is_empty() && removed_entities.is_empty() {
         return;
     }
-    let mut script = gothic_script.lock_script();
-    for npc in &changed {
-        script.release_freepoint(npc.instance_id());
-    }
+    let mut instances: Vec<InstanceId> = changed.iter().map(GameNpc::instance_id).collect();
     for entity in removed_entities.drain(..) {
         let Ok(npc) = npcs.get(entity) else {
             continue;
         };
-        script.release_freepoint(npc.instance_id());
+        instances.push(npc.instance_id());
+    }
+    if instances.is_empty() {
+        return;
+    }
+    if connection
+        .send_control(SimControl::ReleaseFreepoints { instances })
+        .is_err()
+    {
+        warn!("sim control stream is closed, freepoints not released");
     }
 }
 
