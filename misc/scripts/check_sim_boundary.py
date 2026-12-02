@@ -27,6 +27,7 @@ LOCK_BASELINE = 0
 HANDLE_BASELINE = 0
 
 SOURCE_ROOTS = [
+    ROOT / "crates/zengin_world/src",
     ROOT / "crates/zengin_lib/src",
     ROOT / "crates/zengin_viewer/src",
 ]

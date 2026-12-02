@@ -7,6 +7,7 @@ members = [
     "crates/dev_tools",
     "crates/input_core",
     "crates/zengin_lib",
+    "crates/zengin_world",
     "crates/daedalus_wasm",
     "crates/daedalus_typed",
     "crates/zengin_protocol",
