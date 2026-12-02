@@ -6,6 +6,7 @@
 //! mutex for these operations; the handler here runs in `First`, before the
 //! world systems that would observe the result.
 
+use std::collections::HashSet;
 use std::sync::{Mutex, PoisonError};
 
 use bevy::prelude::*;
@@ -100,6 +101,47 @@ pub(crate) fn handle_sim_control(
                     warn!("effect stream is closed, dropping world load reply({request})");
                 }
             }
+            SimControl::Save { request, live_npcs } => {
+                let Some(scripts) = scripts.as_deref() else {
+                    warn!("save requested before the game script is loaded");
+                    continue;
+                };
+                let (script_fingerprint, snapshot) = {
+                    let script = scripts.lock_script();
+                    let live: HashSet<i32> = live_npcs.iter().map(|npc| npc.value()).collect();
+                    let mut snapshot = script.snapshot_save();
+                    // A saved runtime without a live entity is a dead npc, mark
+                    // it so `Npc_IsDead` stays true after loading.
+                    for (instance, runtime) in &mut snapshot.npc_runtimes {
+                        if live.contains(&instance.value()) {
+                            continue;
+                        }
+                        runtime.live.dead = true;
+                        runtime.live.position = None;
+                        runtime.live.look_at = None;
+                        runtime.live.target = None;
+                    }
+                    let snapshot = match ron::ser::to_string(&snapshot) {
+                        Ok(snapshot) => snapshot,
+                        Err(error) => {
+                            warn!("failed to serialize the script snapshot: {error}");
+                            continue;
+                        }
+                    };
+                    (script.script_fingerprint(), snapshot)
+                };
+                if connection
+                    .effect_sender()
+                    .send(SimEffect::SaveData {
+                        request,
+                        script_fingerprint,
+                        snapshot,
+                    })
+                    .is_err()
+                {
+                    warn!("effect stream is closed, dropping save reply({request})");
+                }
+            }
             SimControl::DebugSnapshot { request, instance } => {
                 let text = scripts.as_deref().map_or_else(
                     || "script is not loaded".to_string(),
@@ -116,8 +158,7 @@ pub(crate) fn handle_sim_control(
                     warn!("effect stream is closed, dropping debug snapshot({request})");
                 }
             }
-            SimControl::Save
-            | SimControl::LoadSave { .. }
+            SimControl::LoadSave { .. }
             | SimControl::SpawnNpc { .. }
             | SimControl::KillNpc { .. } => warn_unimplemented!("sim control {control:?}"),
         }

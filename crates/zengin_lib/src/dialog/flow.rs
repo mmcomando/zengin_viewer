@@ -247,6 +247,7 @@ pub fn apply_sim_dialog_effects(
             | SimEffect::CancelAction { .. }
             | SimEffect::ApplyDamage(_)
             | SimEffect::MobUse(_)
+            | SimEffect::SaveData { .. }
             | SimEffect::WorldLoaded { .. }
             | SimEffect::DebugSnapshot { .. } => {}
         }

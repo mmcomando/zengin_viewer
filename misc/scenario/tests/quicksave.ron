@@ -1,0 +1,21 @@
+[
+    // Setup
+    ZenginSpawnWorld(world: "NEWWORLD/NEWWORLD"),
+    ZenginSpawnPlayerCharacter(translation: (-97.0, 5.0, -7.0), rotation: (0.0, 0.0, 0.0)),
+    PressRelease(action: Editor(ToggleEditorMode)),
+    Wait(frame_dt: 150),
+
+    // Save: the world data comes from the ECS, the script snapshot from the sim.
+    TestClearLogBuffer,
+    PressRelease(action:Shared(QuickSave)),
+    Wait(frame_dt: 30),
+    TestLogExists(regex: "Save written to .*save_"),
+
+    // Load: the save round-trips back into the sim.
+    TestClearLogBuffer,
+    PressRelease(action:Shared(QuickLoad)),
+    Wait(frame_dt: 150),
+    TestLogExists(regex: "scripts loaded, spawning its entities"),
+
+    ExitGame,
+]

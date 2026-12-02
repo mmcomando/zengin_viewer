@@ -1,11 +1,11 @@
 //! Quick save/load triggers, save collection, and the destructive load.
 
-use std::collections::HashSet;
 use std::path::PathBuf;
 
 use bevy::prelude::*;
 use bevy::render::view::screenshot::Screenshot;
 use leafwing_input_manager::prelude::ActionState;
+use zengin_protocol::{SimControl, SimEffect};
 
 use crate::PlayerCharacter;
 use crate::StaticMesh;
@@ -14,14 +14,15 @@ use crate::gameplay::residency::ResidencyCache;
 use crate::gui::GameLogEntry;
 use crate::save::file::directory_size;
 use crate::save::format::{
-    SAVE_FORMAT_VERSION, SCREENSHOT_FILE, SaveGame, SaveMetadata, SavedObject,
+    SAVE_FORMAT_VERSION, SCREENSHOT_FILE, SaveGame, SaveMetadata, SavedObject, ScriptSnapshot,
 };
 use crate::save::screenshot::save_screenshot;
 use crate::save::{current_script_fingerprint, new_save_dir, newest_save, read_save, write_save};
+use crate::script::bridge::ScriptChangesApplied;
+use crate::script::protocol_bridge::{SimConnection, SimEffects};
 use crate::{AppState, world_is_loaded};
 use crate::{
-    CurrentWorld, GameChest, GameItem, GameNpc, LoadingWorld, MobBase, NpcOverlay, ScriptResource,
-    begin_world_load,
+    CurrentWorld, GameChest, GameItem, GameNpc, LoadingWorld, MobBase, NpcOverlay, begin_world_load,
 };
 use dev_util::perf_debug;
 use input_core::Options;
@@ -46,6 +47,19 @@ pub struct LoadSaveRequest {
 #[derive(Resource, Default)]
 pub struct PendingLoad(pub Option<Box<SaveGame>>);
 
+/// Save request waiting for the sim's script snapshot.
+#[derive(Resource, Default)]
+struct PendingSave(Option<PendingSaveRequest>);
+
+struct PendingSaveRequest {
+    request: u64,
+    world_name: String,
+    game_time: GameTime,
+    play_time_seconds: f64,
+    capture_screenshot: bool,
+    objects: Vec<SavedObject>,
+}
+
 /// Wires the quicksave trigger actions, the save system and the exclusive load.
 pub struct QuickSavePlugin;
 
@@ -63,7 +77,9 @@ impl Plugin for QuickSavePlugin {
         );
         // Saving is also reachable from the main menu, so it is gated on a
         // loaded world instead of the `InGame` state.
+        app.init_resource::<PendingSave>();
         app.add_systems(Last, quick_save.run_if(world_is_loaded));
+        app.add_systems(Update, apply_save_data.after(ScriptChangesApplied));
         app.add_systems(
             First,
             quick_load
@@ -91,10 +107,7 @@ fn handle_quick_save_load_input(
 #[allow(clippy::cognitive_complexity)]
 #[allow(clippy::type_complexity)]
 fn quick_save(
-    mut commands: Commands,
     mut requests: MessageReader<QuickSave>,
-    mut game_log: MessageWriter<GameLogEntry>,
-    scripts: Res<ScriptResource>,
     current_world: Res<CurrentWorld>,
     game_time: Res<GameTime>,
     play_time: Res<PlayTime>,
@@ -110,9 +123,16 @@ fn quick_save(
         Option<&MobBase>,
         Option<&StaticMesh>,
     )>,
+    connection: Res<SimConnection>,
+    mut pending: ResMut<PendingSave>,
+    mut next_request: Local<u64>,
 ) {
     let _perf = perf_debug!();
     if requests.read().count() == 0 {
+        return;
+    }
+    if pending.0.is_some() {
+        warn!("Save requested while another save is waiting for its script snapshot");
         return;
     }
     let world_name = current_world.0.clone();
@@ -148,78 +168,116 @@ fn quick_save(
         return;
     }
 
-    let (script_fingerprint, mut script) = {
-        let script = scripts.lock_script();
-        (script.script_fingerprint(), script.snapshot_save())
-    };
-
-    // A saved runtime without a live entity is a dead npc, mark it so
-    // `Npc_IsDead` stays true after loading.
-    let live_npcs: HashSet<i32> = objects
+    let live_npcs: Vec<_> = objects
         .iter()
         .filter(|object| object.player.is_none())
         .filter_map(|object| object.npc.as_ref())
-        .map(|npc| npc.instance_id.value())
+        .map(|npc| npc.instance_id)
         .collect();
-    for (instance, runtime) in &mut script.npc_runtimes {
-        if live_npcs.contains(&instance.value()) {
+    let request = *next_request;
+    *next_request += 1;
+    if connection
+        .send_control(SimControl::Save { request, live_npcs })
+        .is_err()
+    {
+        error!("Save failed: the sim control stream is closed");
+        return;
+    }
+    pending.0 = Some(PendingSaveRequest {
+        request,
+        world_name,
+        game_time: *game_time,
+        play_time_seconds: play_time.seconds,
+        capture_screenshot: !options.renderless(),
+        objects,
+    });
+}
+
+/// Writes the save once the sim answers with its script snapshot.
+fn apply_save_data(
+    mut effects: MessageReader<SimEffects>,
+    mut commands: Commands,
+    mut pending: ResMut<PendingSave>,
+    mut game_log: MessageWriter<GameLogEntry>,
+) {
+    for effect in effects.read().flat_map(|batch| batch.0.iter()) {
+        let SimEffect::SaveData {
+            request,
+            script_fingerprint,
+            snapshot,
+        } = effect
+        else {
+            continue;
+        };
+        let Some(pending_save) = pending.0.take() else {
+            continue;
+        };
+        if pending_save.request != *request {
+            pending.0 = Some(pending_save);
             continue;
         }
-        runtime.live.dead = true;
-        runtime.live.position = None;
-        runtime.live.look_at = None;
-        runtime.live.target = None;
-    }
-
-    let (path, saved_at_unix) = match new_save_dir() {
-        Ok(dir) => dir,
-        Err(error) => {
-            error!("Save failed: {error}");
-            return;
-        }
-    };
-    let save = SaveGame {
-        metadata: SaveMetadata {
-            format_version: SAVE_FORMAT_VERSION,
-            script_fingerprint,
-            world_name,
-            saved_at_unix,
-            game_time: *game_time,
-            play_time_seconds: play_time.seconds,
-            screenshot: (!options.renderless()).then(|| SCREENSHOT_FILE.to_string()),
-        },
-        script,
-        objects,
-    };
-
-    match write_save(&save, &path) {
-        Ok(()) => {
-            let size = directory_size(&path);
-            let name = crate::save::display_name(&path);
-            info!("Save written to {} ({size} bytes)", path.display());
-            game_log.write(GameLogEntry {
-                text: format!("Game saved: {name} ({size} bytes)"),
-            });
-            if !options.renderless() {
-                // TODO: capture the game view instead of the whole window; a save
-                // requested from the main menu currently includes the menu in the
-                // thumbnail. Hide the UI for one frame or render to an offscreen
-                // camera once this becomes noticeable.
-                commands
-                    .spawn(Screenshot::primary_window())
-                    .observe(save_screenshot(path.join(SCREENSHOT_FILE)));
+        let script: ScriptSnapshot = match ron::from_str(snapshot) {
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                error!("Save failed: invalid script snapshot: {error}");
+                continue;
             }
+        };
+        let (path, saved_at_unix) = match new_save_dir() {
+            Ok(dir) => dir,
+            Err(error) => {
+                error!("Save failed: {error}");
+                continue;
+            }
+        };
+        let save = SaveGame {
+            metadata: SaveMetadata {
+                format_version: SAVE_FORMAT_VERSION,
+                script_fingerprint: *script_fingerprint,
+                world_name: pending_save.world_name,
+                saved_at_unix,
+                game_time: pending_save.game_time,
+                play_time_seconds: pending_save.play_time_seconds,
+                screenshot: pending_save
+                    .capture_screenshot
+                    .then(|| SCREENSHOT_FILE.to_string()),
+            },
+            script,
+            objects: pending_save.objects,
+        };
+
+        match write_save(&save, &path) {
+            Ok(()) => {
+                let size = directory_size(&path);
+                let name = crate::save::display_name(&path);
+                info!("Save written to {} ({size} bytes)", path.display());
+                game_log.write(GameLogEntry {
+                    text: format!("Game saved: {name} ({size} bytes)"),
+                });
+                if pending_save.capture_screenshot {
+                    // TODO: capture the game view instead of the whole window; a
+                    // save requested from the main menu currently includes the
+                    // menu in the thumbnail. Hide the UI for one frame or render
+                    // to an offscreen camera once this becomes noticeable.
+                    commands
+                        .spawn(Screenshot::primary_window())
+                        .observe(save_screenshot(path.join(SCREENSHOT_FILE)));
+                }
+            }
+            Err(error) => error!("Save failed: {error}"),
         }
-        Err(error) => error!("Save failed: {error}"),
     }
 }
 
 fn quick_load(world: &mut World) {
     let _perf = perf_debug!();
-    let script_fingerprint = world
-        .resource::<ScriptResource>()
-        .lock_script()
-        .script_fingerprint();
+    let script_fingerprint = match current_script_fingerprint() {
+        Ok(fingerprint) => fingerprint,
+        Err(error) => {
+            report_load_error(world, &error);
+            return;
+        }
+    };
     let Some(path) = newest_save() else {
         report_load_error(world, "no saved games found");
         return;

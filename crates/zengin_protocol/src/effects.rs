@@ -45,6 +45,15 @@ pub enum SimEffect {
         /// Preformatted sim-owned state of the requested instance.
         text: String,
     },
+    /// Reply to `SimControl::Save`.
+    SaveData {
+        /// Correlation id from the request.
+        request: u64,
+        /// Fingerprint of the script the snapshot was taken from.
+        script_fingerprint: u64,
+        /// Serialized sim-owned save payload.
+        snapshot: String,
+    },
     /// Reply to `SimControl::LoadWorld`: the world scripts ran.
     WorldLoaded {
         /// Correlation id from the request.
@@ -134,8 +143,14 @@ pub enum SimControl {
         /// Waypoint positions in meters, keyed by lowercase name.
         way_points: Vec<(String, Vec3)>,
     },
-    /// Save the current script state.
-    Save,
+    /// Snapshot the current script state for a save.
+    Save {
+        /// Correlation id echoed in `SimEffect::SaveData`.
+        request: u64,
+        /// Npc instances that still have an entity; every other saved runtime
+        /// is marked dead so `Npc_IsDead` stays true after loading.
+        live_npcs: Vec<InstanceId>,
+    },
     /// Restore a previously produced save payload.
     LoadSave {
         /// Opaque save payload owned by the sim.
