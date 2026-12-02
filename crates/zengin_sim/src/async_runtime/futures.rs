@@ -117,7 +117,7 @@ impl Future for SleepFuture {
 
 pub(super) struct WaitInput {
     pub(super) shared: Arc<RuntimeShared>,
-    pub(super) actions: &'static [ScriptInputAction],
+    pub(super) actions: Vec<ScriptInputAction>,
 }
 
 impl Future for WaitInput {

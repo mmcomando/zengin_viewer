@@ -9,11 +9,11 @@ use super::futures::{
 };
 use super::shared::RuntimeShared;
 use super::types::{NpcEvent, ScriptDialogEvent, ScriptInputAction};
+use crate::ScriptOutput;
 use crate::output::ScriptOutputHandle;
 use crate::symbol_id::{InstanceId, NpcObjectId};
 use crate::worker::ScriptWorkerHandle;
 use zengin_protocol::{EffectSender, HitEvent, SimEffect};
-use crate::ScriptOutput;
 
 /// Cloneable runtime handle captured by spawned flows.
 #[derive(Clone)]
@@ -57,11 +57,11 @@ impl ScriptRuntimeContext {
     /// Waits for the next press among `actions`.
     pub fn next_input(
         &self,
-        actions: &'static [ScriptInputAction],
+        actions: impl Into<Vec<ScriptInputAction>>,
     ) -> impl Future<Output = ScriptInputAction> {
         WaitInput {
             shared: Arc::clone(&self.shared),
-            actions,
+            actions: actions.into(),
         }
     }
 
