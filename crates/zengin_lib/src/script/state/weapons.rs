@@ -16,11 +16,4 @@ pub enum WeaponMode {
 /// `C_Item.mainflag` category bit of armor items (`ITEM_KAT_ARMOR`).
 pub const ITEM_MAINFLAG_ARMOR: i32 = 16;
 
-/// Overlay change requested for an npc.
-#[derive(Debug, Clone, Copy)]
-pub enum OverlayRequest {
-    /// Apply the overlay whose name is the given string symbol id.
-    Apply(i32),
-    /// Remove the current overlay.
-    Remove,
-}
+pub use zengin_sim::OverlayRequest;

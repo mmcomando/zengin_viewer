@@ -29,7 +29,8 @@ use dev_util::hash::fnv1a_64;
 
 use super::ScriptCallStats;
 use super::bindings::MmWorld;
-use super::state::{ImportCallState, RoutineFunctions, ScriptMessages};
+use super::output::ScriptOutputHandle;
+use super::state::{ImportCallState, RoutineFunctions};
 use super::symbol_id::FunctionId;
 pub use combat::AttackKind;
 pub use locks::TALENT_PICKLOCK;
@@ -92,7 +93,7 @@ impl ScriptManager {
     pub fn from_file_cached(
         script_path: &Path,
         script_wasm_cache_path: &Path,
-        messages: ScriptMessages,
+        output: ScriptOutputHandle,
     ) -> Self {
         let fingerprint = std::fs::read(script_path).map_or_else(
             |error| {
@@ -114,12 +115,12 @@ impl ScriptManager {
             });
         }
         std::fs::write(script_wasm_cache_path, &wasm_bytes).unwrap();
-        let mut manager = Self::new(&wasm_bytes, messages);
+        let mut manager = Self::new(&wasm_bytes, output);
         manager.script_fingerprint = fingerprint;
         manager
     }
 
-    pub fn new(wasm_bytes: &[u8], messages: ScriptMessages) -> Self {
+    pub fn new(wasm_bytes: &[u8], output: ScriptOutputHandle) -> Self {
         let engine = Engine::default();
         let component = Component::from_binary(&engine, wasm_bytes).unwrap();
         let mut linker = Linker::new(&engine);
@@ -130,7 +131,7 @@ impl ScriptManager {
         .unwrap();
 
         let my_state = ImportCallState {
-            messages,
+            output,
             ..ImportCallState::default()
         };
         let mut store = Store::new(&engine, my_state);

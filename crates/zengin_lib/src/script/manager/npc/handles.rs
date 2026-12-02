@@ -141,7 +141,7 @@ impl crate::script::manager::ScriptManager {
             changed
         };
         if self.pending_changes().npc_changed.insert(npc) {
-            self.messages().signals.mark_npc_changed();
+            self.output().signals().mark_npc_changed();
         }
         Some(changed)
     }

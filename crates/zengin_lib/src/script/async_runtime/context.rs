@@ -9,16 +9,17 @@ use super::futures::{
 };
 use super::shared::RuntimeShared;
 use super::types::{NpcEvent, ScriptDialogEvent, ScriptInputAction};
-use crate::script::state::{PrintLine, ScriptMessages};
+use crate::script::output::ScriptOutputHandle;
 use crate::script::symbol_id::{InstanceId, NpcObjectId};
 use crate::script::worker::ScriptWorkerHandle;
 use zengin_protocol::{EffectSender, HitEvent, SimEffect};
+use zengin_sim::ScriptOutput;
 
 /// Cloneable runtime handle captured by spawned flows.
 #[derive(Clone)]
 pub struct ScriptRuntimeContext {
     pub(super) worker: ScriptWorkerHandle,
-    pub(super) messages: ScriptMessages,
+    pub(super) output: ScriptOutputHandle,
     pub(super) effects: EffectSender,
     pub(super) shared: Arc<RuntimeShared>,
 }
@@ -28,8 +29,13 @@ impl ScriptRuntimeContext {
         &self.worker
     }
 
-    pub fn messages(&self) -> &ScriptMessages {
-        &self.messages
+    pub fn output(&self) -> &ScriptOutputHandle {
+        &self.output
+    }
+
+    /// Queues one request for the world.
+    pub fn send_output(&self, output: ScriptOutput) {
+        self.output().send(output);
     }
 
     /// Sends one effect to the ECS. A closed channel means the ECS is gone,
@@ -151,8 +157,5 @@ impl ScriptRuntimeContext {
 }
 
 pub fn send_log_line(context: &ScriptRuntimeContext, text: impl Into<String>) {
-    context
-        .messages()
-        .print_lines
-        .send(PrintLine { text: text.into() });
+    context.send_output(ScriptOutput::PrintLine(text.into()));
 }

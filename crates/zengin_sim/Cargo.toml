@@ -6,4 +6,5 @@ edition = "2024"
 [dependencies]
 daedalus_typed = { path = "../daedalus_typed" }
 zengin_protocol = { path = "../zengin_protocol" }
+glam = { version = "0.33" }
 serde = { workspace = true }

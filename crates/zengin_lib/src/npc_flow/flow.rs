@@ -156,12 +156,11 @@ impl NpcFlow {
                 if entity == self.entity {
                     self.clear_actions(context);
                     self.end_current(context).await?;
-                    context
-                        .messages()
-                        .npc_flow
-                        .send(NpcFlowCommand::FlowStopped {
+                    context.send_output(zengin_sim::ScriptOutput::NpcFlow(
+                        NpcFlowCommand::FlowStopped {
                             instance: self.instance,
-                        });
+                        },
+                    ));
                     return Ok(false);
                 }
             }
@@ -244,14 +243,13 @@ impl NpcFlow {
         };
         let seq = self.next_seq;
         self.next_seq += 1;
-        context
-            .messages()
-            .npc_flow
-            .send(NpcFlowCommand::BeginAction {
+        context.send_output(zengin_sim::ScriptOutput::NpcFlow(
+            NpcFlowCommand::BeginAction {
                 instance: self.instance,
                 seq,
                 action: command,
-            });
+            },
+        ));
         self.executing = Some((seq, action));
         Ok(())
     }
@@ -377,13 +375,12 @@ impl NpcFlow {
         let Some((seq, _)) = self.executing.take() else {
             return;
         };
-        context
-            .messages()
-            .npc_flow
-            .send(NpcFlowCommand::CancelAction {
+        context.send_output(zengin_sim::ScriptOutput::NpcFlow(
+            NpcFlowCommand::CancelAction {
                 instance: self.instance,
                 seq,
-            });
+            },
+        ));
     }
 
     async fn reconcile_entry(
@@ -632,19 +629,21 @@ impl NpcFlow {
             })
             .await?;
         self.running = None;
-        let npc_flow = &context.messages().npc_flow;
-        npc_flow.send(NpcFlowCommand::StateEnded { instance });
-        npc_flow.send(NpcFlowCommand::FlowStopped { instance });
+        context.send_output(zengin_sim::ScriptOutput::NpcFlow(
+            NpcFlowCommand::StateEnded { instance },
+        ));
+        context.send_output(zengin_sim::ScriptOutput::NpcFlow(
+            NpcFlowCommand::FlowStopped { instance },
+        ));
         Ok(())
     }
 
     fn send_state_ended(&self, context: &ScriptRuntimeContext) {
-        context
-            .messages()
-            .npc_flow
-            .send(NpcFlowCommand::StateEnded {
+        context.send_output(zengin_sim::ScriptOutput::NpcFlow(
+            NpcFlowCommand::StateEnded {
                 instance: self.instance,
-            });
+            },
+        ));
     }
 
     /// Asks the ECS to forward the requests produced by the last script call and
@@ -653,13 +652,12 @@ impl NpcFlow {
         self.next_flush += 1;
         let request = self.next_flush;
         self.awaiting_flush = Some(request);
-        context
-            .messages()
-            .npc_flow
-            .send(NpcFlowCommand::FlushActions {
+        context.send_output(zengin_sim::ScriptOutput::NpcFlow(
+            NpcFlowCommand::FlushActions {
                 instance: self.instance,
                 request,
-            });
+            },
+        ));
     }
 
     fn after_start(&mut self, context: &ScriptRuntimeContext) {
@@ -668,12 +666,13 @@ impl NpcFlow {
         };
         let ai_state = running.ai_state;
         let state = running.functions.start;
-        let npc_flow = &context.messages().npc_flow;
-        npc_flow.send(NpcFlowCommand::StateStarted {
-            instance: self.instance,
-            ai_state,
-            state,
-        });
+        context.send_output(zengin_sim::ScriptOutput::NpcFlow(
+            NpcFlowCommand::StateStarted {
+                instance: self.instance,
+                ai_state,
+                state,
+            },
+        ));
         self.flush_actions(context);
     }
 }

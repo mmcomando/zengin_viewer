@@ -15,7 +15,7 @@ impl ImportCallState {
         let Some(npc) = self.symbol_table.instance(npc) else {
             return;
         };
-        self.messages.overlay.send(OverlayChange {
+        self.output.send(ScriptOutput::Overlay {
             instance_id: npc,
             request,
         });
@@ -27,7 +27,7 @@ impl ImportCallState {
         let Some(npc) = self.symbol_table.instance(npc) else {
             return;
         };
-        self.messages.goto.send(GotoChange {
+        self.output.send(ScriptOutput::Goto {
             instance_id: npc,
             waypoint,
         });

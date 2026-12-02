@@ -11,7 +11,7 @@ use super::context::ScriptRuntimeContext;
 use super::executor::{RuntimeCommand, run_runtime};
 use super::shared::RuntimeShared;
 use super::types::{NpcEvent, ScriptDialogEvent, ScriptInputAction, ScriptTaskId};
-use crate::script::state::ScriptMessages;
+use crate::script::output::ScriptOutputHandle;
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::{ScriptCallError, ScriptWorkerHandle};
 use zengin_protocol::{EffectSender, HitEvent, PerceptionFacts};
@@ -30,14 +30,14 @@ impl ScriptFlowRuntime {
     /// Spawns the flow runtime thread for a script worker and message set.
     pub fn spawn(
         worker: ScriptWorkerHandle,
-        messages: ScriptMessages,
+        output: ScriptOutputHandle,
         effects: EffectSender,
     ) -> Self {
         let shared = Arc::new(RuntimeShared::default());
         let thread = Arc::new(OnceLock::new());
         let context = ScriptRuntimeContext {
             worker,
-            messages,
+            output,
             effects,
             shared: Arc::clone(&shared),
         };

@@ -15,9 +15,6 @@ pub(crate) mod requests;
 pub(crate) mod strings;
 pub(crate) mod weapons;
 
-use crate::script::journal::RefreshJournalTopics;
-use crate::world_spawn::SpawnFromSavedObject;
-
 pub use body_state::{
     BS_ITEMINTERACT, BS_LIE, BS_SIT, BS_STAND, MobSchemeLists, body_state_for_scheme,
     current_body_state, has_body_flag,
@@ -30,15 +27,16 @@ pub use messages::{
     ActionCommand, AlignToWpChange, AnimationChange, AttackChange, ChapterIntro,
     ClearAiQueueChange, DialogClose, DialogLine, EquipmentHandles, GotoChange, GotoFpChange,
     GotoNpcChange, InventoryGain, ItemChanged, ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged,
-    NpcFlowCommand, OverlayChange, PassivePerception, PrintLine, ProcessInfosChange,
-    RoutineExchange, ScreenMessage, ScriptSound, SetGameTime, SpawnItem, SpawnNpc, StandUpChange,
-    StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
+    NpcFlowCommand, NpcFlowMessage, OverlayChange, PassivePerception, PrintLine,
+    ProcessInfosChange, RoutineExchange, ScreenMessage, ScriptSound, SetGameTime, SpawnItem,
+    SpawnNpc, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange,
+    UseMobChange, WaitChange,
 };
 pub use random::{CombatRandom, ScriptRandom};
 pub use weapons::{ITEM_MAINFLAG_ARMOR, OverlayRequest, WeaponClass, WeaponKind, WeaponMode};
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
 use bevy::log::warn;
@@ -47,7 +45,8 @@ use daedalus_typed::TypedRegistry;
 use serde::{Deserialize, Serialize};
 
 use super::bindings::exports::mmcomando::zengine_scripts::manage::SymbolKind;
-use super::journal::{JournalChange, JournalManager};
+
+use super::output::ScriptOutputHandle;
 use super::string_value::{ShowString, StringCanon};
 use super::symbol_id::{
     FunctionId, InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, NpcSymbolId, StringId,
@@ -57,9 +56,8 @@ use crate::common::{
     DEFAULT_SIGHT_RANGE_METERS, FREEPOINT_SEARCH_RADIUS, MAX_AI_USE_DISTANCE, MOB_SEARCH_RADIUS,
     horizontal_offset, to_world_units,
 };
-use bevy::ecs::resource::Resource;
-use dev_util::external_messages::ExternalMessageSender;
 use dev_util::warn_unimplemented;
+use zengin_sim::{JournalManager, ScriptOutput};
 
 /// `PERC_ASSESSPLAYER` script constant, the perception whose callback
 /// (`b_assessplayer`) starts npc initiated dialogs.
@@ -301,7 +299,8 @@ pub struct ImportCallState {
     pub dialog_active: bool,
     /// Kind of every symbol, used to verify typed symbol ids
     pub symbol_table: SymbolTable,
-    pub messages: ScriptMessages,
+    /// Requests for the world, queued without touching Bevy types.
+    pub output: ScriptOutputHandle,
     pub pending: PendingChanges,
     /// Instance id of the player (`PC_Hero`), set by the world spawn.
     pub player_instance: Option<InstanceId>,
@@ -379,77 +378,7 @@ impl ScriptClock {
     }
 }
 
-/// Flags telling the ECS that a pending change set is non-empty, so the drain
-/// systems can skip the script lock on idle frames.
-#[derive(Clone, Default)]
-pub struct ScriptSignals {
-    npc_changed: Arc<AtomicBool>,
-    item_changed: Arc<AtomicBool>,
-    npc_deaths: Arc<AtomicBool>,
-    chapter_intro: Arc<AtomicBool>,
-    routine_exchanges: Arc<AtomicBool>,
-    close_dialog: Arc<AtomicBool>,
-}
-
-impl ScriptSignals {
-    pub fn mark_npc_changed(&self) {
-        self.npc_changed.store(true, Ordering::Release);
-    }
-
-    pub fn take_npc_changed(&self) -> bool {
-        self.npc_changed.swap(false, Ordering::AcqRel)
-    }
-
-    pub fn mark_item_changed(&self) {
-        self.item_changed.store(true, Ordering::Release);
-    }
-
-    pub fn take_item_changed(&self) -> bool {
-        self.item_changed.swap(false, Ordering::AcqRel)
-    }
-
-    pub fn mark_npc_deaths(&self) {
-        self.npc_deaths.store(true, Ordering::Release);
-    }
-
-    pub fn take_npc_deaths(&self) -> bool {
-        self.npc_deaths.swap(false, Ordering::AcqRel)
-    }
-
-    pub fn mark_chapter_intro(&self) {
-        self.chapter_intro.store(true, Ordering::Release);
-    }
-
-    pub fn take_chapter_intro(&self) -> bool {
-        self.chapter_intro.swap(false, Ordering::AcqRel)
-    }
-
-    pub fn mark_routine_exchanges(&self) {
-        self.routine_exchanges.store(true, Ordering::Release);
-    }
-
-    pub fn take_routine_exchanges(&self) -> bool {
-        self.routine_exchanges.swap(false, Ordering::AcqRel)
-    }
-
-    pub fn mark_close_dialog(&self) {
-        self.close_dialog.store(true, Ordering::Release);
-    }
-
-    pub fn take_close_dialog(&self) -> bool {
-        self.close_dialog.swap(false, Ordering::AcqRel)
-    }
-
-    /// Drops every flag, used when the pending sets are cleared wholesale.
-    pub fn clear(&self) {
-        self.npc_changed.store(false, Ordering::Release);
-        self.item_changed.store(false, Ordering::Release);
-        self.npc_deaths.store(false, Ordering::Release);
-        self.chapter_intro.store(false, Ordering::Release);
-        self.routine_exchanges.store(false, Ordering::Release);
-        self.close_dialog.store(false, Ordering::Release);
-    }
-}
+pub use zengin_sim::ScriptSignals;
 
 /// Symbol ids of the well known daedalus instance variables, resolved once when
 /// the symbol table is loaded. `None` when the script does not declare them.
@@ -487,106 +416,7 @@ pub struct PendingChanges {
     pub dialog_lines: Vec<DialogLine>,
 }
 
-/// Queues of the changes the script produces for the ECS. They live outside
-/// [`PendingChanges`] because a world restart resets that wholesale while the
-/// sends must keep working.
-#[derive(Clone, Default, Resource)]
-pub struct ScriptMessages {
-    /// `AI_AlignToWP` requests produced by the script.
-    pub align_to_wp: ExternalMessageSender<AlignToWpChange>,
-    /// Overlay change requests produced by the script.
-    pub overlay: ExternalMessageSender<OverlayChange>,
-    /// `AI_GoToWP` requests produced by the script.
-    pub goto: ExternalMessageSender<GotoChange>,
-    /// `AI_GotoFP`/`AI_GotoNextFP` requests produced by the script host.
-    pub goto_fp: ExternalMessageSender<GotoFpChange>,
-    /// `AI_GotoNpc` requests produced by the script.
-    pub goto_npc: ExternalMessageSender<GotoNpcChange>,
-    /// `AI_Attack` requests produced by the script.
-    pub attack: ExternalMessageSender<AttackChange>,
-    /// `AI_TurnToNPC` requests produced by the script.
-    pub turn_to_npc: ExternalMessageSender<TurnToNpcChange>,
-    /// `AI_ProcessInfos` requests produced by the script.
-    pub process_infos: ExternalMessageSender<ProcessInfosChange>,
-    /// `AI_PlayAni`/`AI_PlayAniBS` requests produced by the script.
-    pub animation: ExternalMessageSender<AnimationChange>,
-    /// `AI_StartState` requests produced by the script.
-    pub start_state: ExternalMessageSender<StartStateChange>,
-    /// `AI_UseMob` requests produced by the script.
-    pub use_mob: ExternalMessageSender<UseMobChange>,
-    /// `AI_UseItemToState` requests produced by the script.
-    pub use_item_state: ExternalMessageSender<UseItemStateChange>,
-    /// `AI_WaitMS` requests produced by the script.
-    pub wait: ExternalMessageSender<WaitChange>,
-    /// `AI_StandUp`/`AI_StandUpQuick` requests produced by the script.
-    pub stand_up: ExternalMessageSender<StandUpChange>,
-    /// `Npc_ClearAIQueue` requests produced by the script.
-    pub clear_ai_queue: ExternalMessageSender<ClearAiQueueChange>,
-    /// Item and npc spawn requests queued by the world load and
-    /// `wld_insertitem`/`wld_insertnpc`.
-    pub spawn_objects: ExternalMessageSender<SpawnFromSavedObject>,
-    /// Items the player's inventory gained through the script
-    /// (`CreateInvItem(s)`, `Npc_GiveItem`).
-    pub inventory_gains: ExternalMessageSender<InventoryGain>,
-    /// On-screen messages requested by `PrintScreen`/`AI_PrintScreen`.
-    pub screen_messages: ExternalMessageSender<ScreenMessage>,
-    /// Game log lines requested by `Print`.
-    pub print_lines: ExternalMessageSender<PrintLine>,
-    /// Sounds requested by `Snd_Play`/`Snd_Play3D` and the `AI_Snd_Play*`
-    /// variants.
-    pub sounds: ExternalMessageSender<ScriptSound>,
-    /// Speech lines requested by `AI_OutputSVM`/`AI_OutputSVM_Overlay`.
-    pub svm: ExternalMessageSender<SvmLine>,
-    /// `Npc_SendPassivePerc` broadcasts produced by the script.
-    pub passive_perception: ExternalMessageSender<PassivePerception>,
-    /// Journal changes produced by the script (`Log_*` host functions).
-    pub journal_changes: ExternalMessageSender<JournalChange>,
-    /// Journal snapshot produced on the worker when the journal opens.
-    pub refresh_journal_topics: ExternalMessageSender<RefreshJournalTopics>,
-    /// `Wld_SetTime` requests produced by the script.
-    pub game_time: ExternalMessageSender<SetGameTime>,
-
-    /// Commands from the per-instance npc flows.
-    pub npc_flow: ExternalMessageSender<NpcFlowCommand>,
-
-    /// Idle-frame guards for the change sets drained by the ECS.
-    pub signals: ScriptSignals,
-}
-
-impl ScriptMessages {
-    /// Drops every message the bridge has not forwarded to the ECS yet.
-    pub fn clear(&self) {
-        self.align_to_wp.clear();
-        self.overlay.clear();
-        self.goto.clear();
-        self.goto_fp.clear();
-        self.goto_npc.clear();
-        self.attack.clear();
-        self.turn_to_npc.clear();
-        self.process_infos.clear();
-        self.animation.clear();
-        self.start_state.clear();
-        self.use_mob.clear();
-        self.use_item_state.clear();
-        self.wait.clear();
-        self.stand_up.clear();
-        self.clear_ai_queue.clear();
-        self.spawn_objects.clear();
-        self.inventory_gains.clear();
-        self.screen_messages.clear();
-        self.print_lines.clear();
-        self.sounds.clear();
-        self.svm.clear();
-        self.passive_perception.clear();
-        self.journal_changes.clear();
-        self.refresh_journal_topics.clear();
-        self.game_time.clear();
-
-        self.npc_flow.clear();
-
-        self.signals.clear();
-    }
-}
+pub use crate::script::bevy_messages::ScriptMessages;
 
 impl ImportCallState {
     /// Localized display name of an item object, falling back to the object id.

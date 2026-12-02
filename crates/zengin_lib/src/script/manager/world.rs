@@ -19,7 +19,7 @@ impl ScriptManager {
             let data = self.store.data_mut();
             data.loaded_state = LoadedState::default();
             data.pending = PendingChanges::default();
-            data.messages.clear();
+            data.output.clear();
             data.close_dialog = false;
             data.dialog_active = false;
             data.player_instance = None;

@@ -1,11 +1,8 @@
 use super::bindings::mmcomando;
-use super::journal::{JournalAction, JournalChange, JournalSection, JournalStatus};
+use super::journal::{JournalAction, JournalSection, JournalStatus};
 use super::state::{
-    AlignToWpChange, AnimationChange, AttackChange, BS_STAND, ClearAiQueueChange, DialogChoice,
-    DialogLine, GotoNpcChange, ITEM_MAINFLAG_ARMOR, ImportCallState, InventoryGain,
-    MobRoutineEntry, OverlayRequest, PassivePerception, ProcessInfosChange, RoutineEntry,
-    RoutineExchange, SetGameTime, StandUpChange, StartStateChange, TurnToNpcChange,
-    UseItemStateChange, UseMobChange, WaitChange, WeaponKind, WeaponMode, current_body_state,
+    BS_STAND, DialogChoice, DialogLine, ITEM_MAINFLAG_ARMOR, ImportCallState, MobRoutineEntry,
+    OverlayRequest, RoutineEntry, RoutineExchange, WeaponKind, WeaponMode, current_body_state,
     has_body_flag,
 };
 use super::string_value::StringCanon;
@@ -13,6 +10,7 @@ use super::symbol_id::InstanceId;
 use crate::common::to_zengin_units;
 use bevy::log::warn;
 use bevy::math::Vec3;
+use zengin_sim::ScriptOutput;
 
 /// `ATT_HOSTILE` script constant, the default guild attitude.
 pub const ATT_HOSTILE: i32 = 0;

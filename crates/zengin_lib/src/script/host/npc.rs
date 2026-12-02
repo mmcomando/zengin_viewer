@@ -69,7 +69,7 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
         }
         self.npc_state_mut(to).inventory.create(item, count);
         if self.player_instance == Some(to) {
-            self.messages.inventory_gains.send(InventoryGain {
+            self.output.send(ScriptOutput::InventoryGain {
                 npc: to,
                 item,
                 count,
@@ -164,7 +164,7 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
             });
             if !dead {
                 self.pending.npc_deaths.entry(npc).or_insert(killer);
-                self.messages.signals.mark_npc_deaths();
+                self.output.signals().mark_npc_deaths();
             }
         }
     }
@@ -430,9 +430,8 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
             return;
         };
         bevy::log::debug!("Npc_ClearAIQueue npc({})", npc.value());
-        self.messages
-            .clear_ai_queue
-            .send(ClearAiQueueChange { instance_id: npc });
+        self.output
+            .send(ScriptOutput::ClearAiQueue { instance_id: npc });
     }
     /// Knowledge is gained when a dialog root is played.
     fn npc_knowsinfo(&mut self, npc: i32, info: i32) -> i32 {
@@ -580,7 +579,7 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
             instance_id: npc,
             routine_name: name,
         });
-        self.messages.signals.mark_routine_exchanges();
+        self.output.signals().mark_routine_exchanges();
     }
     /// Senses interval of the npc's perception scans in seconds.
     fn npc_setperctime(&mut self, npc: i32, time: i32) {
@@ -640,7 +639,7 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
             return;
         };
         let victim = self.symbol_table.instance(victim);
-        self.messages.passive_perception.send(PassivePerception {
+        self.output.send(ScriptOutput::PassivePerception {
             source: npc,
             other,
             victim,

@@ -1,7 +1,8 @@
 use crate::AppState;
 use crate::script::async_runtime::ScriptFlowRuntime;
+use crate::script::output::ScriptOutputHandle;
 use crate::script::protocol_bridge::SimConnection;
-use crate::script::state::{ScriptClock, ScriptMessages};
+use crate::script::state::ScriptClock;
 use crate::script::string_value::StringCanon;
 use crate::script::worker::ScriptCallWorker;
 use crate::world_spawn::ItemSymbolIds;
@@ -56,9 +57,8 @@ fn initialize_game_script(world: &mut World) {
         return;
     }
     info!("Load game script");
-    let messages = world.resource::<ScriptMessages>().clone();
-    let runtime_messages = messages.clone();
-    let script = load_gothic_script_manager(messages);
+    let output = world.resource::<ScriptOutputHandle>().clone();
+    let script = load_gothic_script_manager(output.clone());
     world.insert_resource(ItemSymbolIds(script.item_symbol_ids()));
     world.insert_resource(ScriptResource::from_manager(script));
     let worker = {
@@ -74,11 +74,7 @@ fn initialize_game_script(world: &mut World) {
         },
         SimConnection::effect_sender,
     );
-    world.insert_resource(ScriptFlowRuntime::spawn(
-        worker_handle,
-        runtime_messages,
-        effects,
-    ));
+    world.insert_resource(ScriptFlowRuntime::spawn(worker_handle, output, effects));
     world.insert_resource(load_fight_ai_tables());
     world.insert_resource(load_dialog_texts());
 }
@@ -213,10 +209,10 @@ fn shutdown_script_call_worker(
 /// Loads the compiled script and its global instance data. World-specific
 /// script entry points run on world load, see [`ScriptManager::load_world`].
 #[allow(clippy::cognitive_complexity)]
-fn load_gothic_script_manager(messages: ScriptMessages) -> ScriptManager {
+fn load_gothic_script_manager(output: ScriptOutputHandle) -> ScriptManager {
     let script_path = gothic_dat_path();
     let cached_wasm_path = wasm_cache_path("gothic.script.wasm");
-    let mut script = ScriptManager::from_file_cached(&script_path, &cached_wasm_path, messages);
+    let mut script = ScriptManager::from_file_cached(&script_path, &cached_wasm_path, output);
 
     // Load the symbol table before any script runs, host calls made during
     // initialization already verify typed symbol ids

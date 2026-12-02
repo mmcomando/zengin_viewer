@@ -1,7 +1,7 @@
 use crate::common::gothic_dat_path;
 use crate::script::bindings::exports::mmcomando::zengine_scripts::manage::SymbolKind;
 use crate::script::manager::ScriptManager;
-use crate::script::state::ScriptMessages;
+use crate::script::output::ScriptOutputHandle;
 use crate::script::symbol_id::FunctionId;
 use crate::script::symbol_id::InstanceId;
 use crate::script::symbol_id::SymbolId;
@@ -18,7 +18,7 @@ const DEBUG_ID: u32 = 11145;
 fn debug_zengin_scripts() {
     let script_path = gothic_dat_path();
     let wasm_bytes = convert_daedalus_script(&script_path);
-    let mut executor = ScriptManager::new(&wasm_bytes, ScriptMessages::default());
+    let mut executor = ScriptManager::new(&wasm_bytes, ScriptOutputHandle::default());
     executor.load_symbol_table();
 
     let init_function_id = executor
@@ -81,7 +81,7 @@ fn debug_zengin_scripts() {
 fn debug_exchange_routine() {
     let script_path = gothic_dat_path();
     let wasm_bytes = convert_daedalus_script(&script_path);
-    let mut executor = ScriptManager::new(&wasm_bytes, ScriptMessages::default());
+    let mut executor = ScriptManager::new(&wasm_bytes, ScriptOutputHandle::default());
     executor.load_symbol_table();
 
     let symbol = executor.get_symbol_id("none_100_xardas");
@@ -113,7 +113,7 @@ fn debug_exchange_routine() {
 fn debug_npc_copy_save_restore() {
     let script_path = gothic_dat_path();
     let wasm_bytes = convert_daedalus_script(&script_path);
-    let mut executor = ScriptManager::new(&wasm_bytes, ScriptMessages::default());
+    let mut executor = ScriptManager::new(&wasm_bytes, ScriptOutputHandle::default());
     executor.load_symbol_table();
 
     let source = executor
@@ -145,7 +145,7 @@ fn debug_npc_copy_save_restore() {
         "object typed words are saved in the instances section"
     );
 
-    let mut restored = ScriptManager::new(&wasm_bytes, ScriptMessages::default());
+    let mut restored = ScriptManager::new(&wasm_bytes, ScriptOutputHandle::default());
     restored.load_symbol_table();
     restored.insert_saved_objects(&snapshot.instances);
     restored.restore_saved_object_values(&snapshot.instances);
@@ -171,7 +171,7 @@ fn debug_npc_copy_save_restore() {
 fn debug_npc_hitpoints() {
     let script_path = gothic_dat_path();
     let wasm_bytes = convert_daedalus_script(&script_path);
-    let mut executor = ScriptManager::new(&wasm_bytes, ScriptMessages::default());
+    let mut executor = ScriptManager::new(&wasm_bytes, ScriptOutputHandle::default());
     executor.load_symbol_table();
 
     for name in ["pc_hero", "vlk_449_lares"] {
@@ -225,10 +225,7 @@ fn debug_npc_routine(executor: &mut ScriptManager, npc_id: InstanceId) {
     let functions = executor.resolve_routine_functions(state_fn);
     executor.call_routine_start(npc_id, functions);
     let ended = executor.call_routine_loop(npc_id, functions);
-    println!(
-        "animation changes: {:?}, loop ended: {ended}",
-        executor.messages().animation.take()
-    );
+    println!("loop ended: {ended}");
 }
 
 /// Documents why the player uses the `pc_hero` instance: the `hero` instance
@@ -239,7 +236,7 @@ fn debug_npc_routine(executor: &mut ScriptManager, npc_id: InstanceId) {
 fn debug_player_instance_hitpoints() {
     let script_path = gothic_dat_path();
     let wasm_bytes = convert_daedalus_script(&script_path);
-    let mut executor = ScriptManager::new(&wasm_bytes, ScriptMessages::default());
+    let mut executor = ScriptManager::new(&wasm_bytes, ScriptOutputHandle::default());
     executor.load_symbol_table();
 
     let Some(npc) = executor.symbol_object("pc_hero") else {

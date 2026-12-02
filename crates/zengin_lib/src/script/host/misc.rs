@@ -69,7 +69,7 @@ impl mmcomando::zengine_scripts::misc_scripts::Host for ImportCallState {
         };
         self.npc_state_mut(npc).inventory.create(item, count);
         if self.player_instance == Some(npc) {
-            self.messages.inventory_gains.send(InventoryGain {
+            self.output.send(ScriptOutput::InventoryGain {
                 npc,
                 item,
                 count,

@@ -11,7 +11,7 @@ use bevy::log::{error, info, warn};
 use bevy::prelude::{Resource, World};
 
 use super::manager::{ScriptManager, wasm_cache_path};
-use super::state::ScriptMessages;
+use super::output::ScriptOutputHandle;
 use super::symbol_id::{FunctionId, InstanceId, StringId};
 use crate::common::gothic2_dir;
 use daedalus_typed::{
@@ -110,7 +110,7 @@ impl MenuScriptResource {
 
         let cache_path = wasm_cache_path("menu.script.wasm");
         let mut script =
-            ScriptManager::from_file_cached(&path, &cache_path, ScriptMessages::default());
+            ScriptManager::from_file_cached(&path, &cache_path, ScriptOutputHandle::default());
         script.load_symbol_table();
         info!("Loaded menu script {}", path.display());
         Some(Self {

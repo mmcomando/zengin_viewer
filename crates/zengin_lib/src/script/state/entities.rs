@@ -15,14 +15,14 @@ impl ImportCallState {
     /// Records the npc as changed and wakes the ECS drain.
     pub fn mark_npc_changed(&mut self, instance: InstanceId) {
         if self.pending.npc_changed.insert(instance) {
-            self.messages.signals.mark_npc_changed();
+            self.output.signals().mark_npc_changed();
         }
     }
 
     /// Records the item as changed and wakes the ECS drain.
     pub fn mark_item_changed(&mut self, instance: InstanceId) {
         if self.pending.item_changed.insert(instance) {
-            self.messages.signals.mark_item_changed();
+            self.output.signals().mark_item_changed();
         }
     }
 

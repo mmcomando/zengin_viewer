@@ -1,11 +1,9 @@
 #![allow(clippy::multiple_inherent_impl)]
 
 use super::*;
-use crate::SpawnFromSavedObject;
 use crate::common::to_world_units;
-use crate::save::format::SavedObjectBuilder;
-use bevy::prelude::Transform;
 use dev_util::warn_unimplemented;
+use zengin_sim::{ScriptOutput, SpawnRequest};
 
 impl mmcomando::zengine_scripts::wld_scripts::Host for ImportCallState {
     fn wld_insertnpc(&mut self, npc_index: i32, waypoint_string_id: i32) {
@@ -27,13 +25,10 @@ impl mmcomando::zengine_scripts::wld_scripts::Host for ImportCallState {
         // routine state start updates it to the active routine waypoint later.
         self.typed
             .set_npc_waypoint(object.value() as u32, Some(waypoint_string_id));
-        self.messages.spawn_objects.send(SpawnFromSavedObject {
-            object: SavedObjectBuilder::new(Transform::IDENTITY)
-                .spawn_at_place(place.as_str().to_string())
-                .npc(object)
-                .build(),
-            residency: None,
-        });
+        self.output.send(ScriptOutput::Spawn(SpawnRequest::Npc {
+            instance: object,
+            spawn_at_place: place.as_str().to_string(),
+        }));
     }
     fn wld_insertitem(&mut self, item_index: i32, waypoint_string_id: i32) {
         let Some(item) = self.symbol_table.instance(item_index) else {
@@ -48,13 +43,10 @@ impl mmcomando::zengine_scripts::wld_scripts::Host for ImportCallState {
         let Some(place) = self.get_canon_string(waypoint_string_id) else {
             return;
         };
-        self.messages.spawn_objects.send(SpawnFromSavedObject {
-            object: SavedObjectBuilder::new(Transform::IDENTITY)
-                .spawn_at_place(place.as_str().to_string())
-                .item(item)
-                .build(),
-            residency: None,
-        });
+        self.output.send(ScriptOutput::Spawn(SpawnRequest::Item {
+            instance: item,
+            spawn_at_place: place.as_str().to_string(),
+        }));
     }
     fake_impl!(wld_detectitem(_0, _1) -> i32);
     fake_impl!(wld_detectplayer(_0) -> i32);
@@ -139,7 +131,7 @@ impl mmcomando::zengine_scripts::wld_scripts::Host for ImportCallState {
     fake_impl!(wld_israining() -> i32);
     /// Moves the world clock to the next occurrence of `hour:minute`.
     fn wld_settime(&mut self, hour: i32, minute: i32) {
-        self.messages.game_time.send(SetGameTime { hour, minute });
+        self.output.send(ScriptOutput::SetGameTime { hour, minute });
     }
     fake_impl!(wld_spawnnpcrange(_0, _1, _2, _3));
     fake_impl!(wld_playeffect(_0, _1, _2, _3, _4, _5, _6));

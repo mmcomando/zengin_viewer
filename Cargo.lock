@@ -9437,6 +9437,7 @@ name = "zengin_sim"
 version = "0.1.0"
 dependencies = [
  "daedalus_typed",
+ "glam 0.33.12",
  "serde",
  "zengin_protocol",
 ]

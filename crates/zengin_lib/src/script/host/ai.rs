@@ -12,7 +12,7 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
         let Some(ani) = self.get_show_string(ani_id) else {
             return;
         };
-        self.messages.animation.send(AnimationChange {
+        self.output.send(ScriptOutput::Animation {
             instance_id: npc_index,
             animation: StringCanon::new(ani.string()),
         });
@@ -27,7 +27,7 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
         let Some(ani) = self.get_show_string(ani_id) else {
             return;
         };
-        self.messages.animation.send(AnimationChange {
+        self.output.send(ScriptOutput::Animation {
             instance_id: npc_index,
             animation: StringCanon::new(ani.string()),
         });
@@ -65,7 +65,7 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
         let Some(mob) = self.get_show_string(mob_name_id) else {
             return 0;
         };
-        self.messages.use_mob.send(UseMobChange {
+        self.output.send(ScriptOutput::UseMob {
             instance_id: npc_index,
             mob_name: StringCanon::new(mob.string()),
             state,
@@ -74,7 +74,7 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
     }
     fn ai_stopprocessinfos(&mut self, _npc: i32) {
         self.close_dialog = true;
-        self.messages.signals.mark_close_dialog();
+        self.output.signals().mark_close_dialog();
     }
     fn ai_printscreen(
         &mut self,
@@ -120,7 +120,7 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
         //     "AI_StartState npc({}) other({other:?})",
         //     npc.value()
         // );
-        self.messages.start_state.send(StartStateChange {
+        self.output.send(ScriptOutput::StartState {
             instance_id: npc,
             state: state_fn,
             other,
@@ -152,7 +152,7 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
             return;
         }
         let milliseconds = (seconds * 1000.0).min(i32::MAX as f32) as i32;
-        self.messages.wait.send(WaitChange {
+        self.output.send(ScriptOutput::Wait {
             instance_id: npc,
             milliseconds,
         });
@@ -166,7 +166,7 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
         if milliseconds <= 0 {
             return;
         }
-        self.messages.wait.send(WaitChange {
+        self.output.send(ScriptOutput::Wait {
             instance_id: npc,
             milliseconds,
         });
@@ -177,9 +177,8 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
         let Some(npc) = self.symbol_table.instance(npc) else {
             return;
         };
-        self.messages
-            .align_to_wp
-            .send(AlignToWpChange { instance_id: npc });
+        self.output
+            .send(ScriptOutput::AlignToWaypoint { instance_id: npc });
     }
     /// Stores the walk mode (`0` run, `1` walk, `2` sneak). Bit `0x80` is the
     /// weapon flag in the script constants and is masked out; other modes are
@@ -218,7 +217,7 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
         if npc == target {
             return;
         }
-        self.messages.goto_npc.send(GotoNpcChange {
+        self.output.send(ScriptOutput::GotoNpc {
             instance_id: npc,
             target,
         });
@@ -254,9 +253,7 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
             );
             return;
         };
-        self.messages
-            .process_infos
-            .send(ProcessInfosChange { npc, other });
+        self.output.send(ScriptOutput::ProcessInfos { npc, other });
         bevy::log::debug!(
             "AI_ProcessInfos npc({}) other({})",
             npc.value(),
@@ -307,7 +304,7 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
         let Some(target) = self.symbol_table.instance(target) else {
             return;
         };
-        self.messages.turn_to_npc.send(TurnToNpcChange {
+        self.output.send(ScriptOutput::TurnToNpc {
             instance_id: npc,
             target,
         });
@@ -371,7 +368,7 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
             npc.value(),
             target.value()
         );
-        self.messages.attack.send(AttackChange {
+        self.output.send(ScriptOutput::Attack {
             instance_id: npc,
             target,
         });
@@ -407,7 +404,7 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
             );
             return;
         };
-        self.messages.use_item_state.send(UseItemStateChange {
+        self.output.send(ScriptOutput::UseItemState {
             instance_id: npc,
             item,
             scheme: StringCanon::new(scheme.string()),
@@ -445,9 +442,7 @@ impl ImportCallState {
             return;
         }
         self.npc_state_mut(npc).live.body_state = None;
-        self.messages
-            .stand_up
-            .send(StandUpChange { instance_id: npc });
+        self.output.send(ScriptOutput::StandUp { instance_id: npc });
     }
 
     /// Highest total damage melee weapon in the npc's inventory. Ties are

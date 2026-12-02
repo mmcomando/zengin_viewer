@@ -67,7 +67,7 @@ impl ImportCallState {
         };
         self.assign_freepoint(npc_id, &point_name);
         bevy::log::debug!("npc({npc}) AI_GotoFP freepoint({point_name})");
-        self.messages.goto_fp.send(GotoFpChange {
+        self.output.send(ScriptOutput::GotoFreepoint {
             instance_id: npc_id,
             point_name: StringCanon::new(point_name),
         });

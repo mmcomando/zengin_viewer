@@ -3,6 +3,8 @@
 //! messages and the matching `apply_*` systems turn them into component changes
 //! on the affected entities.
 
+use std::sync::Arc;
+
 use bevy::prelude::*;
 
 use crate::AppState;
@@ -28,11 +30,12 @@ use crate::script::control::{ScriptControlInbox, handle_sim_control};
 use crate::script::journal::{
     JournalAction, JournalChange, JournalSection, JournalStatus, RefreshJournalTopics,
 };
+use crate::script::output::{BevyScriptOutput, ScriptOutputHandle};
 use crate::script::protocol_bridge::{SimConnection, SimEffects, pump_sim_effects};
 use crate::script::state::{
     AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
     EquipmentHandles, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged,
-    ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged, NpcFlowCommand, OverlayChange,
+    ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged, NpcFlowMessage, OverlayChange,
     OverlayRequest, PassivePerception, PrintLine, ProcessInfosChange, RoutineEntry, ScreenMessage,
     ScriptMessages, ScriptSignals, ScriptSound, SetGameTime, StandUpChange, StartStateChange,
     SvmLine, TALENTS_MAX, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
@@ -87,10 +90,13 @@ impl Plugin for ScriptBridgePlugin {
             refresh_journal_topics: app.add_external_message::<RefreshJournalTopics>(),
             game_time: app.add_external_message::<SetGameTime>(),
 
-            npc_flow: app.add_external_message::<NpcFlowCommand>(),
+            npc_flow: app.add_external_message::<NpcFlowMessage>(),
 
             signals: ScriptSignals::default(),
         };
+        app.insert_resource(ScriptOutputHandle::new(Arc::new(BevyScriptOutput::new(
+            messages.clone(),
+        ))));
         app.insert_resource(messages);
 
         app.add_message::<NpcChanged>();

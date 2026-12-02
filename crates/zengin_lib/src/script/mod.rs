@@ -1,4 +1,5 @@
 pub(crate) mod async_runtime;
+pub(crate) mod bevy_messages;
 pub(crate) mod bindings;
 pub(crate) mod bridge;
 pub(crate) mod component;
@@ -12,6 +13,7 @@ pub(crate) mod manager;
     reason = "menu fields are filled in as the menu screens are wired"
 )]
 pub(crate) mod menu;
+pub(crate) mod output;
 pub(crate) mod protocol_bridge;
 pub(crate) mod runtime_systems;
 pub use daedalus_typed::{

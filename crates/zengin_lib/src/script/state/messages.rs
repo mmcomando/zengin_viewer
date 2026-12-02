@@ -19,31 +19,11 @@ pub struct RoutineExchange {
 }
 
 pub use zengin_protocol::ActionCommand;
+pub use zengin_sim::NpcFlowCommand;
 
-/// Command from an npc flow to the ECS.
+/// Bevy message wrapper of the sim's flow command.
 #[derive(Debug, Clone, PartialEq, Message)]
-pub enum NpcFlowCommand {
-    /// The flow started a routine or AI state.
-    StateStarted {
-        instance: InstanceId,
-        ai_state: bool,
-        state: FunctionId,
-    },
-    /// The flow ended its state and is now dormant.
-    StateEnded { instance: InstanceId },
-    /// The flow stopped entirely (death or cancelled).
-    FlowStopped { instance: InstanceId },
-    /// The start hook's script calls completed.
-    FlushActions { instance: InstanceId, request: u64 },
-    /// Runs one action on the elected entity of `instance`.
-    BeginAction {
-        instance: InstanceId,
-        seq: u64,
-        action: ActionCommand,
-    },
-    /// Cancels the action with this sequence number.
-    CancelAction { instance: InstanceId, seq: u64 },
-}
+pub struct NpcFlowMessage(pub NpcFlowCommand);
 
 /// Signal that a script requested `Wld_SetTime`: move the world clock to the
 /// next occurrence of `hour:minute`. Hours past 24 are used by the scripts

@@ -17,8 +17,8 @@ use crate::script::async_runtime::{ActionCommand, NpcEvent, ScriptFlowRuntime};
 use crate::script::bridge::ScriptOutputFlush;
 use crate::script::state::{
     AlignToWpChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange, GotoNpcChange,
-    NpcFlowCommand, RoutineEntry, StandUpChange, StartStateChange, UseItemStateChange,
-    UseMobChange, WaitChange,
+    NpcFlowCommand, NpcFlowMessage, RoutineEntry, StandUpChange, StartStateChange,
+    UseItemStateChange, UseMobChange, WaitChange,
 };
 use crate::script::string_value::StringCanon;
 use crate::script::symbol_id::{FunctionId, InstanceId};
@@ -367,7 +367,7 @@ fn forward_ai_commands(
 
 fn handle_npc_flow_commands(
     mut commands: Commands,
-    mut received: MessageReader<NpcFlowCommand>,
+    mut received: MessageReader<NpcFlowMessage>,
     mut registry: ResMut<NpcFlowRegistry>,
     mut tracker: ResMut<NpcFlowActionTracker>,
     index: Res<InstanceIndex>,
@@ -377,8 +377,8 @@ fn handle_npc_flow_commands(
     let Some(runtime) = runtime else {
         return;
     };
-    for command in received.read() {
-        match command {
+    for message in received.read() {
+        match &message.0 {
             NpcFlowCommand::StateStarted {
                 instance,
                 ai_state,

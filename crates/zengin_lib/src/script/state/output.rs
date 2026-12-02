@@ -11,7 +11,7 @@ impl ImportCallState {
         let Some(text) = self.get_string_non_0(msg_id.value()) else {
             return;
         };
-        self.messages.print_lines.send(PrintLine { text });
+        self.output.send(ScriptOutput::PrintLine(text));
     }
 
     /// Queues an on-screen message for the ECS bridge, empty messages are
@@ -24,7 +24,7 @@ impl ImportCallState {
         let Some(text) = self.get_string_non_0(msg_id.value()) else {
             return;
         };
-        self.messages.screen_messages.send(ScreenMessage {
+        self.output.send(ScriptOutput::ScreenMessage {
             text,
             x,
             y,
@@ -44,7 +44,7 @@ impl ImportCallState {
             warn!("Sound: name({sound}) has no content");
             return;
         };
-        self.messages.sounds.send(ScriptSound {
+        self.output.send(ScriptOutput::Sound {
             name: name.to_uppercase(),
             position,
         });
@@ -90,7 +90,7 @@ impl ImportCallState {
             return;
         };
         let position = self.npc_state(npc).and_then(|state| state.live.position);
-        self.messages.svm.send(SvmLine {
+        self.output.send(ScriptOutput::SvmLine {
             speaker: npc,
             sound,
             position,
@@ -149,7 +149,7 @@ impl ImportCallState {
             sound,
             time_ms,
         });
-        self.messages.signals.mark_chapter_intro();
+        self.output.signals().mark_chapter_intro();
     }
 
     /// Content of a string argument of `IntroduceChapter`, `None` when the id

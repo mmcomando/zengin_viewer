@@ -10,7 +10,7 @@ impl mmcomando::zengine_scripts::log_scripts::Host for ImportCallState {
             return;
         };
         if self.journal.create_topic(topic.clone(), section) {
-            self.messages.journal_changes.send(JournalChange {
+            self.output.send(ScriptOutput::JournalChange {
                 topic,
                 action: JournalAction::Created { section },
             });
@@ -25,7 +25,7 @@ impl mmcomando::zengine_scripts::log_scripts::Host for ImportCallState {
             return;
         };
         if self.journal.add_entry(&topic, entry.clone()) {
-            self.messages.journal_changes.send(JournalChange {
+            self.output.send(ScriptOutput::JournalChange {
                 topic,
                 action: JournalAction::Entry(entry),
             });
@@ -40,7 +40,7 @@ impl mmcomando::zengine_scripts::log_scripts::Host for ImportCallState {
             return;
         };
         if self.journal.set_topic_status(&topic, status) {
-            self.messages.journal_changes.send(JournalChange {
+            self.output.send(ScriptOutput::JournalChange {
                 topic,
                 action: JournalAction::Status(status),
             });

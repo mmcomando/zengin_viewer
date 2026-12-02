@@ -4,9 +4,10 @@ use std::sync::{Arc, RwLock, RwLockReadGuard, RwLockWriteGuard};
 use bevy::math::Vec3;
 
 use super::super::journal::{JournalManager, JournalTopic};
+use super::super::output::ScriptOutputHandle;
 use super::super::state::{
     ChapterIntro, DialogLine, ItemRuntime, LoadedState, NpcRuntime, PendingChanges,
-    RoutineExchange, ScriptClock, ScriptMessages,
+    RoutineExchange, ScriptClock,
 };
 use super::super::symbol_id::{InstanceId, NpcObjectId};
 
@@ -81,15 +82,16 @@ impl super::ScriptManager {
         &mut self.store.data_mut().pending
     }
 
-    pub fn messages(&mut self) -> &mut ScriptMessages {
-        &mut self.store.data_mut().messages
+    /// Output port shared with the world.
+    pub fn output(&self) -> &ScriptOutputHandle {
+        &self.store.data().output
     }
 
     /// Drops every pending change recorded so far. Used after a save restore to
     /// keep initialization/`init_*` side effects away from the ECS.
     pub fn clear_pending_changes(&mut self) {
         *self.pending_changes() = PendingChanges::default();
-        self.messages().clear();
+        self.output().clear();
     }
 
     /// Lines only: sub dialog choices belong to their info and are cleared only

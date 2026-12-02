@@ -11,11 +11,17 @@
 
 mod inventory;
 mod journal;
+mod output;
+mod signals;
 mod string_value;
 mod symbol_id;
 
 pub use inventory::Inventory;
 pub use journal::{JournalAction, JournalManager, JournalSection, JournalStatus, JournalTopic};
+pub use output::{
+    NpcFlowCommand, NullScriptOutput, OverlayRequest, ScriptOutput, ScriptOutputPort, SpawnRequest,
+};
+pub use signals::ScriptSignals;
 pub use string_value::{ShowString, StringCanon};
 pub use symbol_id::{
     FunctionId, InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, NpcSymbolId, StringId,
