@@ -73,6 +73,7 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
                 npc: to,
                 item,
                 count,
+                display_name: self.inventory_display_name(item),
             });
         }
     }

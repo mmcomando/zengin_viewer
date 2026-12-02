@@ -3,7 +3,7 @@ use super::*;
 use dev_util::{ResidencyHandle, RoughPositionXZ, StreamingProxy};
 
 use crate::{
-    ItemHandle, ResidencyBoost, ResidencyManagedMarker, ResidencyMovingMarker,
+    ResidencyBoost, ResidencyManagedMarker, ResidencyMovingMarker,
     resources::SKINNED_MESH_BOUNDS_MARGIN,
 };
 
@@ -69,7 +69,6 @@ pub(crate) fn spawn_player_entities(
     mut requests: MessageReader<SpawnPlayer>,
     mut commands: Commands,
     scripts: Res<ScriptResource>,
-    mut instance_index: ResMut<InstanceIndex>,
     players: Query<(), With<PlayerCharacter>>,
 ) {
     let _perf = perf_debug!();
@@ -80,12 +79,7 @@ pub(crate) fn spawn_player_entities(
             continue;
         }
         let mut script = scripts.lock_script();
-        spawn_player(
-            &mut commands,
-            &mut script,
-            &mut instance_index,
-            request.transform,
-        );
+        spawn_player(&mut commands, &mut script, request.transform);
         player_exists = true;
         info!("Spawned the player character on request");
     }
@@ -221,11 +215,8 @@ fn spawn_world_data(
 
     println!("\n-----CALL WORLD SCRIPTS-----\n");
     if let Some(save) = restore {
-        let (npc_handles, item_handles) =
-            gothic_script.restore_world_from_save(world_name, &save.script);
+        gothic_script.restore_world_from_save(world_name, &save.script);
         instance_index.clear();
-        instance_index.replace_npc_handles(npc_handles);
-        instance_index.replace_item_handles(item_handles);
     } else {
         gothic_script.load_world(world_name, clean_spawn);
     }
@@ -530,8 +521,7 @@ fn init_named_models(
 fn spawn_player(
     commands: &mut Commands,
     gothic_script: &mut ScriptManager,
-    instance_index: &mut InstanceIndex,
-    player_transform: Option<Transform>,
+    transform: Option<Transform>,
 ) {
     let player_instance = gothic_script
         .symbol_object("pc_hero")
@@ -544,7 +534,6 @@ fn spawn_player(
         );
         return;
     };
-    instance_index.insert_npc_handle(handle.clone());
     let talent_overlay = crate::script::bridge::talent_overlay_for_handle(&handle);
 
     let capsule_center = Vec3::Y * PLAYER_MODEL_ROOT_TO_CAPSULE_CENTER;
@@ -564,7 +553,7 @@ fn spawn_player(
             Collider::capsule(0.3, 1.2),
         )]),
         TransformInterpolation,
-        player_transform.unwrap_or_else(default_player_transform),
+        transform.unwrap_or_else(default_player_transform),
         PlayerCharacter,
         GameNpc::new(handle),
         PlayerMeleeCombo::default(),
@@ -615,10 +604,6 @@ struct NpcSpawnScript {
     /// Script combat/perception values mirrored for ECS systems.
     script_stats: NpcScriptStats,
     location_name: Option<StringCanon>,
-    /// Handles of the items equipped at spawn. Registering them in the
-    /// `InstanceIndex` lets the armor/weapon sync resolve them before the item
-    /// change drain has run.
-    equipped_items: Vec<ItemHandle>,
 }
 
 fn npc_spawn_script_data(
@@ -641,7 +626,7 @@ fn npc_spawn_script_data(
     let location_name = spawn.location_name.as_deref().map(StringCanon::new);
     let handle = script.npc_handle(spawn.instance_id)?;
     script.ensure_npc_routine(spawn.instance_id);
-    let (mut spawn_data, equipped_ids) = {
+    let spawn_data = {
         let state = script.get_loaded_state();
         let key = crate::script::symbol_id::NpcObjectId::from_instance(spawn.instance_id)?;
         let instance = state.npc_instances.get(&key)?;
@@ -655,7 +640,7 @@ fn npc_spawn_script_data(
             .npc(spawn.instance_id.value().cast_unsigned());
         let (fight_tactic, senses_range) =
             typed.map_or((0, 0.0), |npc| (npc.fight_tactic, npc.senses_range as f32));
-        let data = NpcSpawnScript {
+        NpcSpawnScript {
             symbol_name,
             display_name,
             spawn_name,
@@ -674,20 +659,8 @@ fn npc_spawn_script_data(
             routine_entry: instance.get_routine_entry(minutes_of_day).cloned(),
             routine_schedule: instance.routine.entries.clone(),
             location_name,
-            equipped_items: Vec::new(),
-        };
-        let equipped = [
-            instance.equipment.melee,
-            instance.equipment.ranged,
-            instance.equipment.armor,
-        ];
-        (data, equipped)
+        }
     };
-    spawn_data.equipped_items = equipped_ids
-        .into_iter()
-        .flatten()
-        .filter_map(|item| script.item_handle(item.instance()))
-        .collect();
     Some(spawn_data)
 }
 
@@ -706,7 +679,6 @@ pub(crate) fn spawn_npc_entities(
     way_points: Res<WayPoints>,
     spots: Res<Spots>,
     game_time: Res<GameTime>,
-    mut instance_index: ResMut<InstanceIndex>,
     npc_filter: Res<NpcSpawnNameFilter>,
     position_filter: Res<SpawnPositionFilter>,
 ) {
@@ -717,10 +689,7 @@ pub(crate) fn spawn_npc_entities(
             warn!("No instance state for npc({}) spawn", spawn.instance_id);
             continue;
         };
-        instance_index.insert_npc_handle(script.handle.clone());
-        for handle in &script.equipped_items {
-            instance_index.insert_item_handle(handle.clone());
-        }
+
         if !npc_filter.allows(&script.symbol_name, script.display_name.as_deref()) {
             debug!(
                 "Skipping npc({}) {} spawn, filtered by name",
@@ -855,7 +824,6 @@ pub(crate) fn spawn_item_entities(
     asset_server: Res<AssetServer>,
     gothic_scripts: ResMut<ScriptResource>,
     vfs: Res<ZenginVfs>,
-    mut instance_index: ResMut<InstanceIndex>,
     position_filter: Res<SpawnPositionFilter>,
 ) {
     let _perf = perf_debug!();
@@ -886,7 +854,6 @@ pub(crate) fn spawn_item_entities(
             );
             continue;
         };
-        instance_index.insert_item_handle(handle.clone());
         let Some(model) = item_model_path(&gothic_scripts, &vfs, object) else {
             warn_once!("No mesh path for item({})", spawn.instance_id);
             continue;

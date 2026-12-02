@@ -8,7 +8,7 @@ use std::hash::Hash;
 use bevy::prelude::*;
 
 use crate::script::symbol_id::{InstanceId, ItemObjectId, NpcObjectId};
-use crate::{GameItem, GameNpc, ItemHandle, NpcHandle};
+use crate::{GameItem, GameNpc};
 use dev_util::perf_debug;
 
 pub struct InstanceIndexPlugin;
@@ -74,15 +74,12 @@ impl<Id: Copy + Eq + Hash> EntityIndex<Id> {
 }
 
 /// Two-way index of every npc and item instance entity, kept in sync from the
-/// ECS add/change/remove of [`GameNpc`] and [`GameItem`]. It also owns the shared
-/// npc handles, so an instance id resolves to both its data and its entities
-/// with one lookup.
+/// ECS add/change/remove of [`GameNpc`] and [`GameItem`]. It maps ids to
+/// entities only; shared handles stay on the script side.
 #[derive(Resource, Default)]
 pub struct InstanceIndex {
     npcs: EntityIndex<NpcObjectId>,
     items: EntityIndex<ItemObjectId>,
-    npc_handles: HashMap<NpcObjectId, NpcHandle>,
-    item_handles: HashMap<ItemObjectId, ItemHandle>,
 }
 
 impl InstanceIndex {
@@ -91,8 +88,6 @@ impl InstanceIndex {
     pub fn clear(&mut self) {
         self.npcs = EntityIndex::default();
         self.items = EntityIndex::default();
-        self.npc_handles.clear();
-        self.item_handles.clear();
     }
 
     /// Entities carrying the given npc instance id.
@@ -109,59 +104,6 @@ impl InstanceIndex {
             return &[];
         };
         self.items.entities(id)
-    }
-
-    /// Shared handle of the given npc instance, `None` before the script has
-    /// created its handle.
-    pub fn npc_handle(&self, id: InstanceId) -> Option<&NpcHandle> {
-        self.npc_handles.get(&NpcObjectId::from_instance(id)?)
-    }
-
-    /// All shared npc handles, including instances without a spawned entity.
-    #[allow(dead_code)] // kept for the upcoming dead-state computation
-    pub fn npc_handles(&self) -> impl Iterator<Item = &NpcHandle> {
-        self.npc_handles.values()
-    }
-
-    /// Registers a shared npc handle, replacing an older handle of the same
-    /// instance.
-    pub fn insert_npc_handle(&mut self, handle: NpcHandle) {
-        self.npc_handles.insert(handle.object_id(), handle);
-    }
-
-    /// Registers the handles created by a script load, replacing any handles
-    /// left over from a previous script instance.
-    pub fn replace_npc_handles(&mut self, handles: impl IntoIterator<Item = NpcHandle>) {
-        self.npc_handles.clear();
-        self.insert_npc_handles(handles);
-    }
-
-    /// Registers the handles created by a script load.
-    pub fn insert_npc_handles(&mut self, handles: impl IntoIterator<Item = NpcHandle>) {
-        for handle in handles {
-            self.insert_npc_handle(handle);
-        }
-    }
-
-    /// Shared handle of the given item instance, `None` before the script has
-    /// created its handle.
-    pub fn item_handle(&self, id: InstanceId) -> Option<&ItemHandle> {
-        self.item_handles.get(&ItemObjectId::from_instance(id)?)
-    }
-
-    /// Registers a shared item handle, replacing an older handle of the same
-    /// instance.
-    pub fn insert_item_handle(&mut self, handle: ItemHandle) {
-        self.item_handles.insert(handle.object_id(), handle);
-    }
-
-    /// Registers the item handles created by a script load, replacing any
-    /// handles left over from a previous script instance.
-    pub fn replace_item_handles(&mut self, handles: impl IntoIterator<Item = ItemHandle>) {
-        self.item_handles.clear();
-        for handle in handles {
-            self.insert_item_handle(handle);
-        }
     }
 }
 

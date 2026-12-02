@@ -69,9 +69,12 @@ impl mmcomando::zengine_scripts::misc_scripts::Host for ImportCallState {
         };
         self.npc_state_mut(npc).inventory.create(item, count);
         if self.player_instance == Some(npc) {
-            self.messages
-                .inventory_gains
-                .send(InventoryGain { npc, item, count });
+            self.messages.inventory_gains.send(InventoryGain {
+                npc,
+                item,
+                count,
+                display_name: self.inventory_display_name(item),
+            });
         }
     }
     /// Records the item equipped on the npc; the mesh is attached by an ECS

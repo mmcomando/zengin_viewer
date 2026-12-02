@@ -28,8 +28,8 @@ pub use instances::{
 };
 pub use messages::{
     ActionCommand, AlignToWpChange, AnimationChange, AttackChange, ChapterIntro,
-    ClearAiQueueChange, DialogClose, DialogLine, GotoChange, GotoFpChange, GotoNpcChange,
-    InventoryGain, ItemChanged, ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged,
+    ClearAiQueueChange, DialogClose, DialogLine, EquipmentHandles, GotoChange, GotoFpChange,
+    GotoNpcChange, InventoryGain, ItemChanged, ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged,
     NpcFlowCommand, OverlayChange, PassivePerception, PrintLine, ProcessInfosChange,
     RoutineExchange, ScreenMessage, ScriptSound, SetGameTime, SpawnItem, SpawnNpc, StandUpChange,
     StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
@@ -50,7 +50,8 @@ use super::bindings::exports::mmcomando::zengine_scripts::manage::SymbolKind;
 use super::journal::{JournalChange, JournalManager};
 use super::string_value::{ShowString, StringCanon};
 use super::symbol_id::{
-    FunctionId, InstanceId, ItemSymbolId, NpcObjectId, NpcSymbolId, StringId, SymbolId,
+    FunctionId, InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, NpcSymbolId, StringId,
+    SymbolId,
 };
 use crate::common::{
     DEFAULT_SIGHT_RANGE_METERS, FREEPOINT_SEARCH_RADIUS, MAX_AI_USE_DISTANCE, MOB_SEARCH_RADIUS,
@@ -588,6 +589,21 @@ impl ScriptMessages {
 }
 
 impl ImportCallState {
+    /// Localized display name of an item object, falling back to the object id.
+    pub fn inventory_display_name(&self, item: ItemObjectId) -> String {
+        self.loaded_state
+            .items_instances
+            .get(&item.instance())
+            .and_then(|runtime| {
+                runtime
+                    .read()
+                    .ok()
+                    .map(|runtime| runtime.display_name.clone())
+            })
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| item.instance().value().to_string())
+    }
+
     /// Stable key of a dialog info's `Info_AddChoice` list: its source symbol,
     /// so script calls (symbol) and dialog roots (object) share one list.
     pub(crate) fn info_choice_key(&self, info: InstanceId) -> Option<InstanceId> {

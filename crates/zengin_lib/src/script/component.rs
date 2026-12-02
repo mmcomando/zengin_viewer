@@ -1,5 +1,4 @@
 use crate::AppState;
-use crate::instance_index::InstanceIndex;
 use crate::script::async_runtime::ScriptFlowRuntime;
 use crate::script::protocol_bridge::SimConnection;
 use crate::script::state::{ScriptClock, ScriptMessages};
@@ -58,9 +57,7 @@ fn initialize_game_script(world: &mut World) {
     info!("Load game script");
     let messages = world.resource::<ScriptMessages>().clone();
     let runtime_messages = messages.clone();
-    let mut script = load_gothic_script_manager(messages);
-    let npc_handles = script.npc_handles();
-    let item_handles = script.item_handles();
+    let script = load_gothic_script_manager(messages);
     world.insert_resource(ScriptResource::from_manager(script));
     let worker = {
         let script = world.resource::<ScriptResource>();
@@ -81,11 +78,6 @@ fn initialize_game_script(world: &mut World) {
         effects,
     ));
     world.insert_resource(load_fight_ai_tables());
-    {
-        let mut index = world.resource_mut::<InstanceIndex>();
-        index.replace_npc_handles(npc_handles);
-        index.replace_item_handles(item_handles);
-    }
     world.insert_resource(load_dialog_texts());
 }
 

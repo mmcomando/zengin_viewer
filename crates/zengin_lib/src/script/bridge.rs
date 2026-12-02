@@ -30,13 +30,14 @@ use crate::script::journal::{
 use crate::script::protocol_bridge::{SimConnection, SimEffects, pump_sim_effects};
 use crate::script::state::{
     AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
-    GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged, ItemEntitiesChanged,
-    NpcChanged, NpcEntitiesChanged, NpcFlowCommand, OverlayChange, OverlayRequest,
-    PassivePerception, PrintLine, ProcessInfosChange, RoutineEntry, ScreenMessage, ScriptMessages,
-    ScriptSignals, ScriptSound, SetGameTime, StandUpChange, StartStateChange, SvmLine, TALENTS_MAX,
-    TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange, WeaponClass, WeaponKind,
-    WeaponMode,
+    EquipmentHandles, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged,
+    ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged, NpcFlowCommand, OverlayChange,
+    OverlayRequest, PassivePerception, PrintLine, ProcessInfosChange, RoutineEntry, ScreenMessage,
+    ScriptMessages, ScriptSignals, ScriptSound, SetGameTime, StandUpChange, StartStateChange,
+    SvmLine, TALENTS_MAX, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
+    WeaponClass, WeaponKind, WeaponMode,
 };
+use crate::script::symbol_id::InstanceId;
 use crate::script::worker::ScriptCallWorker;
 use crate::world_spawn::WorldSpawnMessages;
 use dev_util::external_messages::{ExternalMessageAppExt, pump_external_messages};
@@ -237,14 +238,64 @@ fn send_npc_changes(
     if !messages.signals.take_npc_changed() {
         return;
     }
-    let changed_ids = gothic_script.lock_script().drain_npc_changes();
+    let mut script = gothic_script.lock_script();
+    let changed_ids = script.drain_npc_changes();
     if changed_ids.is_empty() {
         return;
     }
     debug!("Npc data changed: {} instance(s)", changed_ids.len());
-    for instance_id in changed_ids {
-        changed.write(NpcChanged { instance_id });
+    let drained: Vec<NpcChanged> = changed_ids
+        .into_iter()
+        .filter_map(|instance_id| {
+            let handle = script.npc_handle(instance_id)?;
+            let equipment = equipment_handles(&mut script, instance_id);
+            Some(NpcChanged {
+                instance_id,
+                handle,
+                equipment,
+            })
+        })
+        .collect();
+    drop(script);
+    for change in drained {
+        changed.write(change);
     }
+}
+
+fn equipment_handles(
+    script: &mut crate::script::manager::ScriptManager,
+    instance: InstanceId,
+) -> EquipmentHandles {
+    let (melee, ranged, armor) = {
+        let Some(state) = script.npc_state(instance) else {
+            return EquipmentHandles::default();
+        };
+        (
+            state.equipment.melee,
+            state.equipment.ranged,
+            state.equipment.armor,
+        )
+    };
+    let mut unresolved = false;
+    EquipmentHandles {
+        melee: resolve_equipment_item(script, melee, &mut unresolved),
+        ranged: resolve_equipment_item(script, ranged, &mut unresolved),
+        armor: resolve_equipment_item(script, armor, &mut unresolved),
+        unresolved,
+    }
+}
+
+fn resolve_equipment_item(
+    script: &mut crate::script::manager::ScriptManager,
+    item: Option<ItemObjectId>,
+    unresolved: &mut bool,
+) -> Option<ItemHandle> {
+    let item = item?;
+    let handle = script.item_handle(item.instance());
+    if handle.is_none() {
+        *unresolved = true;
+    }
+    handle
 }
 
 /// Resolves the entities carrying a changed npc instance.
@@ -255,27 +306,22 @@ fn expand_npc_changes(
 ) {
     let _perf = perf_debug!();
     for change in changes.read() {
-        let Some(handle) = index.npc_handle(change.instance_id) else {
-            continue;
-        };
         let entities = index.npcs(change.instance_id);
         if entities.is_empty() {
             continue;
         }
         entities_changed.write(NpcEntitiesChanged {
-            handle: handle.clone(),
+            handle: change.handle.clone(),
+            equipment: change.equipment.clone(),
             entities: entities.to_vec(),
         });
     }
 }
 
 /// Drains item data edits recorded by the script and forwards them as messages.
-/// Newly materialized item objects are registered in the index so the equipped
-/// weapon sync can resolve their typed handles.
 fn send_item_changes(
     mut changed: MessageWriter<ItemChanged>,
     gothic_script: Res<ScriptResource>,
-    mut index: ResMut<InstanceIndex>,
     messages: Res<ScriptMessages>,
 ) {
     let _perf = perf_debug!();
@@ -292,9 +338,11 @@ fn send_item_changes(
         // Resolve the typed members into the runtime strings the consumers read.
         script.refresh_item_runtime(instance_id);
         if let Some(handle) = script.item_handle(instance_id) {
-            index.insert_item_handle(handle);
+            changed.write(ItemChanged {
+                instance_id,
+                handle,
+            });
         }
-        changed.write(ItemChanged { instance_id });
     }
 }
 
@@ -306,15 +354,12 @@ fn expand_item_changes(
 ) {
     let _perf = perf_debug!();
     for change in changes.read() {
-        let Some(handle) = index.item_handle(change.instance_id) else {
-            continue;
-        };
         let entities = index.items(change.instance_id);
         if entities.is_empty() {
             continue;
         }
         entities_changed.write(ItemEntitiesChanged {
-            handle: handle.clone(),
+            handle: change.handle.clone(),
             entities: entities.to_vec(),
         });
     }
@@ -341,34 +386,17 @@ fn forward_chapter_intro(
 fn log_inventory_gains(
     mut gains: MessageReader<InventoryGain>,
     mut game_log: MessageWriter<GameLogEntry>,
-    index: Res<InstanceIndex>,
 ) {
     let _perf = perf_debug!();
     if gains.is_empty() {
         return;
     }
     for gain in gains.read() {
-        let instance = gain.item.instance();
-        let name = index.item_handle(instance).map_or_else(
-            || {
-                warn_once!(
-                    "Inventory gain item({}) has no indexed handle",
-                    instance.value()
-                );
-                instance.value().to_string()
-            },
-            |handle| {
-                let runtime = handle
-                    .runtime()
-                    .read()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner);
-                if runtime.display_name.is_empty() {
-                    runtime.name.clone()
-                } else {
-                    runtime.display_name.clone()
-                }
-            },
-        );
+        let name = if gain.display_name.is_empty() {
+            gain.item.instance().value().to_string()
+        } else {
+            gain.display_name.clone()
+        };
         game_log.write(GameLogEntry {
             text: format!("{name} x{}", gain.count),
         });
@@ -701,26 +729,17 @@ fn sync_npc_equipped_weapon(
     mut commands: Commands,
     mut changes: MessageReader<NpcEntitiesChanged>,
     npcs: Query<&NpcEquippedWeapon>,
-    index: Res<InstanceIndex>,
 ) {
     let _perf = perf_debug!();
     for change in changes.read() {
-        let (melee, ranged) = {
-            let runtime = change
-                .handle
-                .runtime()
-                .read()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            (runtime.equipment.melee, runtime.equipment.ranged)
-        };
-        let equipped = match equipped_weapon(&index, melee, ranged) {
-            Equipped::Unresolved => {
-                warn_once!("Equipped weapon item handle is not indexed yet");
-                continue;
-            }
-            Equipped::Empty => None,
-            Equipped::Weapons(weapon) => Some(weapon),
-        };
+        if change.equipment.unresolved {
+            warn_once!("Equipped weapon item handle is not available yet");
+            continue;
+        }
+        let equipped = equipped_weapon(
+            change.equipment.melee.clone(),
+            change.equipment.ranged.clone(),
+        );
         for &entity in &change.entities {
             let needs_update = match (&equipped, npcs.get(entity).ok()) {
                 (Some(equipped), Some(current)) => equipped != current,
@@ -735,56 +754,12 @@ fn sync_npc_equipped_weapon(
     }
 }
 
-/// Equipped weapons of an npc, or why they could not be resolved.
-enum Equipped {
-    /// Nothing equipped.
-    Empty,
-    /// Equipped weapon handles.
-    Weapons(NpcEquippedWeapon),
-    /// An equipped item has no indexed handle yet.
-    Unresolved,
-}
-
-/// One equipped item slot resolved through the index.
-enum ResolvedItem {
-    /// Slot is empty.
-    Empty,
-    /// Resolved handle.
-    Handle(ItemHandle),
-    /// Slot has an item whose handle is not indexed yet.
-    Missing,
-}
-
-fn resolve_item(index: &InstanceIndex, item: Option<ItemObjectId>) -> ResolvedItem {
-    let Some(item) = item else {
-        return ResolvedItem::Empty;
-    };
-    match index.item_handle(item.instance()) {
-        Some(handle) => ResolvedItem::Handle(handle.clone()),
-        None => ResolvedItem::Missing,
-    }
-}
-
 fn equipped_weapon(
-    index: &InstanceIndex,
-    melee: Option<ItemObjectId>,
-    ranged: Option<ItemObjectId>,
-) -> Equipped {
-    let melee = resolve_item(index, melee);
-    let ranged = resolve_item(index, ranged);
-    if matches!(melee, ResolvedItem::Missing) || matches!(ranged, ResolvedItem::Missing) {
-        return Equipped::Unresolved;
-    }
-    let melee = match melee {
-        ResolvedItem::Handle(handle) => Some(handle),
-        ResolvedItem::Empty | ResolvedItem::Missing => None,
-    };
-    let ranged = match ranged {
-        ResolvedItem::Handle(handle) => Some(handle),
-        ResolvedItem::Empty | ResolvedItem::Missing => None,
-    };
+    melee: Option<ItemHandle>,
+    ranged: Option<ItemHandle>,
+) -> Option<NpcEquippedWeapon> {
     if melee.is_none() && ranged.is_none() {
-        return Equipped::Empty;
+        return None;
     }
     let melee_class = melee.as_ref().and_then(|handle| {
         let typed = handle
@@ -819,7 +794,7 @@ fn equipped_weapon(
             .chosen_visual()
             .to_string()
     });
-    Equipped::Weapons(NpcEquippedWeapon {
+    Some(NpcEquippedWeapon {
         melee,
         ranged,
         melee_class,
@@ -834,25 +809,14 @@ fn sync_npc_armor(
     mut commands: Commands,
     mut changes: MessageReader<NpcEntitiesChanged>,
     npcs: Query<&NpcArmorItem>,
-    index: Res<InstanceIndex>,
 ) {
     let _perf = perf_debug!();
     for change in changes.read() {
-        let armor = change
-            .handle
-            .runtime()
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .equipment
-            .armor;
-        let armor = match resolve_item(&index, armor) {
-            ResolvedItem::Missing => {
-                warn_once!("Armor item handle is not indexed yet");
-                continue;
-            }
-            ResolvedItem::Empty => None,
-            ResolvedItem::Handle(handle) => Some(handle),
-        };
+        if change.equipment.unresolved {
+            warn_once!("Armor item handle is not available yet");
+            continue;
+        }
+        let armor = change.equipment.armor.clone();
         let armor_visual = armor.as_ref().map(|handle| {
             handle
                 .runtime()
@@ -1011,6 +975,7 @@ fn seed_npc_components_on_add(
     added_npcs: Query<(Entity, &GameNpc), Added<GameNpc>>,
     index: Res<InstanceIndex>,
     game_time: Res<GameTime>,
+    gothic_script: Res<ScriptResource>,
 ) {
     let _perf = perf_debug!();
     if added_npcs.is_empty() {
@@ -1034,7 +999,7 @@ fn seed_npc_components_on_add(
             .entity(entity)
             .try_insert(npc_stats_from_handle(npc.handle()));
 
-        let (melee, ranged, armor) = {
+        {
             let instance = npc
                 .handle()
                 .runtime()
@@ -1050,39 +1015,27 @@ fn seed_npc_components_on_add(
             commands
                 .entity(entity)
                 .try_insert(NpcWalkMode(instance.live.walk_mode));
-            (
-                instance.equipment.melee,
-                instance.equipment.ranged,
-                instance.equipment.armor,
-            )
-        };
-        match resolve_item(&index, armor) {
-            ResolvedItem::Missing => warn_once!("Armor item handle is not indexed yet"),
-            ResolvedItem::Empty => {
-                commands
-                    .entity(entity)
-                    .try_insert((NpcArmorItem(None), NpcArmorVisual(None)));
-            }
-            ResolvedItem::Handle(handle) => {
-                let visual = handle
-                    .runtime()
-                    .read()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .chosen_visual()
-                    .to_string();
-                commands
-                    .entity(entity)
-                    .try_insert((NpcArmorItem(Some(handle)), NpcArmorVisual(Some(visual))));
-            }
         }
-        let equipped = match equipped_weapon(&index, melee, ranged) {
-            Equipped::Unresolved => {
-                warn_once!("Equipped weapon item handle is not indexed yet");
-                continue;
-            }
-            Equipped::Empty => None,
-            Equipped::Weapons(weapon) => Some(weapon),
+        let equipment = {
+            let mut script = gothic_script.lock_script();
+            equipment_handles(&mut script, npc.instance_id())
         };
+        if equipment.unresolved {
+            warn_once!("Equipped item handle is not available yet");
+        }
+        let armor = equipment.armor.clone();
+        let armor_visual = armor.as_ref().map(|handle| {
+            handle
+                .runtime()
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .chosen_visual()
+                .to_string()
+        });
+        commands
+            .entity(entity)
+            .try_insert((NpcArmorItem(armor), NpcArmorVisual(armor_visual)));
+        let equipped = equipped_weapon(equipment.melee, equipment.ranged);
         set_equipped_weapon(&mut commands, entity, equipped);
     }
 }
@@ -1108,6 +1061,7 @@ mod tests {
             npc: InstanceId::new(InstanceId::FIRST + 1).expect("npc id"),
             item: gain.0,
             count: 2,
+            display_name: "Test item".to_string(),
         });
     }
 
@@ -1122,23 +1076,10 @@ mod tests {
         let mut app = App::new();
         app.add_message::<InventoryGain>();
         app.add_message::<GameLogEntry>();
-        app.init_resource::<InstanceIndex>();
         app.init_resource::<CapturedLog>();
 
         let instance = InstanceId::new(InstanceId::FIRST + 7).expect("instance id");
         let object = ItemObjectId::from_instance(instance).expect("object id");
-        let handle = ItemHandle::new(
-            object,
-            Arc::new(RwLock::new(Item::default())),
-            Arc::new(RwLock::new(ItemRuntime {
-                name: "ITMI_TEST".to_string(),
-                display_name: "Test item".to_string(),
-                ..default()
-            })),
-        );
-        app.world_mut()
-            .resource_mut::<InstanceIndex>()
-            .insert_item_handle(handle);
         app.insert_resource(TestGain(object));
         app.add_systems(
             Update,

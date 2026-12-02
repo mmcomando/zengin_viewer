@@ -55,9 +55,11 @@ pub struct SetGameTime {
 }
 
 /// Signal that an item's shared data changed.
-#[derive(Debug, Message, Clone, Copy)]
+#[derive(Debug, Message, Clone)]
 pub struct ItemChanged {
     pub instance_id: InstanceId,
+    /// Shared data of the instance, so consumers do not need a second lookup.
+    pub handle: ItemHandle,
 }
 
 /// Signal that the entities carrying an item instance need to refresh their
@@ -69,11 +71,25 @@ pub struct ItemEntitiesChanged {
     pub entities: Vec<Entity>,
 }
 
+/// Equipped item handles carried by a change message.
+#[derive(Debug, Clone, Default)]
+pub struct EquipmentHandles {
+    pub melee: Option<ItemHandle>,
+    pub ranged: Option<ItemHandle>,
+    pub armor: Option<ItemHandle>,
+    /// An equipped id had no handle when the change was drained.
+    pub unresolved: bool,
+}
+
 /// Signal that an npc's shared data changed; consumers compare the fields they
 /// mirror and update their component only when the value actually differs.
-#[derive(Debug, Message, Clone, Copy)]
+#[derive(Debug, Message, Clone)]
 pub struct NpcChanged {
     pub instance_id: InstanceId,
+    /// Shared data of the instance, so consumers do not need a second lookup.
+    pub handle: NpcHandle,
+    /// Equipped item handles resolved while the script was locked.
+    pub equipment: EquipmentHandles,
 }
 
 /// Signal that the entities carrying an npc instance need to refresh their
@@ -82,6 +98,8 @@ pub struct NpcChanged {
 pub struct NpcEntitiesChanged {
     /// Shared data of the instance, so consumers do not need a second lookup.
     pub handle: NpcHandle,
+    /// Equipped item handles resolved with the change.
+    pub equipment: EquipmentHandles,
     pub entities: Vec<Entity>,
 }
 
@@ -244,6 +262,8 @@ pub struct InventoryGain {
     pub npc: InstanceId,
     pub item: ItemObjectId,
     pub count: i32,
+    /// Localized display name resolved when the gain is recorded.
+    pub display_name: String,
 }
 
 /// Signal that the script asked to end the dialog (`AI_StopProcessInfos`).

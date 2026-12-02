@@ -284,15 +284,11 @@ fn begin_world_load_with(
     if restore.is_none() {
         if reset_script {
             let scripts = world.resource::<ScriptResource>().clone();
-            let (npc_handles, item_handles) = {
+            {
                 let mut script = scripts.lock_script();
                 script.restart_world_state();
-                (script.npc_handles(), script.item_handles())
-            };
-            let mut index = world.resource_mut::<InstanceIndex>();
-            index.clear();
-            index.replace_npc_handles(npc_handles);
-            index.replace_item_handles(item_handles);
+            }
+            world.resource_mut::<InstanceIndex>().clear();
         } else {
             // Script globals and the player instance survive a level change;
             // the handles of the new world are re-registered as it spawns.
