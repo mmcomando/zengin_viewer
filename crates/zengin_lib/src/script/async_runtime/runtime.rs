@@ -10,13 +10,11 @@ use bevy::prelude::Resource;
 use super::context::ScriptRuntimeContext;
 use super::executor::{RuntimeCommand, run_runtime};
 use super::shared::RuntimeShared;
-use super::types::{
-    NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction, ScriptTaskId,
-};
+use super::types::{NpcEvent, ScriptDialogEvent, ScriptInputAction, ScriptTaskId};
 use crate::script::state::ScriptMessages;
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::{ScriptCallError, ScriptWorkerHandle};
-use zengin_protocol::{EffectSender, PerceptionFacts};
+use zengin_protocol::{EffectSender, HitEvent, PerceptionFacts};
 
 /// Resource handle to the flow runtime thread.
 #[derive(Resource)]
@@ -119,7 +117,7 @@ impl ScriptFlowRuntime {
         self.send_command(RuntimeCommand::Dialog(event));
     }
 
-    pub fn forward_damage_event(&self, event: ScriptDamageEvent) {
+    pub fn forward_damage_event(&self, event: HitEvent) {
         self.send_command(RuntimeCommand::Damage(event));
     }
 

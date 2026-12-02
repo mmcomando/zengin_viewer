@@ -245,7 +245,8 @@ pub fn apply_sim_dialog_effects(
             SimEffect::CloseDialog { .. } => dialog_ui.close(),
             SimEffect::BeginAction { .. }
             | SimEffect::CancelAction { .. }
-            | SimEffect::ApplyDamage(_) => {}
+            | SimEffect::ApplyDamage(_)
+            | SimEffect::MobUse(_) => {}
         }
     }
 }

@@ -11,25 +11,29 @@ use leafwing_input_manager::prelude::ActionState;
 use super::selection::{Selection, SelectionKind};
 use crate::PlayerCharacter;
 use crate::gameplay::objects::NpcModel;
+use crate::instance_index::InstanceIndex;
 use crate::npc_actions::{UseMobAction, mob_scheme_has_player_pose};
 use crate::npc_routines::{AnimationFiles, NpcOverlay, NpcWeaponMode};
 use crate::script::async_runtime::{ScriptFlowRuntime, ScriptRuntimeContext};
-use crate::script::state::{MobUseResult, WeaponMode};
+use crate::script::protocol_bridge::SimEffects;
+use crate::script::state::WeaponMode;
 use crate::script::string_value::StringCanon;
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::ScriptCallError;
 use crate::{GameMob, GameNpc, MobBase, MobPose, NpcMobUse, VobTrigger};
 use dev_util::perf_debug;
 use input_core::{GameplayAction, GameplayInputMarker};
+use zengin_protocol::{MobUseOutcome, SimEffect};
 
 /// A mob use is waiting for its script checks; further interactions are ignored.
 #[derive(Component)]
-pub(crate) struct MobUsePendingMarker;
+pub(crate) struct MobUsePending {
+    pub(crate) mob: Entity,
+}
 
 /// Everything the mob-use flow needs; the ECS data is copied because the flow
 /// cannot query it.
 struct MobUseRequest {
-    player_entity: Entity,
     player: InstanceId,
     mob_entity: Entity,
     condition_func: String,
@@ -59,7 +63,7 @@ pub fn use_selected_mob(
             Option<&NpcModel>,
             Option<&NpcOverlay>,
             Option<&NpcMobUse>,
-            Option<&MobUsePendingMarker>,
+            Option<&MobUsePending>,
         ),
         With<PlayerCharacter>,
     >,
@@ -123,7 +127,6 @@ pub fn use_selected_mob(
         _ => false,
     };
     let request = MobUseRequest {
-        player_entity,
         player: player_npc.instance_id(),
         mob_entity: target,
         condition_func: mob.condition_func.clone(),
@@ -138,7 +141,9 @@ pub fn use_selected_mob(
         auto_end: mob.auto_end,
         has_pose,
     };
-    commands.entity(player_entity).insert(MobUsePendingMarker);
+    commands
+        .entity(player_entity)
+        .insert(MobUsePending { mob: target });
     runtime.spawn_task(mob_use_flow(runtime.context(), request));
 }
 
@@ -173,28 +178,26 @@ async fn mob_use_flow(
                 request.use_with_item
             );
         }
-        context.messages().mob_use.send(MobUseResult::Denied {
-            player: request.player_entity,
-        });
+        context.send_effect(SimEffect::MobUse(MobUseOutcome::Denied {
+            player: request.player,
+        }));
         return Ok(());
     }
 
     if request.has_pose {
-        context.messages().mob_use.send(MobUseResult::Attach {
-            player: request.player_entity,
-            mob: target,
+        context.send_effect(SimEffect::MobUse(MobUseOutcome::Attach {
+            player: request.player,
             scheme: request.scheme,
             state: request.state,
             auto_end: request.auto_end,
-        });
+        }));
         return Ok(());
     }
 
-    context.messages().mob_use.send(MobUseResult::Toggle {
-        player: request.player_entity,
-        mob: target,
+    context.send_effect(SimEffect::MobUse(MobUseOutcome::Toggle {
+        player: request.player,
         state: request.state,
-    });
+    }));
     let on_state_func = request.on_state_func;
     let state = request.state;
     context
@@ -206,52 +209,62 @@ async fn mob_use_flow(
 
 /// Applies a resolved mob use: attaches, toggles the state, or just clears the
 /// pending marker.
-pub fn apply_mob_use_result(
-    mut results: MessageReader<MobUseResult>,
+pub fn apply_mob_use_outcome(
+    mut effects: MessageReader<SimEffects>,
+    index: Res<InstanceIndex>,
     mut commands: Commands,
     mut mobs: Query<(&mut GameMob, &mut MobPose)>,
     players: Query<(), (With<PlayerCharacter>, Without<NpcMobUse>)>,
+    pending: Query<&MobUsePending>,
     mut vob_trigger: MessageWriter<VobTrigger>,
 ) {
     let _perf = perf_debug!();
-    for result in results.read() {
+    for effect in effects.read().flat_map(|batch| batch.0.iter()) {
+        let SimEffect::MobUse(result) = effect else {
+            continue;
+        };
+        let Some(player_entity) = index
+            .npcs(result.player())
+            .iter()
+            .copied()
+            .find(|entity| pending.get(*entity).is_ok())
+        else {
+            continue;
+        };
+        let Ok(pending) = pending.get(player_entity) else {
+            continue;
+        };
+        let mob = pending.mob;
+        commands.entity(player_entity).remove::<MobUsePending>();
+        if players.get(player_entity).is_err() {
+            continue;
+        }
         match result {
-            MobUseResult::Attach {
-                player,
-                mob,
+            MobUseOutcome::Attach {
                 scheme,
                 state,
                 auto_end,
+                ..
             } => {
-                commands.entity(*player).remove::<MobUsePendingMarker>();
-                if players.get(*player).is_err() {
-                    continue;
-                }
-                let Ok((mut game_mob, _pose)) = mobs.get_mut(*mob) else {
+                let Ok((mut game_mob, _pose)) = mobs.get_mut(mob) else {
                     continue;
                 };
                 fire_trigger(&mut game_mob, &mut vob_trigger);
                 let action = if *auto_end {
-                    UseMobAction::player_switch(*mob, scheme.clone(), *state)
+                    UseMobAction::player_switch(mob, scheme.clone(), *state)
                 } else {
-                    UseMobAction::player(*mob, scheme.clone(), *state)
+                    UseMobAction::player(mob, scheme.clone(), *state)
                 };
-                commands.entity(*player).insert(action);
+                commands.entity(player_entity).insert(action);
             }
-            MobUseResult::Toggle { player, mob, state } => {
-                commands.entity(*player).remove::<MobUsePendingMarker>();
-                if players.get(*player).is_err() {
-                    continue;
-                }
-                let Ok((mut game_mob, mut pose)) = mobs.get_mut(*mob) else {
+            MobUseOutcome::Toggle { state, .. } => {
+                let Ok((mut game_mob, mut pose)) = mobs.get_mut(mob) else {
                     continue;
                 };
                 pose.state = *state;
                 fire_trigger(&mut game_mob, &mut vob_trigger);
             }
-            MobUseResult::Denied { player } => {
-                commands.entity(*player).remove::<MobUsePendingMarker>();
-            }
+            MobUseOutcome::Denied { .. } => {}
         }
     }
 }

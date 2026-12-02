@@ -2,7 +2,7 @@
 
 use glam::Vec3;
 
-use crate::{ActionCommand, ActionSeq, DialogExecuted, DialogModel, InstanceId};
+use crate::{ActionCommand, ActionSeq, DialogExecuted, DialogModel, InstanceId, StringCanon};
 
 /// Effect stream from the sim to the world.
 #[derive(Debug, Clone)]
@@ -36,6 +36,48 @@ pub enum SimEffect {
     },
     /// Apply a resolved hit.
     ApplyDamage(DamageOutcome),
+    /// Result of the player mob-use script checks.
+    MobUse(MobUseOutcome),
+}
+
+/// Result of the player mob-use script checks.
+#[derive(Debug, Clone)]
+pub enum MobUseOutcome {
+    /// The player attaches to the mob through the shared npc pose action.
+    Attach {
+        /// Player instance.
+        player: InstanceId,
+        /// Pose scheme.
+        scheme: StringCanon,
+        /// Mob state to switch to.
+        state: i32,
+        /// End the pose automatically when it completes.
+        auto_end: bool,
+    },
+    /// The mob state toggles and its `onStateFunc` hook already ran.
+    Toggle {
+        /// Player instance.
+        player: InstanceId,
+        /// Mob state to switch to.
+        state: i32,
+    },
+    /// The script denied the use; only clear the pending marker.
+    Denied {
+        /// Player instance.
+        player: InstanceId,
+    },
+}
+
+impl MobUseOutcome {
+    /// Player instance the outcome belongs to.
+    #[must_use]
+    pub fn player(&self) -> InstanceId {
+        match self {
+            Self::Attach { player, .. } | Self::Toggle { player, .. } | Self::Denied { player } => {
+                *player
+            }
+        }
+    }
 }
 
 /// Result of a damage calculation the world applies.

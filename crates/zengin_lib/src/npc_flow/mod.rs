@@ -55,7 +55,8 @@ impl NpcFlowRegistry {
         self.flows.contains_key(&instance)
     }
 
-    fn entity(&self, instance: InstanceId) -> Option<Entity> {
+    /// Elected entity of the instance's flow, when there is one.
+    pub(crate) fn entity(&self, instance: InstanceId) -> Option<Entity> {
         self.flows.get(&instance).map(|flow| flow.entity)
     }
 

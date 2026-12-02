@@ -8,7 +8,7 @@ use super::combat::NpcHitQueryData;
 use super::selection::{HitColliderOwner, Selection};
 use crate::GameNpc;
 use crate::resources::{ARROW, NPC_BODY, NamedModels, ZenGinModelComponent};
-use crate::script::async_runtime::{ScriptDamageEvent, ScriptFlowRuntime};
+use crate::script::async_runtime::ScriptFlowRuntime;
 use crate::script::manager::AttackKind;
 use crate::script::symbol_id::{InstanceId, ItemObjectId};
 use crate::world_entity::Arrow;
@@ -16,6 +16,7 @@ use avian3d::prelude::*;
 
 use crate::AppState;
 use dev_util::perf_debug;
+use zengin_protocol::HitEvent;
 
 pub struct RangedCombatPlugin;
 
@@ -243,9 +244,8 @@ fn arrow_hits(
         if arrow_tr.translation().distance(arrow.spawn_origin) < ARROW_MIN_HIT_DISTANCE {
             continue;
         }
-        runtime.forward_damage_event(ScriptDamageEvent {
-            target: hit_entity,
-            target_instance: npc.instance_id(),
+        runtime.forward_damage_event(HitEvent {
+            target: npc.instance_id(),
             shooter: arrow.shooter,
             attack: AttackKind::Ranged(arrow.weapon),
             is_player,

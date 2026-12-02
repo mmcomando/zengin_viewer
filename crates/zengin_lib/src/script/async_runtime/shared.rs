@@ -3,9 +3,9 @@ use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, AtomicU64};
 use std::sync::{Arc, Mutex};
 
 use super::futures::{EventQueue, TimerEntry};
-use super::types::{NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction};
+use super::types::{NpcEvent, ScriptDialogEvent, ScriptInputAction};
 use crate::script::symbol_id::InstanceId;
-use zengin_protocol::PerceptionFacts;
+use zengin_protocol::{HitEvent, PerceptionFacts};
 
 pub(super) struct RuntimeShared {
     /// In-game seconds, stored as `f64` bits.
@@ -23,7 +23,7 @@ pub(super) struct RuntimeShared {
     pub(super) perceiving: Mutex<HashSet<InstanceId>>,
     pub(super) input: Mutex<EventQueue<ScriptInputAction>>,
     pub(super) dialog: Mutex<EventQueue<ScriptDialogEvent>>,
-    pub(super) damage: Mutex<EventQueue<ScriptDamageEvent>>,
+    pub(super) damage: Mutex<EventQueue<HitEvent>>,
     /// Latest sight-cache snapshot published by the ECS.
     pub(super) perception: Mutex<Option<Arc<PerceptionFacts>>>,
     /// Per-instance event mailboxes read by the npc flows.

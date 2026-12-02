@@ -168,8 +168,8 @@ pub use crate::npc_routines::NpcOverlay;
 pub use crate::npc_routines::NpcWeaponMode;
 pub use crate::resources::{DYNAMIC_OBJECT, STATIC_OBJECT, ZenGinModelComponentLoaded};
 pub use crate::script::async_runtime::{
-    ActionCommand, NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptFlowRuntime,
-    ScriptInputAction, ScriptRuntimeContext, ScriptTaskId,
+    ActionCommand, NpcEvent, ScriptDialogEvent, ScriptFlowRuntime, ScriptInputAction,
+    ScriptRuntimeContext, ScriptTaskId,
 };
 pub use crate::script::component::ScriptResource;
 pub use crate::script::manager::ScriptManager;

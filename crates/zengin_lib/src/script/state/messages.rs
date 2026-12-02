@@ -18,28 +18,6 @@ pub struct RoutineExchange {
     pub routine_name: String,
 }
 
-
-/// Outcome of the player mob-use script checks.
-#[derive(Debug, Clone, Message)]
-pub enum MobUseResult {
-    /// The player attaches to the mob through the shared npc pose action.
-    Attach {
-        player: Entity,
-        mob: Entity,
-        scheme: StringCanon,
-        state: i32,
-        auto_end: bool,
-    },
-    /// The mob state toggles and its `onStateFunc` hook already ran.
-    Toggle {
-        player: Entity,
-        mob: Entity,
-        state: i32,
-    },
-    /// The script denied the use; only clear the pending marker.
-    Denied { player: Entity },
-}
-
 pub use zengin_protocol::ActionCommand;
 
 /// Command from an npc flow to the ECS.
@@ -335,17 +313,4 @@ pub struct SvmLine {
 pub struct ScriptSound {
     pub name: String,
     pub position: Option<Vec3>,
-}
-
-/// Result of a hit whose script damage calculation ran on the worker.
-#[derive(Debug, Clone, Copy, Message)]
-pub struct DamageResolved {
-    pub target: Entity,
-    pub target_instance: InstanceId,
-    pub shooter: InstanceId,
-    pub damage: i32,
-    pub hitpoints: i32,
-    pub shooter_is_player: bool,
-    pub is_player: bool,
-    pub position: Vec3,
 }

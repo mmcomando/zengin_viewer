@@ -2,7 +2,9 @@
 
 use std::sync::Arc;
 
-use crate::{ActionSeq, DialogModel, Epoch, InstanceId, Tick, WorldFacts};
+use glam::Vec3;
+
+use crate::{ActionSeq, AttackKind, DialogModel, Epoch, InstanceId, Tick, WorldFacts};
 
 /// Event stream from the ECS world to the sim.
 #[derive(Debug, Clone)]
@@ -30,6 +32,21 @@ pub enum SimEvent {
         /// New epoch.
         epoch: Epoch,
     },
+}
+
+/// A hit whose damage is resolved by the sim.
+#[derive(Debug, Clone, Copy)]
+pub struct HitEvent {
+    /// Target instance.
+    pub target: InstanceId,
+    /// Attacker instance.
+    pub shooter: InstanceId,
+    /// Kind of attack.
+    pub attack: AttackKind,
+    /// Target is the player.
+    pub is_player: bool,
+    /// World position of the hit in meters.
+    pub position: Vec3,
 }
 
 /// Semantic dialog events from the world.

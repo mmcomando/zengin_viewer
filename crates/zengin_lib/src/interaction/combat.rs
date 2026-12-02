@@ -20,16 +20,18 @@ use crate::npc_routines::{
 };
 use crate::resources::CachedAssetHandles;
 use crate::save::format::SavedObjectBuilder;
-use crate::script::async_runtime::{NpcEvent, ScriptDamageEvent, ScriptFlowRuntime};
+use crate::script::async_runtime::{NpcEvent, ScriptFlowRuntime};
 use crate::script::component::ScriptResource;
 use crate::script::manager::AttackKind;
+use crate::script::protocol_bridge::SimEffects;
+use crate::script::state::ScriptMessages;
 use crate::script::state::WeaponMode;
-use crate::script::state::{DamageResolved, ScriptMessages};
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::ScriptCallWorker;
 use crate::{GameNpc, NpcCorpseMarker, VisibilityRefresh};
 use crate::{NpcHitReaction, play_hit_reaction};
 use dev_util::perf_debug;
+use zengin_protocol::{DamageOutcome, HitEvent, SimEffect};
 
 /// Query data of the npc state needed to apply hits and deaths.
 /// Shared with the ranged hit system in [`super::ranged`].
@@ -107,9 +109,8 @@ pub fn melee_swing_hit(
         let Ok(player_npc) = player_npc.single() else {
             continue;
         };
-        runtime.forward_damage_event(ScriptDamageEvent {
-            target,
-            target_instance: npc.instance_id(),
+        runtime.forward_damage_event(HitEvent {
+            target: npc.instance_id(),
             shooter: player_npc.instance_id(),
             attack: AttackKind::Melee,
             is_player,
@@ -183,9 +184,8 @@ pub fn npc_melee_swing_hit(
             );
             continue;
         };
-        runtime.forward_damage_event(ScriptDamageEvent {
-            target: target_entity,
-            target_instance: target_npc.instance_id(),
+        runtime.forward_damage_event(HitEvent {
+            target: target_npc.instance_id(),
             shooter: attacker_id,
             attack: AttackKind::Melee,
             is_player,
@@ -194,10 +194,12 @@ pub fn npc_melee_swing_hit(
     }
 }
 
-/// Applies the script damage result to the ECS: log, hit reaction and death.
+/// Applies the sim damage result to the ECS: log, hit reaction and death.
 #[allow(clippy::too_many_arguments)]
-pub fn apply_damage_resolved(
-    mut resolved: MessageReader<DamageResolved>,
+pub fn apply_damage_outcome(
+    mut effects: MessageReader<SimEffects>,
+    index: Res<InstanceIndex>,
+    flows: Option<Res<NpcFlowRegistry>>,
     mut commands: Commands,
     mut targets: Query<NpcHitQueryData>,
     files: Res<AnimationFiles>,
@@ -207,34 +209,69 @@ pub fn apply_damage_resolved(
     mut npc_died: MessageWriter<NpcDied>,
 ) {
     let _perf = perf_debug!();
-    for message in resolved.read() {
-        if message.is_player {
-            game_log.add(format!("Took {} damage", message.damage));
-        } else if message.shooter_is_player {
-            game_log.add(format!("Dealt {} damage", message.damage));
-        }
-        if let Ok((_, _, model, overlay, controller, reaction, _)) = targets.get_mut(message.target)
-        {
-            play_hit_reaction(
-                &mut commands,
-                message.target,
-                model,
-                overlay,
-                controller,
-                reaction,
-                &files,
-                &mut handles,
-                &asset_server,
-            );
-        }
-        if !message.is_player && message.hitpoints <= 0 {
-            npc_died.write(NpcDied {
-                entity: message.target,
-                instance_id: message.target_instance,
-                killer: Some(message.shooter),
-                position: message.position,
-            });
-        }
+    for effect in effects.read().flat_map(|batch| batch.0.iter()) {
+        let SimEffect::ApplyDamage(message) = effect else {
+            continue;
+        };
+        apply_damage_outcome_one(
+            message,
+            &index,
+            flows.as_deref(),
+            &mut commands,
+            &mut targets,
+            &files,
+            &mut handles,
+            &asset_server,
+            &mut game_log,
+            &mut npc_died,
+        );
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_damage_outcome_one(
+    message: &DamageOutcome,
+    index: &InstanceIndex,
+    flows: Option<&NpcFlowRegistry>,
+    commands: &mut Commands,
+    targets: &mut Query<NpcHitQueryData>,
+    files: &AnimationFiles,
+    handles: &mut CachedAssetHandles,
+    asset_server: &AssetServer,
+    game_log: &mut GameLog,
+    npc_died: &mut MessageWriter<NpcDied>,
+) {
+    if message.is_player {
+        game_log.add(format!("Took {} damage", message.damage));
+    } else if message.shooter_is_player {
+        game_log.add(format!("Dealt {} damage", message.damage));
+    }
+    let target_entity = flows
+        .and_then(|flows| flows.entity(message.target))
+        .or_else(|| index.npcs(message.target).first().copied());
+    let Some(target_entity) = target_entity else {
+        return;
+    };
+    if let Ok((_, _, model, overlay, controller, reaction, _)) = targets.get_mut(target_entity) {
+        play_hit_reaction(
+            commands,
+            target_entity,
+            model,
+            overlay,
+            controller,
+            reaction,
+            files,
+            handles,
+            asset_server,
+        );
+    }
+    if !message.is_player && message.hitpoints <= 0 {
+        npc_died.write(NpcDied {
+            entity: target_entity,
+            instance_id: message.target,
+            killer: Some(message.shooter),
+            position: message.position,
+        });
     }
 }
 

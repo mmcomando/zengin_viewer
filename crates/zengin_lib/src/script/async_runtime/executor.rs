@@ -11,12 +11,10 @@ use bevy::log::warn;
 
 use super::futures::SleepClock;
 use super::shared::RuntimeShared;
-use super::types::{
-    NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction, ScriptTaskId,
-};
+use super::types::{NpcEvent, ScriptDialogEvent, ScriptInputAction, ScriptTaskId};
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::ScriptCallError;
-use zengin_protocol::PerceptionFacts;
+use zengin_protocol::{HitEvent, PerceptionFacts};
 
 pub(super) type FlowFuture =
     Pin<Box<dyn Future<Output = Result<(), ScriptCallError>> + Send + 'static>>;
@@ -35,7 +33,7 @@ pub(super) enum RuntimeCommand {
     },
     Input(ScriptInputAction),
     Dialog(ScriptDialogEvent),
-    Damage(ScriptDamageEvent),
+    Damage(HitEvent),
     Perception(PerceptionFacts),
     NpcEvent(InstanceId, NpcEvent),
 }

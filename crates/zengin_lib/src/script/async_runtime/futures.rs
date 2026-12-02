@@ -6,8 +6,9 @@ use std::sync::{Arc, PoisonError};
 use std::task::{Context, Poll, Waker};
 
 use super::shared::RuntimeShared;
-use super::types::{NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction};
+use super::types::{NpcEvent, ScriptDialogEvent, ScriptInputAction};
 use crate::script::symbol_id::InstanceId;
+use zengin_protocol::HitEvent;
 
 pub(super) struct EventQueue<T> {
     queue: VecDeque<T>,
@@ -152,9 +153,9 @@ pub(super) struct WaitDamageEvent {
 }
 
 impl Future for WaitDamageEvent {
-    type Output = ScriptDamageEvent;
+    type Output = HitEvent;
 
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<ScriptDamageEvent> {
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<HitEvent> {
         self.shared
             .damage
             .lock()

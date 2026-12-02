@@ -27,12 +27,11 @@ pub use instances::{
 };
 pub use messages::{
     ActionCommand, AlignToWpChange, AnimationChange, AttackChange, ChapterIntro,
-    ClearAiQueueChange, DamageResolved, DialogClose, DialogLine, GotoChange, GotoFpChange,
-    GotoNpcChange, InventoryGain, ItemChanged, ItemEntitiesChanged, MobUseResult, NpcChanged,
-    NpcEntitiesChanged, NpcFlowCommand, OverlayChange, PassivePerception, PrintLine,
-    ProcessInfosChange, RoutineExchange, ScreenMessage, ScriptSound, SetGameTime, SpawnItem,
-    SpawnNpc, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange,
-    UseMobChange, WaitChange,
+    ClearAiQueueChange, DialogClose, DialogLine, GotoChange, GotoFpChange, GotoNpcChange,
+    InventoryGain, ItemChanged, ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged,
+    NpcFlowCommand, OverlayChange, PassivePerception, PrintLine, ProcessInfosChange,
+    RoutineExchange, ScreenMessage, ScriptSound, SetGameTime, SpawnItem, SpawnNpc, StandUpChange,
+    StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
 };
 pub use random::{CombatRandom, ScriptRandom};
 pub use weapons::{ITEM_MAINFLAG_ARMOR, OverlayRequest, WeaponClass, WeaponKind, WeaponMode};
@@ -545,12 +544,9 @@ pub struct ScriptMessages {
     /// `Wld_SetTime` requests produced by the script.
     pub game_time: ExternalMessageSender<SetGameTime>,
 
-    /// Results of hits whose script damage calculation ran on the worker.
-    pub damage_resolved: ExternalMessageSender<DamageResolved>,
     /// Commands from the per-instance npc flows.
     pub npc_flow: ExternalMessageSender<NpcFlowCommand>,
-    /// Results of the player mob-use script checks.
-    pub mob_use: ExternalMessageSender<MobUseResult>,
+
     /// Idle-frame guards for the change sets drained by the ECS.
     pub signals: ScriptSignals,
 }
@@ -584,9 +580,8 @@ impl ScriptMessages {
         self.refresh_journal_topics.clear();
         self.game_time.clear();
 
-        self.damage_resolved.clear();
         self.npc_flow.clear();
-        self.mob_use.clear();
+
         self.signals.clear();
     }
 }

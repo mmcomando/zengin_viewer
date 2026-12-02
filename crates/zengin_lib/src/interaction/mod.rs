@@ -34,7 +34,7 @@ impl Plugin for PlayerInteractionPlugin {
             (
                 damage_flow::seed_damage_flow,
                 combat::npc_melee_swing_hit,
-                combat::apply_damage_resolved,
+                combat::apply_damage_outcome.after(ScriptChangesApplied),
                 crate::npc_hit_reaction_end,
                 combat::drop_npc_death_weapon,
                 player_mob::start_auto_end_release
@@ -45,7 +45,7 @@ impl Plugin for PlayerInteractionPlugin {
                 loot::apply_chest_access,
                 player_mob::release_stale_player_mob_use,
                 player_mob::advance_player_mob_release,
-                player_mob_use::apply_mob_use_result,
+                player_mob_use::apply_mob_use_outcome.after(ScriptChangesApplied),
                 player_mob::sync_player_mob_physics
                     .before(crate::gameplay::character::move_and_slide),
                 debug::debug_equipment_on_start,

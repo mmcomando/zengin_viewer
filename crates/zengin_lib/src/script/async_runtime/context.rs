@@ -8,11 +8,11 @@ use super::futures::{
     WaitNpcEventOrSleep,
 };
 use super::shared::RuntimeShared;
-use super::types::{NpcEvent, ScriptDamageEvent, ScriptDialogEvent, ScriptInputAction};
+use super::types::{NpcEvent, ScriptDialogEvent, ScriptInputAction};
 use crate::script::state::{PrintLine, ScriptMessages};
 use crate::script::symbol_id::{InstanceId, NpcObjectId};
 use crate::script::worker::ScriptWorkerHandle;
-use zengin_protocol::{EffectSender, SimEffect};
+use zengin_protocol::{EffectSender, HitEvent, SimEffect};
 
 /// Cloneable runtime handle captured by spawned flows.
 #[derive(Clone)]
@@ -67,7 +67,7 @@ impl ScriptRuntimeContext {
     }
 
     /// Waits for the next damage request forwarded by the ECS.
-    pub fn next_damage_event(&self) -> impl Future<Output = ScriptDamageEvent> {
+    pub fn next_damage_event(&self) -> impl Future<Output = HitEvent> {
         WaitDamageEvent {
             shared: Arc::clone(&self.shared),
         }

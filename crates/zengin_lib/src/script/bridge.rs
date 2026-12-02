@@ -23,13 +23,12 @@ use crate::script::journal::{
 };
 use crate::script::protocol_bridge::{SimConnection, SimEffects, pump_sim_effects};
 use crate::script::state::{
-    AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange,
-    DamageResolved, DialogClose, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain,
-    ItemChanged, ItemEntitiesChanged, MobUseResult, NpcChanged, NpcEntitiesChanged, NpcFlowCommand,
-    OverlayChange, OverlayRequest, PassivePerception, PrintLine, ProcessInfosChange, RoutineEntry,
-    ScreenMessage, ScriptMessages, ScriptSignals, ScriptSound, SetGameTime, StandUpChange,
-    StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
-    WeaponMode,
+    AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
+    GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged, ItemEntitiesChanged,
+    NpcChanged, NpcEntitiesChanged, NpcFlowCommand, OverlayChange, OverlayRequest,
+    PassivePerception, PrintLine, ProcessInfosChange, RoutineEntry, ScreenMessage, ScriptMessages,
+    ScriptSignals, ScriptSound, SetGameTime, StandUpChange, StartStateChange, SvmLine,
+    TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange, WeaponMode,
 };
 use crate::script::worker::ScriptCallWorker;
 use crate::world_spawn::WorldSpawnMessages;
@@ -77,9 +76,8 @@ impl Plugin for ScriptBridgePlugin {
             refresh_journal_topics: app.add_external_message::<RefreshJournalTopics>(),
             game_time: app.add_external_message::<SetGameTime>(),
 
-            damage_resolved: app.add_external_message::<DamageResolved>(),
             npc_flow: app.add_external_message::<NpcFlowCommand>(),
-            mob_use: app.add_external_message::<MobUseResult>(),
+
             signals: ScriptSignals::default(),
         };
         app.insert_resource(messages);
