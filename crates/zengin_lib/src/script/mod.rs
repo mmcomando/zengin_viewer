@@ -11,6 +11,7 @@ pub(crate) mod manager;
     reason = "menu fields are filled in as the menu screens are wired"
 )]
 pub(crate) mod menu;
+pub(crate) mod protocol_bridge;
 pub(crate) mod runtime_systems;
 pub use daedalus_typed::{
     MENU_FLAG_ALIGN_CENTER, MENU_FLAG_DONT_SCALE_DIM, MENU_FLAG_SHOW_INFO, MENU_ITEM_FLAG_DISABLED,

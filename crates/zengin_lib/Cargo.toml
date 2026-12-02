@@ -27,6 +27,7 @@ ZenKit-rs = { path = "../ZenKit-rs" }
 dmusic-sys = { path = "../dmusic-sys" }
 daedalus_wasm = { path = "../daedalus_wasm" }
 daedalus_typed = { path = "../daedalus_typed" }
+zengin_protocol = { path = "../zengin_protocol" }
 wasmtime = { workspace = true }
 
 # Game related

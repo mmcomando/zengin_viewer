@@ -12,6 +12,7 @@ use crate::script::state::{
 };
 use crate::script::symbol_id::{FunctionId, InstanceId};
 use crate::script::worker::ScriptCallError;
+use zengin_protocol::DialogModel;
 
 /// Starts the single dialog flow once the runtime exists.
 pub fn seed_dialog_flow(mut started: Local<bool>, runtime: Option<Res<ScriptFlowRuntime>>) {
@@ -79,13 +80,11 @@ async fn run_dialog(
         .first()
         .filter(|root| root.important && root.description.is_empty())
         .cloned();
-    context.messages().dialog_opened.send(DialogOpened {
-        npc_entity,
-        npc_from,
-        npc_talk_to,
-        npc_name,
-        roots,
-    });
+    let model = DialogModel::from_roots(npc_from, npc_talk_to, npc_name, &roots);
+    context
+        .messages()
+        .dialog_opened
+        .send(DialogOpened { npc_entity, model });
     if let Some(root) = auto
         && execute_choice(
             context,
@@ -212,7 +211,9 @@ async fn refresh_roots(
     context
         .messages()
         .dialog_options
-        .send(DialogOptionsChanged { npc_talk_to, roots });
+        .send(DialogOptionsChanged {
+            model: DialogModel::from_roots(npc_from, npc_talk_to, "", &roots),
+        });
     Ok(true)
 }
 

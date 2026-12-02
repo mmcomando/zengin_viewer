@@ -1,0 +1,77 @@
+//! Bevy-side adapters for the typed protocol channels.
+//!
+//! This is additive scaffolding for the sim/protocol migration. The old
+//! `ScriptMessages` path is still the live one; new code should use
+//! [`SimConnection`] and the batch messages.
+
+#![allow(dead_code, reason = "wired in the later sim/protocol migration items")]
+
+use std::sync::Mutex;
+
+use bevy::prelude::*;
+use zengin_protocol::{ControlSender, EffectReceiver, EventSender, SimEffect, SimEvent};
+
+/// Batch of effects produced by the sim during one pump.
+#[derive(Debug, Clone, Message)]
+pub struct SimEffects(pub Vec<SimEffect>);
+
+/// Batch of events produced by the ECS during one pump.
+#[derive(Debug, Clone, Message)]
+pub struct SimEvents(pub Vec<SimEvent>);
+
+/// Sending and receiving ends of the protocol streams held by the ECS.
+///
+/// The receivers are behind a `Mutex` because `std::sync::mpsc::Receiver` is
+/// not `Sync`, and Bevy resources must be.
+#[derive(Resource)]
+pub struct SimConnection {
+    /// Effects produced by the sim and applied by the ECS.
+    pub effects: Mutex<EffectReceiver>,
+    /// Events produced by the ECS and consumed by the sim.
+    pub events: Mutex<EventSender>,
+    /// Privileged load/save/debug commands.
+    pub control: Mutex<ControlSender>,
+}
+
+impl SimConnection {
+    /// Creates the ECS side of the protocol streams.
+    pub fn new(effects: EffectReceiver, events: EventSender, control: ControlSender) -> Self {
+        Self {
+            effects: Mutex::new(effects),
+            events: Mutex::new(events),
+            control: Mutex::new(control),
+        }
+    }
+
+    /// Drains every queued effect without blocking.
+    pub fn drain_effects(&self) -> Vec<SimEffect> {
+        let Ok(receiver) = self.effects.lock() else {
+            return Vec::new();
+        };
+        let mut effects = Vec::new();
+        while let Ok(effect) = receiver.try_recv() {
+            effects.push(effect);
+        }
+        effects
+    }
+}
+
+/// Drains queued sim effects into one Bevy message per frame.
+pub fn pump_sim_effects(connection: Res<SimConnection>, mut effects: MessageWriter<SimEffects>) {
+    let batch = connection.drain_effects();
+    if !batch.is_empty() {
+        effects.write(SimEffects(batch));
+    }
+}
+
+/// Forwards the ECS event batch to the sim.
+pub fn forward_sim_events(connection: Res<SimConnection>, mut events: MessageReader<SimEvents>) {
+    let Ok(sender) = connection.events.lock() else {
+        return;
+    };
+    for event in events.read().flat_map(|batch| batch.0.iter().cloned()) {
+        if sender.send(event).is_err() {
+            break;
+        }
+    }
+}

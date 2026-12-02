@@ -1,0 +1,45 @@
+#![forbid(unsafe_code)]
+#![warn(missing_docs)]
+//! Shared contract between the simulation layer and the ECS world.
+//!
+//! This crate is data only: IDs, time, world facts, events, effects, read
+//! models and typed channel endpoints. It must not depend on Bevy, wasmtime or
+//! either side of the boundary.
+//!
+//! Modules are private; every public item is re-exported at the crate root, so
+//! each symbol has exactly one public path (`zengin_protocol::SimEffect`, not
+//! also `zengin_protocol::effects::SimEffect`).
+
+mod actions;
+mod combat;
+mod dialog;
+mod effects;
+mod events;
+mod facts;
+mod ids;
+mod models;
+mod ports;
+mod text;
+mod time;
+mod weapons;
+
+pub use actions::ActionCommand;
+pub use combat::AttackKind;
+pub use dialog::{DialogChoice, DialogRoot};
+pub use effects::{DamageOutcome, SimControl, SimEffect};
+pub use events::{ActionResult, DialogEvent, SimEvent};
+pub use facts::{
+    GameTimeFacts, InteractionFacts, NpcFacts, PerceptionFacts, PlayerFacts, WorldFacts,
+};
+pub use ids::{
+    FunctionId, InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, NpcSymbolId, StringId,
+    SymbolId,
+};
+pub use models::{DialogModel, DialogOption};
+pub use ports::{
+    control_channel, effect_channel, event_channel, ControlReceiver, ControlSender, EffectReceiver,
+    EffectSender, EventReceiver, EventSender,
+};
+pub use text::{ShowString, StringCanon};
+pub use time::{ActionSeq, Epoch, Tick};
+pub use weapons::{WeaponClass, WeaponKind};

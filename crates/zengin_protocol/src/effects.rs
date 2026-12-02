@@ -1,0 +1,97 @@
+//! Effects produced by the simulation and applied by the ECS world.
+
+use glam::Vec3;
+
+use crate::{ActionCommand, ActionSeq, DialogModel, InstanceId};
+
+/// Effect stream from the sim to the world.
+#[derive(Debug, Clone)]
+pub enum SimEffect {
+    /// Run one npc action on the elected entity.
+    BeginAction {
+        /// Npc instance.
+        instance: InstanceId,
+        /// Sequence number for completion/cancellation correlation.
+        seq: ActionSeq,
+        /// Action to run.
+        action: ActionCommand,
+    },
+    /// Cancel a running action.
+    CancelAction {
+        /// Npc instance.
+        instance: InstanceId,
+        /// Sequence number to cancel.
+        seq: ActionSeq,
+    },
+    /// Open a conversation with a read model.
+    OpenDialog(DialogModel),
+    /// Replace the options of the open conversation.
+    UpdateDialog(DialogModel),
+    /// Close the open conversation.
+    CloseDialog {
+        /// Npc instance.
+        npc: InstanceId,
+    },
+    /// Apply a resolved hit.
+    ApplyDamage(DamageOutcome),
+}
+
+/// Result of a damage calculation the world applies.
+#[derive(Debug, Clone, Copy)]
+pub struct DamageOutcome {
+    /// Target instance.
+    pub target: InstanceId,
+    /// Attacker instance.
+    pub shooter: InstanceId,
+    /// Resolved damage.
+    pub damage: i32,
+    /// Remaining hitpoints.
+    pub hitpoints: i32,
+    /// Attacker is the player.
+    pub shooter_is_player: bool,
+    /// Target is the player.
+    pub is_player: bool,
+    /// World position of the hit.
+    pub position: Vec3,
+}
+
+/// Privileged/bulk commands from the app to the sim.
+///
+/// Gameplay uses `SimEvent` and `SimEffect`; load, save, restart and debug
+/// operations use this control stream.
+#[derive(Debug, Clone)]
+pub enum SimControl {
+    /// Load the named world and run its script entry points.
+    LoadWorld {
+        /// World name.
+        name: String,
+    },
+    /// Save the current script state.
+    Save,
+    /// Restore a previously produced save payload.
+    LoadSave {
+        /// Opaque save payload owned by the sim.
+        data: String,
+    },
+    /// Restart the current world.
+    RestartWorld,
+    /// Spawn an npc by script name.
+    SpawnNpc {
+        /// Script instance name.
+        name: String,
+        /// Optional world position in meters.
+        position: Option<Vec3>,
+    },
+    /// Kill an npc by script name.
+    KillNpc {
+        /// Script instance name.
+        name: String,
+    },
+    /// Move the game clock to the next occurrence of `hour:minute`.
+    SetGameTime {
+        /// Hour.
+        hour: i32,
+        /// Minute.
+        minute: i32,
+    },
+}

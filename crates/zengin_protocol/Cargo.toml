@@ -1,0 +1,14 @@
+[package]
+name = "zengin_protocol"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Shared contract between the simulation and the ECS world. Keep this crate
+# free of Bevy and wasmtime so both sides can depend on it without leaking
+# their internals.
+
+[dependencies]
+daedalus_typed = { path = "../daedalus_typed" }
+glam = { version = "0.33", features = ["serde"] }
+serde = { workspace = true, features = ["derive"] }

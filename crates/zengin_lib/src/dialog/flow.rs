@@ -14,7 +14,7 @@ use crate::script::async_runtime::{ScriptDialogEvent, ScriptFlowRuntime};
 use crate::script::component::{DialogTexts, ScriptResource};
 use crate::script::state::{
     DialogChoice, DialogClose, DialogClosed, DialogExecuted, DialogLine, DialogOpened,
-    DialogOptionsChanged, DialogRoot, ProcessInfosChange, WeaponMode,
+    DialogOptionsChanged, ProcessInfosChange, WeaponMode,
 };
 use crate::script::symbol_id::InstanceId;
 use bevy::log::{info, warn};
@@ -22,6 +22,7 @@ use bevy::prelude::*;
 use dev_util::perf_debug;
 use input_core::{GameplayAction, GameplayInputMarker};
 use leafwing_input_manager::prelude::ActionState;
+use zengin_protocol::DialogOption;
 
 /// Opens the dialog of the currently selected npc on demand
 #[allow(clippy::too_many_arguments)]
@@ -214,10 +215,10 @@ pub fn apply_dialog_opened(
         dialog_ui.open(
             message.npc_entity,
             player_entity,
-            message.npc_from,
-            message.npc_talk_to,
-            message.npc_name.clone(),
-            message.roots.iter().map(option_view).collect(),
+            message.model.npc_from,
+            message.model.npc_talk_to,
+            message.model.npc_name.clone(),
+            message.model.options.iter().map(option_view).collect(),
         );
         face_dialog_characters(message.npc_entity, &mut player_tr, player_global, &mut npcs);
     }
@@ -230,13 +231,13 @@ pub fn apply_dialog_options(
 ) {
     let _perf = perf_debug!();
     for message in options.read() {
-        if dialog_ui.npc_talk_to != Some(message.npc_talk_to) {
+        if dialog_ui.npc_talk_to != Some(message.model.npc_talk_to) {
             continue;
         }
-        if message.roots.is_empty() {
+        if message.model.options.is_empty() {
             dialog_ui.close();
         } else {
-            dialog_ui.accept_options(message.roots.iter().map(option_view).collect());
+            dialog_ui.accept_options(message.model.options.iter().map(option_view).collect());
         }
     }
 }
@@ -302,12 +303,12 @@ pub fn handle_dialog_close(
 }
 
 /// Strips a script dialog root down to the data the UI needs
-fn option_view(root: &DialogRoot) -> DialogOptionView {
+fn option_view(option: &DialogOption) -> DialogOptionView {
     DialogOptionView {
-        description: root.description.clone(),
-        sequence_function_id: root.sequence_function_id,
-        info_instance_id: root.info_instance_id,
-        trade: root.trade,
+        description: option.description.clone(),
+        sequence_function_id: option.sequence_function_id,
+        info_instance_id: option.info_instance_id,
+        trade: option.trade,
     }
 }
 

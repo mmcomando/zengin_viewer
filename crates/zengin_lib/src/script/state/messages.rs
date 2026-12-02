@@ -5,8 +5,9 @@ use crate::{ItemHandle, NpcHandle};
 
 use super::super::string_value::StringCanon;
 use super::super::symbol_id::{FunctionId, InstanceId, ItemObjectId, StringId};
+use super::DialogChoice;
 use super::weapons::OverlayRequest;
-use super::{DialogChoice, DialogRoot};
+use zengin_protocol::DialogModel;
 
 /// Signal that an npc requested `Npc_ExchangeRoutine`: its routine entries are
 /// replaced by the ones created by the `Rtn_{name}_{npcId}` function.
@@ -44,36 +45,7 @@ pub enum MobUseResult {
     Denied { player: Entity },
 }
 
-/// An ai action request produced by the script bridge or forwarded to an ECS
-/// action by a flow.
-#[derive(Debug, Clone, PartialEq)]
-pub enum ActionCommand {
-    /// `AI_GoToWP` with an unresolved waypoint string id.
-    GotoRaw(i32),
-    /// Walk to an already resolved waypoint or freepoint name.
-    Goto(StringCanon),
-    GotoNpc(InstanceId),
-    Attack(InstanceId),
-    UseMob {
-        scheme: StringCanon,
-        state: i32,
-    },
-    UseItemState {
-        item: InstanceId,
-        scheme: StringCanon,
-        state: i32,
-    },
-    Wait {
-        milliseconds: i32,
-    },
-    StandUp,
-    AlignToWp,
-    StartState {
-        state: FunctionId,
-        other: Option<InstanceId>,
-    },
-    ClearQueue,
-}
+pub use zengin_protocol::ActionCommand;
 
 /// Command from an npc flow to the ECS.
 #[derive(Debug, Clone, PartialEq, Message)]
@@ -381,20 +353,19 @@ pub struct DialogLine {
 }
 
 /// A dialog conversation opened by the flow.
+///
+/// `npc_entity` stays on this Bevy wrapper; the protocol `DialogModel` only
+/// carries stable instance ids.
 #[derive(Debug, Clone, Message)]
 pub struct DialogOpened {
     pub npc_entity: Entity,
-    pub npc_from: InstanceId,
-    pub npc_talk_to: InstanceId,
-    pub npc_name: String,
-    pub roots: Vec<DialogRoot>,
+    pub model: DialogModel,
 }
 
 /// Root options the flow refreshed after an executed option.
 #[derive(Debug, Clone, Message)]
 pub struct DialogOptionsChanged {
-    pub npc_talk_to: InstanceId,
-    pub roots: Vec<DialogRoot>,
+    pub model: DialogModel,
 }
 
 /// Outputs of one executed dialog option.

@@ -1,10 +1,9 @@
 use std::collections::{BTreeMap, HashSet};
 
-use bevy::{
-    math::Vec3,
-    prelude::{Component, Message},
-};
+use bevy::{math::Vec3, prelude::Component};
+
 use serde::{Deserialize, Serialize};
+pub use zengin_protocol::{DialogChoice, DialogRoot};
 
 use super::super::inventory::Inventory;
 use super::super::string_value::StringCanon;
@@ -288,29 +287,6 @@ impl ItemRuntime {
     pub fn chosen_visual(&self) -> &str {
         self.visual_change.as_deref().unwrap_or(&self.visual)
     }
-}
-
-#[derive(Debug, Clone, Message, Serialize, Deserialize)]
-pub struct DialogRoot {
-    /// Symbol of the `C_INFO` instance this root was loaded from
-    pub info_instance_id: Option<InstanceId>,
-    pub sequence_function_id: FunctionId,
-    /// `None` when the root has no condition function
-    pub condition_function_id: Option<FunctionId>,
-    pub order: i32,
-    pub description: String,
-    pub important: bool,
-    pub permanent: bool,
-    /// Selecting this root starts a trade with the npc after its lines play.
-    pub trade: bool,
-}
-
-/// A sub dialog choice registered by `Info_AddChoice` for a `C_INFO` instance.
-#[derive(Debug, Clone)]
-pub struct DialogChoice {
-    /// Choice text shown in the menu.
-    pub description: String,
-    pub sequence_function_id: FunctionId,
 }
 
 /// Talent slots per npc, `TALENT_MAX_G2`.

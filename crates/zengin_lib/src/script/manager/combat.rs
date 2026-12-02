@@ -51,14 +51,7 @@ pub struct WeaponStats {
     pub two_handed: bool,
 }
 
-/// Kind of attack whose damage is being calculated.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AttackKind {
-    /// Melee swing, uses the attacker's drawn melee weapon when there is one.
-    Melee,
-    /// Ranged hit with the given weapon item.
-    Ranged(InstanceId),
-}
+pub use zengin_protocol::AttackKind;
 
 /// Damage of one melee hit, `crit_roll` is the attacker's 0..100 roll before
 /// the hit-chance check.

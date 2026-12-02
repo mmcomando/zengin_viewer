@@ -48,6 +48,10 @@ all-test-scenarios:
     just test-scenario tests/journal
 
 
+# Check the sim/protocol boundary ratchet (see todo/sim_protocol_migration.md).
+check-sim-boundary:
+    python3 misc/scripts/check_sim_boundary.py
+
 regressions:
     # Player stands up after initial lay animation
     just test-scenario tests/player_use_bed
