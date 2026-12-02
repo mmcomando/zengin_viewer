@@ -1,6 +1,9 @@
 use super::*;
 
 use dev_util::{ResidencyHandle, RoughPositionXZ, StreamingProxy};
+use zengin_protocol::{SimControl, SimEffect};
+
+use crate::script::protocol_bridge::{SimConnection, SimEffects};
 
 use crate::{
     ResidencyBoost, ResidencyManagedMarker, ResidencyMovingMarker,
@@ -85,17 +88,40 @@ pub(crate) fn spawn_player_entities(
     }
 }
 
+/// Where a world load waits for the sim to run its entry points.
+#[derive(Resource, Default)]
+pub(crate) struct PendingWorldLoad(pub(crate) Option<PendingWorldLoadState>);
+
+/// Parsed world data that is only inserted once the sim replies
+/// [`SimEffect::WorldLoaded`]. The ZEN is parsed first because the script entry
+/// points need the waypoints, and the waypoints need the item symbol ids.
+pub(crate) struct PendingWorldLoadState {
+    request: u64,
+    world_name: String,
+    player_transform: Option<Transform>,
+    force_player_spawn: bool,
+    spawn_default_player: bool,
+    way_points: HashMap<String, Transform>,
+    prototypes: VobPrototypes,
+    spots: HashMap<String, Transform>,
+    music_zones: MusicZones,
+    waypoint_graph: WaypointGraph,
+    /// Saved objects to spawn instead of the world prototypes.
+    restore: Option<Vec<SavedObject>>,
+}
+
+/// Phase one of a world load: parse the ZEN and ask the sim to run the world
+/// scripts. [`apply_world_loaded`] spawns the entities when it answers.
 pub(crate) fn spawn_world(
     mut pending_spawns: ResMut<PendingWorldSpawns>,
     mut commands: Commands,
-    mut handles_map: ResMut<CachedAssetHandles>,
-    mut named_models: ResMut<NamedModels>,
-    asset_server: Res<AssetServer>,
     vfs: Res<ZenginVfs>,
-    gothic_script: Res<ScriptResource>,
-    mut instance_index: ResMut<InstanceIndex>,
+    item_ids: Res<ItemSymbolIds>,
+    connection: Res<SimConnection>,
+    mut pending_load: ResMut<PendingWorldLoad>,
     spawns: Res<WorldSpawnMessages>,
     options: Res<Options>,
+    mut next_request: Local<u64>,
 ) {
     let _perf = perf_debug!();
     if pending_spawns.0.is_empty() {
@@ -112,52 +138,49 @@ pub(crate) fn spawn_world(
         restore,
     } in std::mem::take(&mut pending_spawns.0)
     {
-        spawn_world_data(
+        let request = *next_request;
+        *next_request += 1;
+        begin_world_load_data(
             &world_name,
             clean_spawn,
             player_transform,
             start_vob.as_deref(),
             restore.as_deref(),
             spawn_default_player,
+            request,
             &mut commands,
-            &mut handles_map,
-            &mut named_models,
-            &asset_server,
             &vfs,
-            &gothic_script,
-            &mut instance_index,
+            &item_ids.0,
+            &connection,
             &spawns,
+            &mut pending_load,
         );
     }
 }
 
 #[allow(clippy::too_many_arguments)]
-fn spawn_world_data(
+fn begin_world_load_data(
     world_name: &str,
     clean_spawn: bool,
     player_transform: Option<Transform>,
     start_vob: Option<&str>,
     restore: Option<&SaveGame>,
     spawn_default_player: bool,
+    request: u64,
     commands: &mut Commands,
-    handles_map: &mut CachedAssetHandles,
-    named_models: &mut NamedModels,
-    asset_server: &Res<AssetServer>,
     vfs: &ZenginVfs,
-    gothic_script: &ScriptResource,
-    instance_index: &mut InstanceIndex,
+    item_ids: &HashMap<String, ItemSymbolId>,
+    connection: &SimConnection,
     spawns: &WorldSpawnMessages,
+    pending_load: &mut PendingWorldLoad,
 ) {
     commands.insert_resource(CurrentWorld(world_name.to_string()));
     let _span = info_span!("spawn_world").entered();
-    println!("\n-----SCRIPTS VM-----\n");
-    let mut gothic_script = gothic_script.lock_script();
-    let item_ids = gothic_script.item_symbol_ids();
     println!("\n-----LOAD WORLD ZEN DATA-----\n");
     let world_path = format!("/_WORK/DATA/WORLDS/{world_name}.ZEN");
     let mut world_data = {
         let vfs = vfs.0.lock().unwrap();
-        load_zengin_world_data(&vfs, &world_path, &item_ids, spawns, true)
+        load_zengin_world_data(&vfs, &world_path, item_ids, spawns, true)
     };
     // Every spawnable vob was resolved while the ZEN was parsed. Loaded state
     // replaces the world-definition data of the same vob, then the initial
@@ -205,78 +228,137 @@ fn spawn_world_data(
             "Placing the player at the level start vob"
         );
     }
-    // Same table for the script host (`Npc_GetDistToWP`), keys are lowercased
-    gothic_script.set_way_points(
-        way_points
+    // Same table for the script host (`Npc_GetDistToWP`), keys are lowercased.
+    let restore_script = restore.map(|save| {
+        ron::ser::to_string(&save.script).expect("serialize the script snapshot of a world load")
+    });
+    let control = SimControl::LoadWorld {
+        request,
+        name: world_name.to_string(),
+        clean_spawn,
+        restore: restore_script,
+        way_points: way_points
             .iter()
             .map(|(name, tr)| (name.clone(), tr.translation))
             .collect(),
-    );
-
-    println!("\n-----CALL WORLD SCRIPTS-----\n");
-    if let Some(save) = restore {
-        gothic_script.restore_world_from_save(world_name, &save.script);
-        instance_index.clear();
-    } else {
-        gothic_script.load_world(world_name, clean_spawn);
+    };
+    if connection.send_control(control).is_err() {
+        warn!("sim control stream is closed, world({world_name}) cannot load");
     }
 
-    commands.insert_resource(WayPoints { points: way_points });
-    commands.insert_resource(Spots(std::mem::take(&mut world_data.spots)));
-    commands.insert_resource(MusicZones {
-        zones: std::mem::take(&mut world_data.music_zones),
-        default: world_data.default_music_zone.take(),
+    pending_load.0 = Some(PendingWorldLoadState {
+        request,
+        world_name: world_name.to_string(),
+        player_transform,
+        force_player_spawn,
+        spawn_default_player,
+        way_points,
+        prototypes,
+        spots: std::mem::take(&mut world_data.spots),
+        music_zones: MusicZones {
+            zones: std::mem::take(&mut world_data.music_zones),
+            default: world_data.default_music_zone.take(),
+        },
+        waypoint_graph: std::mem::take(&mut world_data.waypoint_graph),
+        restore: restore.map(|save| save.objects.clone()),
     });
-    spawn_waypoint_entities(commands, &world_data.waypoint_graph);
-    commands.insert_resource(std::mem::take(&mut world_data.waypoint_graph));
+}
 
-    // Handles of models referenced by name in code, resolved once with the
-    // loaded scripts. `None` models are skipped at use time.
-    init_named_models(
-        named_models,
-        &mut gothic_script,
-        vfs,
-        asset_server,
-        handles_map,
-    );
+/// Phase two of a world load: the sim ran the world scripts, so spawn the
+/// parsed entities and the player decision it answered with.
+pub(crate) fn apply_world_loaded(
+    mut effects: MessageReader<SimEffects>,
+    mut commands: Commands,
+    mut named_models: ResMut<NamedModels>,
+    mut handles_map: ResMut<CachedAssetHandles>,
+    asset_server: Res<AssetServer>,
+    vfs: Res<ZenginVfs>,
+    spawns: Res<WorldSpawnMessages>,
+    mut pending_load: ResMut<PendingWorldLoad>,
+) {
+    for effect in effects.read().flat_map(|batch| batch.0.iter()) {
+        let SimEffect::WorldLoaded {
+            request,
+            has_player_instance,
+            item_arrow_visual,
+        } = effect
+        else {
+            continue;
+        };
+        let Some(state) = pending_load.0.take() else {
+            continue;
+        };
+        if state.request != *request {
+            pending_load.0 = Some(state);
+            continue;
+        }
+        let PendingWorldLoadState {
+            world_name,
+            player_transform,
+            force_player_spawn,
+            spawn_default_player,
+            way_points,
+            prototypes,
+            spots,
+            music_zones,
+            waypoint_graph,
+            restore,
+            ..
+        } = state;
 
-    println!("\n----CREATE ENGINE ENTITIES------\n");
+        commands.insert_resource(WayPoints { points: way_points });
+        commands.insert_resource(Spots(spots));
+        commands.insert_resource(music_zones);
+        spawn_waypoint_entities(&mut commands, &waypoint_graph);
+        commands.insert_resource(waypoint_graph);
 
-    // Scenarios spawn the player character explicitly with
-    // `ZenginSpawnPlayerCharacter`. A clean spawn gets its player here, a
-    // restored world gets the player object from the save.
-    let spawn_player_entity = (spawn_default_player || player_transform.is_some())
-        && (force_player_spawn || !gothic_script.has_player_instance());
+        // Handles of models referenced by name in code, resolved once with the
+        // loaded scripts. `None` models are skipped at use time.
+        named_models.item_arrow = item_arrow_visual
+            .as_deref()
+            .and_then(|visual| mesh_model_path(&vfs, visual))
+            .map(|path| handles_map.get_model_handle(&asset_server, &path, None));
+        if named_models.item_arrow.is_none() {
+            warn!("No ITRW_ARROW item instance found, arrows will have no visual");
+        }
 
-    if let Some(save) = restore {
-        for object in &save.objects {
-            if object.player.is_some() && !spawn_player_entity {
-                continue;
+        println!("\n----CREATE ENGINE ENTITIES------\n");
+        // Scenarios spawn the player character explicitly with
+        // `ZenginSpawnPlayerCharacter`. A clean spawn gets its player here, a
+        // restored world gets the player object from the save.
+        let spawn_player_entity = (spawn_default_player || player_transform.is_some())
+            && (force_player_spawn || !has_player_instance);
+        if let Some(objects) = restore {
+            for object in objects {
+                if object.player.is_some() && !spawn_player_entity {
+                    continue;
+                }
+                spawns.objects.send(SpawnFromSavedObject {
+                    object,
+                    residency: None,
+                });
             }
-            spawns.objects.send(SpawnFromSavedObject {
-                object: object.clone(),
-                residency: None,
-            });
+        } else {
+            for object in prototypes.values().filter_map(saved_object_from_prototype) {
+                spawns.objects.send(SpawnFromSavedObject {
+                    object,
+                    residency: None,
+                });
+            }
+            if spawn_player_entity {
+                spawns.objects.send(SpawnFromSavedObject {
+                    object: SavedObjectBuilder::new(
+                        player_transform.unwrap_or_else(default_player_transform),
+                    )
+                    .player()
+                    .build(),
+                    residency: None,
+                });
+            }
         }
-    } else {
-        for object in prototypes.values().filter_map(saved_object_from_prototype) {
-            spawns.objects.send(SpawnFromSavedObject {
-                object,
-                residency: None,
-            });
-        }
-        if spawn_player_entity {
-            spawns.objects.send(SpawnFromSavedObject {
-                object: SavedObjectBuilder::new(
-                    player_transform.unwrap_or_else(default_player_transform),
-                )
-                .player()
-                .build(),
-                residency: None,
-            });
-        }
+        commands.insert_resource(prototypes);
+        info!("World {world_name} scripts loaded, spawning its entities");
     }
-    commands.insert_resource(prototypes);
 }
 
 /// Loads only the spawn prototypes of `world`, without spawning its entities or
@@ -284,18 +366,16 @@ fn spawn_world_data(
 pub fn load_world_prototypes(world: &mut World, world_name: &str) {
     let world_path = format!("/_WORK/DATA/WORLDS/{world_name}.ZEN");
     let data = {
-        let (Some(vfs), Some(scripts), Some(spawns)) = (
+        let (Some(vfs), Some(item_ids), Some(spawns)) = (
             world.get_resource::<ZenginVfs>(),
-            world.get_resource::<ScriptResource>(),
+            world.get_resource::<ItemSymbolIds>(),
             world.get_resource::<WorldSpawnMessages>(),
         ) else {
             warn!("World prototype load requested before the game script or vfs is ready");
             return;
         };
-        let scripts = scripts.lock_script();
-        let item_ids = scripts.item_symbol_ids();
         let vfs = vfs.0.lock().unwrap();
-        load_zengin_world_data(&vfs, &world_path, &item_ids, spawns, false)
+        load_zengin_world_data(&vfs, &world_path, &item_ids.0, spawns, false)
     };
     world.insert_resource(VobPrototypes::new(data.prototypes, data.names));
     info!("Loaded the world prototypes of {world_name}");
@@ -483,33 +563,6 @@ pub(super) fn send_saved_prototype(
             }
             spawns.mobs.send(mob);
         }
-    }
-}
-
-/// Resolves the handles of models referenced by name in code, called at world
-/// load after the scripts are loaded. `None` models are skipped at use time.
-fn init_named_models(
-    named_models: &mut NamedModels,
-    script: &mut ScriptManager,
-    vfs: &ZenginVfs,
-    asset_server: &Res<AssetServer>,
-    handles: &mut CachedAssetHandles,
-) {
-    let visual = script
-        .symbol_instance("itrw_arrow")
-        .and_then(|item| script.ensure_object_raw(item.value()))
-        .and_then(|object| {
-            let instance = script.get_loaded_state().items_instances.get(&object)?;
-            let instance = instance
-                .read()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            Some(instance.chosen_visual().to_string())
-        });
-    named_models.item_arrow = visual
-        .and_then(|visual| mesh_model_path(vfs, &visual))
-        .map(|path| handles.get_model_handle(asset_server, &path, None));
-    if named_models.item_arrow.is_none() {
-        warn!("No ITRW_ARROW item instance found, arrows will have no visual");
     }
 }
 

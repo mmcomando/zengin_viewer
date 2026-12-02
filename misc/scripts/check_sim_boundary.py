@@ -20,7 +20,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-LOCK_BASELINE = 44
+LOCK_BASELINE = 41
 # P5 removed the lib-side reads. The remaining reads are viewer debug/replay
 # tools; P6 moves them to SimControl.
 HANDLE_BASELINE = 7

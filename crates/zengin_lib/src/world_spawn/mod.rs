@@ -39,7 +39,7 @@ use crate::gameplay::character::{
 };
 use crate::gameplay::game_time::GameTime;
 use crate::gameplay::objects::NpcModel;
-use crate::instance_index::InstanceIndex;
+
 use crate::loaders::asset_paths::{
     item_model_path, mesh_body_path, mesh_model_path, normalize_mesh_name, resolve_stand_animation,
 };
@@ -51,7 +51,7 @@ use crate::script::manager::ScriptManager;
 use crate::script::state::{RoutineEntry, SpawnNpc};
 use crate::script::string_value::StringCanon;
 use crate::visual::world::load_zengin_world_data;
-use crate::waypoint_graph::{Spots, spawn_waypoint_entities};
+use crate::waypoint_graph::{Spots, WaypointGraph, spawn_waypoint_entities};
 use crate::{
     DisplayName, GameItem, GameNpc, MusicZones, NpcHandle, NpcOverlay, NpcScriptStats, ZenginVfs,
 };
@@ -91,6 +91,14 @@ impl Plugin for WorldSpawnPlugin {
         app.insert_resource(messages);
         app.init_resource::<SpawnPositionFilter>();
         app.init_resource::<VobPrototypes>();
+        app.init_resource::<ItemSymbolIds>();
+        app.init_resource::<spawn::PendingWorldLoad>();
+        app.add_systems(
+            Update,
+            spawn::apply_world_loaded
+                .after(ScriptChangesApplied)
+                .run_if(resource_exists::<ScriptResource>),
+        );
         app.add_systems(
             Update,
             (
@@ -252,6 +260,12 @@ pub enum VobPrototype {
     Mover(SpawnMover),
     Item(SpawnItem),
 }
+
+/// Item instance symbol ids the ZEN loader resolves item vobs with. Computed
+/// once when the game script loads, so the world load never locks the script
+/// for them.
+#[derive(Resource, Default, Debug)]
+pub struct ItemSymbolIds(pub HashMap<String, ItemSymbolId>);
 
 /// Spawn prototypes of the currently loaded world, keyed by the vob id in the
 /// ZEN archive.

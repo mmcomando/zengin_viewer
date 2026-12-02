@@ -4,6 +4,7 @@ use crate::script::protocol_bridge::SimConnection;
 use crate::script::state::{ScriptClock, ScriptMessages};
 use crate::script::string_value::StringCanon;
 use crate::script::worker::ScriptCallWorker;
+use crate::world_spawn::ItemSymbolIds;
 use crate::{GameNpc, NpcHandle, VisibilityRefresh, load_fight_ai_tables};
 use crate::{
     common::{gothic_dat_path, gothic2_dir},
@@ -58,6 +59,7 @@ fn initialize_game_script(world: &mut World) {
     let messages = world.resource::<ScriptMessages>().clone();
     let runtime_messages = messages.clone();
     let script = load_gothic_script_manager(messages);
+    world.insert_resource(ItemSymbolIds(script.item_symbol_ids()));
     world.insert_resource(ScriptResource::from_manager(script));
     let worker = {
         let script = world.resource::<ScriptResource>();

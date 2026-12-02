@@ -38,6 +38,22 @@ pub enum SimEffect {
     ApplyDamage(DamageOutcome),
     /// Result of the player mob-use script checks.
     MobUse(MobUseOutcome),
+    /// Reply to `SimControl::DebugSnapshot`.
+    DebugSnapshot {
+        /// Correlation id from the request.
+        request: u64,
+        /// Preformatted sim-owned state of the requested instance.
+        text: String,
+    },
+    /// Reply to `SimControl::LoadWorld`: the world scripts ran.
+    WorldLoaded {
+        /// Correlation id from the request.
+        request: u64,
+        /// The player instance exists after the load.
+        has_player_instance: bool,
+        /// Visual name of the named arrow item, `None` when the script lacks it.
+        item_arrow_visual: Option<String>,
+    },
 }
 
 /// Result of the player mob-use script checks.
@@ -105,10 +121,18 @@ pub struct DamageOutcome {
 /// operations use this control stream.
 #[derive(Debug, Clone)]
 pub enum SimControl {
-    /// Load the named world and run its script entry points.
+    /// Publish the waypoints of a parsed world and run its script entry points.
     LoadWorld {
+        /// Correlation id echoed in `SimEffect::WorldLoaded`.
+        request: u64,
         /// World name.
         name: String,
+        /// Run the one-time startup entry points.
+        clean_spawn: bool,
+        /// Serialized script snapshot to restore instead of loading fresh.
+        restore: Option<String>,
+        /// Waypoint positions in meters, keyed by lowercase name.
+        way_points: Vec<(String, Vec3)>,
     },
     /// Save the current script state.
     Save,
@@ -137,5 +161,12 @@ pub enum SimControl {
         hour: i32,
         /// Minute.
         minute: i32,
+    },
+    /// Dump the sim-owned state of one instance for the debug UI.
+    DebugSnapshot {
+        /// Correlation id echoed in `SimEffect::DebugSnapshot`.
+        request: u64,
+        /// Instance to dump.
+        instance: InstanceId,
     },
 }

@@ -2,6 +2,7 @@ pub(crate) mod async_runtime;
 pub(crate) mod bindings;
 pub(crate) mod bridge;
 pub(crate) mod component;
+pub(crate) mod control;
 pub(crate) mod host;
 pub(crate) mod inventory;
 pub(crate) mod journal;

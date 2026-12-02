@@ -24,6 +24,7 @@ use crate::npc_routines::{
     talent_overlay,
 };
 use crate::script::component::ScriptResource;
+use crate::script::control::{ScriptControlInbox, handle_sim_control};
 use crate::script::journal::{
     JournalAction, JournalChange, JournalSection, JournalStatus, RefreshJournalTopics,
 };
@@ -54,8 +55,10 @@ impl Plugin for ScriptBridgePlugin {
         let spawn_objects = app.world().resource::<WorldSpawnMessages>().objects.clone();
         let (effects_out, effects_in) = zengin_protocol::effect_channel();
         let (events, _events_in) = zengin_protocol::event_channel();
-        let (control, _control_in) = zengin_protocol::control_channel();
+        let (control, control_in) = zengin_protocol::control_channel();
         app.insert_resource(SimConnection::new(effects_out, effects_in, events, control));
+        app.insert_resource(ScriptControlInbox::new(control_in));
+        app.add_systems(First, handle_sim_control);
         app.add_message::<SimEffects>();
         let messages = ScriptMessages {
             align_to_wp: app.add_external_message::<AlignToWpChange>(),
@@ -142,13 +145,14 @@ impl Plugin for ScriptBridgePlugin {
                 .after(InstanceIndexUpdated)
                 .run_if(in_state(AppState::InGame)),
         );
+        // Runs outside `InGame` too: the world load waits for its
+        // `SimEffect::WorldLoaded` reply on the loading screen.
         app.add_systems(
             Update,
             pump_sim_effects
                 .in_set(ScriptChangesApplied)
                 .after(advance_game_time)
-                .after(InstanceIndexUpdated)
-                .run_if(in_state(AppState::InGame)),
+                .after(InstanceIndexUpdated),
         );
         app.add_systems(
             Update,

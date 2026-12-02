@@ -14,6 +14,7 @@ use crate::resources::{ZenGinInsertResources, ZenGinModelComponentLoaded};
 use crate::save::format::{SaveGame, SavedObjectBuilder};
 use crate::script::bridge::ScriptChangesApplied;
 use crate::script::component::{GameScriptLoaded, ScriptResource};
+use crate::script::protocol_bridge::SimConnection;
 use crate::script::state::{SpawnItem, SpawnNpc};
 use crate::waypoint_graph::{Spots, WaypointGraph};
 use crate::world_spawn::{
@@ -281,22 +282,19 @@ fn begin_world_load_with(
         world.despawn(entity);
     }
 
-    if restore.is_none() {
-        if reset_script {
-            let scripts = world.resource::<ScriptResource>().clone();
-            {
-                let mut script = scripts.lock_script();
-                script.restart_world_state();
-            }
-            world.resource_mut::<InstanceIndex>().clear();
-        } else {
-            // Script globals and the player instance survive a level change;
-            // the handles of the new world are re-registered as it spawns.
-            world.resource_mut::<InstanceIndex>().clear();
-        }
-    } else {
-        world.resource_mut::<InstanceIndex>().clear();
+    // Script globals and the player instance survive a level change; a fresh
+    // world resets them through the control port, which is drained before the
+    // queued world load runs.
+    if restore.is_none()
+        && reset_script
+        && world
+            .resource::<SimConnection>()
+            .send_control(zengin_protocol::SimControl::RestartWorld)
+            .is_err()
+    {
+        warn!("sim control stream is closed, the world restart cannot reset the script state");
     }
+    world.resource_mut::<InstanceIndex>().clear();
 
     let clean_spawn = restore.is_none();
     *world.resource_mut::<LoadingWorld>() = LoadingWorld(world_name.to_string());

@@ -10,7 +10,7 @@ use std::sync::{Mutex, PoisonError};
 
 use bevy::prelude::*;
 use zengin_protocol::{
-    ControlSender, EffectReceiver, EffectSender, EventSender, SimEffect, SimEvent,
+    ControlSender, EffectReceiver, EffectSender, EventSender, SimControl, SimEffect, SimEvent,
 };
 
 /// Batch of effects produced by the sim during one pump.
@@ -59,6 +59,14 @@ impl SimConnection {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// Queues one privileged command for the sim side.
+    pub fn send_control(&self, control: SimControl) -> Result<(), SimControl> {
+        let Ok(sender) = self.control.lock() else {
+            return Err(control);
+        };
+        sender.send(control).map_err(|error| error.0)
     }
 
     /// Drains every queued effect without blocking.
