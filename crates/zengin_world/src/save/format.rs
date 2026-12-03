@@ -7,12 +7,8 @@
 use bevy::prelude::Transform;
 use serde::{Deserialize, Serialize};
 
-use crate::JournalTopic;
 use crate::gameplay::game_time::GameTime;
-use crate::{
-    GameChest, GameItem, GameNpc, ItemRuntime, MobBase, MobRoutineEntry, NpcOverlay, NpcRuntime,
-    PlayerCharacter, StaticMesh,
-};
+use crate::{GameChest, GameItem, GameNpc, MobBase, NpcOverlay, PlayerCharacter, StaticMesh};
 use crate::{InstanceId, ItemSymbolId};
 
 pub use dev_util::time_format::{
@@ -20,7 +16,7 @@ pub use dev_util::time_format::{
 };
 
 /// Version of the on-disk save format. Increment on any incompatible change.
-pub const SAVE_FORMAT_VERSION: u32 = 8;
+pub const SAVE_FORMAT_VERSION: u32 = 9;
 
 /// Name of the metadata document inside a save directory.
 pub const METADATA_FILE: &str = "metadata.ron";
@@ -28,18 +24,8 @@ pub const METADATA_FILE: &str = "metadata.ron";
 pub const SCREENSHOT_FILE: &str = "screenshot.png";
 /// Name of the world document inside a save directory.
 pub const WORLD_FILE: &str = "world.ron";
-/// Name of the npc document inside a save directory.
-pub const NPCS_FILE: &str = "npcs.ron";
-/// Name of the item document inside a save directory.
-pub const ITEMS_FILE: &str = "items.ron";
-/// Name of the journal document inside a save directory.
-pub const JOURNAL_FILE: &str = "journal.ron";
-/// Name of the global-script-words document inside a save directory.
-pub const GLOBALS_FILE: &str = "script_globals.ron";
-/// Name of the instance-script-words document inside a save directory.
-pub const INSTANCES_FILE: &str = "script_instances.ron";
-/// Name of the guild-attitudes document inside a save directory.
-pub const GUILDS_FILE: &str = "guilds.ron";
+/// Name of the sim-owned script document inside a save directory.
+pub const SCRIPT_FILE: &str = "script.ron";
 
 /// Metadata shared by every file of one save. Stored in `metadata.ron` so the
 /// load screen can list saves without parsing the larger state documents.
@@ -97,7 +83,8 @@ impl SaveMetadata {
 #[derive(Debug, Clone)]
 pub struct SaveGame {
     pub metadata: SaveMetadata,
-    pub script: ScriptSnapshot,
+    /// Serialized script snapshot produced by the sim.
+    pub script: String,
     pub objects: Vec<SavedObject>,
 }
 
@@ -115,8 +102,6 @@ impl SaveGame {
             .map(|object| object.transform)
     }
 }
-
-pub use zengin_sim::{SavedBinding, SavedGuildAttitude, SavedValues, ScriptSnapshot};
 
 /// One live world entity. The set of `Some` payloads describes what the entity
 /// is, so the format never names entity kinds; each payload is the serialized
@@ -325,44 +310,12 @@ pub struct SavedChest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorldSave {
     pub objects: Vec<SavedObject>,
-    pub mob_routines: Vec<MobRoutineEntry>,
 }
 
-/// Payload of `npcs.ron`.
+/// Payload of `script.ron`, the opaque sim-owned save.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct NpcsSave {
-    pub npc_runtimes: Vec<(InstanceId, NpcRuntime)>,
-}
-
-/// Payload of `items.ron`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ItemsSave {
-    pub item_runtimes: Vec<(InstanceId, ItemRuntime)>,
-}
-
-/// Payload of `journal.ron`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct JournalSave {
-    pub journal: Vec<JournalTopic>,
-}
-
-/// Payload of `script_globals.ron`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GlobalsSave {
-    pub globals: Vec<SavedValues>,
-}
-
-/// Payload of `script_instances.ron`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct InstancesSave {
-    pub instances: Vec<SavedValues>,
-    pub bindings: Vec<SavedBinding>,
-}
-
-/// Payload of `guilds.ron`.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct GuildsSave {
-    pub guild_attitudes: Vec<SavedGuildAttitude>,
+pub struct ScriptSave {
+    pub snapshot: String,
 }
 
 #[cfg(test)]
@@ -424,50 +377,6 @@ mod tests {
     }
 
     #[test]
-    fn npc_runtime_round_trips_without_routine_state() {
-        let instance = InstanceId::new(5).expect("instance id");
-        let item = ItemObjectId::new(InstanceId::FIRST + 9).expect("item object id");
-        let mut runtime = NpcRuntime::default();
-        runtime.routine.state_time = 123;
-        runtime.inventory.create(item, 2);
-        runtime.talents.set_skill(0, 3);
-        runtime.live.position = Some(bevy::math::Vec3::new(1.0, 2.0, 3.0));
-
-        let part = NpcsSave {
-            npc_runtimes: vec![(instance, runtime)],
-        };
-        let text = ron::ser::to_string_pretty(&part, ron::ser::PrettyConfig::default())
-            .expect("serialize");
-        let restored: NpcsSave = ron::from_str(&text).expect("deserialize");
-
-        let (restored_instance, restored) = &restored.npc_runtimes[0];
-        assert_eq!(*restored_instance, instance);
-        assert_eq!(restored.routine.state_time, 0);
-        assert_eq!(restored.inventory.count(item), 2);
-        assert_eq!(restored.talents.skill(0), 3);
-        assert_eq!(
-            restored.live.position,
-            Some(bevy::math::Vec3::new(1.0, 2.0, 3.0))
-        );
-    }
-
-    #[test]
-    fn journal_topic_round_trips() {
-        let part = JournalSave {
-            journal: vec![JournalTopic {
-                name: "TEST_TOPIC".to_string(),
-                section: JournalSection::Mission,
-                status: JournalStatus::Running,
-                entries: vec!["entry".to_string()],
-            }],
-        };
-        let text = ron::ser::to_string_pretty(&part, ron::ser::PrettyConfig::default())
-            .expect("serialize");
-        let restored: JournalSave = ron::from_str(&text).expect("deserialize");
-        assert_eq!(restored.journal[0].entries, vec!["entry".to_string()]);
-    }
-
-    #[test]
     fn saved_objects_round_trip_component_payloads() {
         let npc_id = InstanceId::new(5).expect("npc id");
         let item_id = InstanceId::new(9).expect("item id");
@@ -495,7 +404,6 @@ mod tests {
                     .static_object()
                     .build(),
             ],
-            mob_routines: Vec::new(),
         };
         let text = ron::ser::to_string_pretty(&part, ron::ser::PrettyConfig::default())
             .expect("serialize");

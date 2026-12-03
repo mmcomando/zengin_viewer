@@ -277,7 +277,7 @@ pub(crate) use crate::npc_routines::{AnimationFiles, NpcTalentOverlay};
 pub(crate) use crate::resources::CachedAssetHandles;
 pub(crate) use crate::resources::NPC_BODY;
 pub(crate) use crate::resources::SELECTABLE;
-pub(crate) use crate::script::state::{ItemRuntime, MobRoutineEntry, NpcRuntime};
+
 pub(crate) use crate::script::{
     MENU_FLAG_ALIGN_CENTER, MENU_FLAG_DONT_SCALE_DIM, MENU_FLAG_SHOW_INFO, MENU_ITEM_FLAG_DISABLED,
     MENU_ITEM_FLAG_TXT_CENTER, MENU_SCRIPT_DIV, MenuDefinition, MenuItemDefinition,

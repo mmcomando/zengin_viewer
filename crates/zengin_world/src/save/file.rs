@@ -9,9 +9,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use super::format::{
-    GLOBALS_FILE, GUILDS_FILE, GlobalsSave, GuildsSave, INSTANCES_FILE, ITEMS_FILE, InstancesSave,
-    ItemsSave, JOURNAL_FILE, JournalSave, METADATA_FILE, NPCS_FILE, NpcsSave, SaveGame,
-    SaveMetadata, ScriptSnapshot, WORLD_FILE, WorldSave, format_unix_utc,
+    METADATA_FILE, SCRIPT_FILE, SaveGame, SaveMetadata, ScriptSave, WORLD_FILE, WorldSave,
+    format_unix_utc,
 };
 use dev_util::hash::fnv1a_64;
 
@@ -91,44 +90,12 @@ fn write_save_files(save: &SaveGame, dir: &Path) -> Result<(), String> {
         &dir.join(WORLD_FILE),
         &WorldSave {
             objects: save.objects.clone(),
-            mob_routines: save.script.mob_routines.clone(),
         },
     )?;
     write_ron(
-        &dir.join(NPCS_FILE),
-        &NpcsSave {
-            npc_runtimes: save.script.npc_runtimes.clone(),
-        },
-    )?;
-    write_ron(
-        &dir.join(ITEMS_FILE),
-        &ItemsSave {
-            item_runtimes: save.script.item_runtimes.clone(),
-        },
-    )?;
-    write_ron(
-        &dir.join(JOURNAL_FILE),
-        &JournalSave {
-            journal: save.script.journal.clone(),
-        },
-    )?;
-    write_ron(
-        &dir.join(GLOBALS_FILE),
-        &GlobalsSave {
-            globals: save.script.globals.clone(),
-        },
-    )?;
-    write_ron(
-        &dir.join(INSTANCES_FILE),
-        &InstancesSave {
-            instances: save.script.instances.clone(),
-            bindings: save.script.bindings.clone(),
-        },
-    )?;
-    write_ron(
-        &dir.join(GUILDS_FILE),
-        &GuildsSave {
-            guild_attitudes: save.script.guild_attitudes.clone(),
+        &dir.join(SCRIPT_FILE),
+        &ScriptSave {
+            snapshot: save.script.clone(),
         },
     )?;
     Ok(())
@@ -140,25 +107,11 @@ fn write_save_files(save: &SaveGame, dir: &Path) -> Result<(), String> {
 pub fn read_save(dir: &Path) -> Result<SaveGame, String> {
     let metadata = read_metadata(dir)?;
     let world: WorldSave = read_ron(&dir.join(WORLD_FILE))?;
-    let npcs: NpcsSave = read_ron(&dir.join(NPCS_FILE))?;
-    let items: ItemsSave = read_ron(&dir.join(ITEMS_FILE))?;
-    let journal: JournalSave = read_ron(&dir.join(JOURNAL_FILE))?;
-    let globals: GlobalsSave = read_ron(&dir.join(GLOBALS_FILE))?;
-    let instances: InstancesSave = read_ron(&dir.join(INSTANCES_FILE))?;
-    let guilds: GuildsSave = read_ron(&dir.join(GUILDS_FILE))?;
+    let script: ScriptSave = read_ron(&dir.join(SCRIPT_FILE))?;
 
     Ok(SaveGame {
         metadata,
-        script: ScriptSnapshot {
-            globals: globals.globals,
-            instances: instances.instances,
-            bindings: instances.bindings,
-            npc_runtimes: npcs.npc_runtimes,
-            item_runtimes: items.item_runtimes,
-            journal: journal.journal,
-            guild_attitudes: guilds.guild_attitudes,
-            mob_routines: world.mob_routines,
-        },
+        script: script.snapshot,
         objects: world.objects,
     })
 }
@@ -314,7 +267,7 @@ mod tests {
     fn save() -> SaveGame {
         SaveGame {
             metadata: metadata(1_762_957_800),
-            script: ScriptSnapshot::default(),
+            script: String::new(),
             objects: Vec::new(),
         }
     }
@@ -328,7 +281,7 @@ mod tests {
 
         assert_eq!(restored.metadata.world_name, "NEWWORLD/NEWWORLD");
         assert!(restored.objects.is_empty());
-        assert!(restored.script.globals.is_empty());
+        assert!(restored.script.is_empty());
 
         fs::remove_dir_all(root).expect("cleanup");
     }

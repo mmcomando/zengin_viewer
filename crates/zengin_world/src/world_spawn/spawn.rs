@@ -233,9 +233,7 @@ fn begin_world_load_data(
         );
     }
     // Same table for the script host (`Npc_GetDistToWP`), keys are lowercased.
-    let restore_script = restore.map(|save| {
-        ron::ser::to_string(&save.script).expect("serialize the script snapshot of a world load")
-    });
+    let restore_script = restore.map(|save| save.script.clone());
     let control = SimControl::LoadWorld {
         request,
         name: world_name.to_string(),

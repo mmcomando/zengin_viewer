@@ -14,7 +14,7 @@ use crate::gameplay::residency::ResidencyCache;
 use crate::gui::GameLogEntry;
 use crate::save::file::directory_size;
 use crate::save::format::{
-    SAVE_FORMAT_VERSION, SCREENSHOT_FILE, SaveGame, SaveMetadata, SavedObject, ScriptSnapshot,
+    SAVE_FORMAT_VERSION, SCREENSHOT_FILE, SaveGame, SaveMetadata, SavedObject,
 };
 use crate::save::screenshot::save_screenshot;
 use crate::save::{current_script_fingerprint, new_save_dir, newest_save, read_save, write_save};
@@ -217,13 +217,7 @@ fn apply_save_data(
             pending.0 = Some(pending_save);
             continue;
         }
-        let script: ScriptSnapshot = match ron::from_str(snapshot) {
-            Ok(snapshot) => snapshot,
-            Err(error) => {
-                error!("Save failed: invalid script snapshot: {error}");
-                continue;
-            }
-        };
+        let script = snapshot.clone();
         let (path, saved_at_unix) = match new_save_dir() {
             Ok(dir) => dir,
             Err(error) => {
