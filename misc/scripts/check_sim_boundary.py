@@ -3,9 +3,11 @@
 
 Fails when the current bridge grows instead of shrinking:
 
-- direct `lock_script()` calls outside the sim module,
+- direct `lock_script()` calls outside the sim module and the app's `script/`
+  adapters,
 - `NpcHandle`/`ItemHandle` reads in ECS systems,
-- forbidden dependencies or tokens in `zengin_protocol`.
+- forbidden dependencies or tokens in `zengin_protocol`,
+- sim, compiler or app crates in `zengin_world`'s dependency tree.
 
 The baselines are intentionally equal to the state at the start of the
 migration. Lower them as items of `todo/sim_protocol_migration.md` complete.
@@ -28,6 +30,7 @@ HANDLE_BASELINE = 0
 
 SOURCE_ROOTS = [
     ROOT / "crates/zengin_world/src",
+    ROOT / "crates/zengin_app/src",
     ROOT / "crates/zengin_lib/src",
     ROOT / "crates/zengin_viewer/src",
 ]
@@ -35,6 +38,13 @@ PROTOCOL_DIR = ROOT / "crates/zengin_protocol/src"
 SIM_DIR = ROOT / "crates/zengin_sim/src"
 
 FORBIDDEN_DEPENDENCIES = ("bevy", "wasmtime", "zengin_lib", "zengin_sim", "zengin_world")
+WORLD_FORBIDDEN_DEPENDENCIES = (
+    "zengin_sim",
+    "zengin_app",
+    "zengin_lib",
+    "wasmtime",
+    "daedalus_wasm",
+)
 SIM_FORBIDDEN_DEPENDENCIES = (
     "bevy",
     "zengin_lib",
@@ -117,6 +127,10 @@ def sim_dependency_violations() -> list[str]:
     return tree_violations("zengin_sim", SIM_FORBIDDEN_DEPENDENCIES)
 
 
+def world_dependency_violations() -> list[str]:
+    return tree_violations("zengin_world", WORLD_FORBIDDEN_DEPENDENCIES)
+
+
 def sim_source_violations() -> list[str]:
     violations: list[str] = []
     for path in rust_files(SIM_DIR):
@@ -132,11 +146,13 @@ def main() -> int:
     handle_reads = count_outside_sim(r"\.runtime\(\)|\.typed\(\)")
     violations = protocol_violations() + dependency_violations()
     sim_violations = sim_dependency_violations() + sim_source_violations()
+    world_violations = world_dependency_violations()
 
     print(f"lock_script() outside sim: {lock_sites} (baseline {LOCK_BASELINE})")
     print(f"handle reads outside sim:  {handle_reads} (baseline {HANDLE_BASELINE})")
     print(f"protocol violations:       {len(violations)}")
     print(f"zengin_sim violations:     {len(sim_violations)}")
+    print(f"zengin_world violations:   {len(world_violations)}")
 
     failed = False
     if lock_sites > LOCK_BASELINE:
@@ -145,7 +161,7 @@ def main() -> int:
     if handle_reads > HANDLE_BASELINE:
         print(f"error: handle read count grew above {HANDLE_BASELINE}")
         failed = True
-    for violation in violations + sim_violations:
+    for violation in violations + sim_violations + world_violations:
         print(f"error: {violation}")
         failed = True
 
