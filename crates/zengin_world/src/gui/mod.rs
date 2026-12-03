@@ -24,6 +24,8 @@ pub use crate::gui::inventory::{
 pub use crate::gui::journal::{JournalUiPlugin, JournalUiState};
 pub use crate::gui::loading_screen::LoadingScreenPlugin;
 pub use crate::gui::main_menu::MainMenuPlugin;
-pub use crate::gui::menu_data::{MenuDefinition, MenuItemDefinition, MenuSource, MenuSourceHandle};
+pub use crate::gui::menu_data::{
+    MenuDefinition, MenuItemDefinition, MenuSource, MenuSourceHandle, ensure_menu_source,
+};
 pub use crate::gui::screen_messages::ScreenMessagesPlugin;
 pub use crate::gui::stats::{StatsUiPlugin, StatsUiState};

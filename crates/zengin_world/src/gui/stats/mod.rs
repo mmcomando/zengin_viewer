@@ -13,7 +13,7 @@ use bevy::prelude::*;
 
 use crate::AppState;
 use crate::world_spawn::WorldMenuText;
-use crate::{MenuSource, MenuSourceHandle};
+use crate::{MenuSource, ensure_menu_source};
 
 use data::{StatsMenuData, StatsMenuText};
 use dev_util::perf_debug;
@@ -44,8 +44,7 @@ impl Plugin for StatsUiPlugin {
 /// already be loaded by the main menu, otherwise this creates it.
 fn load_stats_menu_data(world: &mut World) {
     let _perf = perf_debug!();
-    let Some(source) = world.get_resource::<MenuSourceHandle>().cloned() else {
-        error!("Status menu unavailable: MENU.DAT could not be loaded");
+    let Some(source) = ensure_menu_source(world) else {
         world.insert_resource(StatsMenuData(None));
         return;
     };

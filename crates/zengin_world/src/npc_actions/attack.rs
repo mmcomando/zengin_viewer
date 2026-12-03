@@ -7,7 +7,7 @@
 use std::collections::VecDeque;
 
 use bevy::prelude::*;
-use daedalus_typed::FightAiMove;
+use daedalus_typed::{FightAiMove, FightAiTables};
 use rand_mt::Mt;
 
 use crate::common::horizontal_offset;
@@ -18,9 +18,13 @@ use crate::{
     AnimationController, AnimationEnds, AutoAnimSequencer, DesiredAnimation, MeleeAttackKind,
     SetDesiredAnimation, is_melee_attack_animation,
 };
-use crate::{FightAiResource, GameNpc, NpcScriptStats};
+use crate::{GameNpc, NpcScriptStats};
 use dev_util::perf_debug;
 use zengin_protocol::InstanceId;
+
+/// Fighter tactic tables from `FIGHT.DAT`, empty when none were loaded.
+#[derive(Resource, Debug, Default)]
+pub struct FightAiResource(pub FightAiTables);
 
 /// Horizontal distance within which an attacking npc stops chasing and swings.
 const ATTACK_RANGE: f32 = 1.0;

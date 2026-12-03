@@ -115,7 +115,6 @@ mod audio;
 mod change_level;
 mod common;
 mod dialog;
-mod fight_ai;
 mod game_state;
 mod gameplay;
 mod gui;
@@ -166,8 +165,8 @@ pub use crate::loaders::vdf::{ZenginVfs, create_zengin_asset_loader, create_zeng
 pub use crate::mobs::NpcMobUse;
 pub use crate::movers::GameMover;
 pub use crate::npc_actions::{
-    AttackAction, GoToNpcAction, GoToWaypointAction, MobUsePose, StandUpAction, UseItemStateAction,
-    UseMobAction,
+    AttackAction, FightAiResource, GoToNpcAction, GoToWaypointAction, MobUsePose, StandUpAction,
+    UseItemStateAction, UseMobAction,
 };
 pub use crate::npc_flow::{NpcFlowRegistry, NpcFlowStateMarker, enqueue_npc_goto};
 pub use crate::npc_perception::NpcAutoTalkOptions;
@@ -207,7 +206,6 @@ pub use zengin_protocol::WeaponKind;
 pub use zengin_protocol::WeaponMode;
 pub use zengin_protocol::{InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, NpcSymbolId};
 
-pub use crate::fight_ai::FightAiResource;
 pub use crate::gameplay::camera::camera_toggle_input;
 pub use crate::gameplay::camera::{
     CameraPlugin, CameraResource, EditorMode, TELEPORT_LOCATIONS, TeleportToLocation,
@@ -222,7 +220,9 @@ pub use crate::gui::{
     LoadingScreenPlugin, LockpickOpened, LootSource, MainMenuPlugin, OpenLockpick, OpenLoot,
     ScreenMessagesPlugin, StatsUiPlugin, StatsUiState,
 };
-pub use crate::gui::{MenuDefinition, MenuItemDefinition, MenuSource, MenuSourceHandle};
+pub use crate::gui::{
+    MenuDefinition, MenuItemDefinition, MenuSource, MenuSourceHandle, ensure_menu_source,
+};
 pub use crate::instance_index::{InstanceIndex, InstanceIndexUpdated};
 pub use crate::save::format::{SavedObject, SavedObjectBuilder};
 pub use crate::save::{QuickLoad, QuickSave, QuickSavePlugin};

@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use bevy::prelude::Resource;
+use bevy::prelude::{Resource, World};
 use daedalus_typed::{
     MENU_ITEM_FLAG_ONLY_IN_GAME, MENU_ITEM_FLAG_ONLY_OUT_GAME, MENU_ITEM_FLAG_SELECTABLE,
 };
@@ -107,4 +107,10 @@ impl MenuSource for MenuSourceHandle {
     fn string_variable(&self, symbol_name: &str) -> Option<String> {
         self.0.string_variable(symbol_name)
     }
+}
+
+/// Returns the installed menu source. When MENU.DAT is unavailable the app
+/// reports it once at startup, so callers only insert their empty data.
+pub fn ensure_menu_source(world: &World) -> Option<MenuSourceHandle> {
+    world.get_resource::<MenuSourceHandle>().cloned()
 }

@@ -12,7 +12,7 @@ pub use state::JournalUiState;
 use bevy::prelude::*;
 
 use crate::AppState;
-use crate::{MenuSource, MenuSourceHandle};
+use crate::{MenuSource, ensure_menu_source};
 
 use data::JournalMenuData;
 use dev_util::perf_debug;
@@ -50,8 +50,7 @@ impl Plugin for JournalUiPlugin {
 /// be loaded by the main menu or the stats preload.
 fn load_journal_menu_data(world: &mut World) {
     let _perf = perf_debug!();
-    let Some(source) = world.get_resource::<MenuSourceHandle>().cloned() else {
-        error!("Journal menu unavailable: MENU.DAT could not be loaded");
+    let Some(source) = ensure_menu_source(world) else {
         world.insert_resource(JournalMenuData::default());
         return;
     };

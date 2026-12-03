@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::AppState;
 use crate::PendingMusic;
-use crate::{CurrentWorld, MenuSource, MenuSourceHandle};
+use crate::{CurrentWorld, MenuSource, ensure_menu_source};
 
 pub(crate) mod data;
 pub(crate) mod input;
@@ -47,8 +47,7 @@ impl Plugin for MainMenuPlugin {
 /// system in the same `OnEnter`.
 fn load_menu_data(world: &mut World) {
     let _perf = perf_debug!();
-    let Some(source) = world.get_resource::<MenuSourceHandle>().cloned() else {
-        error!("Main menu data unavailable: MENU.DAT could not be loaded");
+    let Some(source) = ensure_menu_source(world) else {
         world.insert_resource(MainMenuData(None));
         world.insert_resource(LoadMenuData(None));
         return;

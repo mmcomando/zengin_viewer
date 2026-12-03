@@ -15,7 +15,7 @@ pub use action::{
     warn_direct_action_removal,
 };
 pub use attack::{
-    AttackAction, advance_npc_attack_swings, end_attack_action, run_attack_action,
+    AttackAction, FightAiResource, advance_npc_attack_swings, end_attack_action, run_attack_action,
     start_attack_action,
 };
 pub use goto::{GoToWaypointAction, end_goto_action, run_goto_action, start_goto_action};
