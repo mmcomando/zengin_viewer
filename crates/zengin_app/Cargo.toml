@@ -9,7 +9,6 @@ publish = false
 
 [dependencies]
 bevy = { workspace = true }
-leafwing-input-manager = { workspace = true }
 dev_util = { path = "../dev_util" }
 input_core = { path = "../input_core" }
 daedalus_typed = { path = "../daedalus_typed" }

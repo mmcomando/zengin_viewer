@@ -10,8 +10,7 @@ use zengin_protocol::EffectSender;
 use zengin_sim::{ScriptOutputHandle, ScriptWorkerHandle};
 
 pub use zengin_sim::async_runtime::{
-    ActionCommand, NpcEvent, ScriptDialogEvent, ScriptInputAction, ScriptRuntimeContext,
-    ScriptTaskId,
+    ActionCommand, NpcEvent, ScriptDialogEvent, ScriptRuntimeContext, ScriptTaskId,
 };
 
 /// Bevy resource handle to the sim flow runtime thread.

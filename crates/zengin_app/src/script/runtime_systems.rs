@@ -1,28 +1,14 @@
-//! ECS side of the script runtime: feeds game time, input presses and world
-//! facts into the runtime thread.
+//! ECS side of the script runtime: feeds game time and world facts into the
+//! runtime thread.
 
 use bevy::prelude::*;
-use input_core::{
-    GameplayAction, GameplayInputMarker, GuiAction, GuiInputMarker, SharedAction, SharedInputMarker,
-};
-use leafwing_input_manager::prelude::ActionState;
 
-use crate::script::async_runtime::{ScriptFlowRuntime, ScriptInputAction};
+use crate::script::async_runtime::ScriptFlowRuntime;
 use zengin_world::{
     AnimationController, AppState, DialogUiState, GameNpc, NpcAutoTalkOptions, PlayerCharacter,
 };
 use zengin_world::{GameTime, advance_game_time};
 use zengin_world::{InventoryUiState, JournalUiState};
-
-/// Input actions forwarded to runtime futures. Only actions a flow awaits are
-/// forwarded.
-const FORWARDED_GAMEPLAY: &[GameplayAction] = &[
-    GameplayAction::EquipMelee,
-    GameplayAction::EquipRanged,
-    GameplayAction::DrawWeapon,
-];
-const FORWARDED_GUI: &[GuiAction] = &[];
-const FORWARDED_SHARED: &[SharedAction] = &[SharedAction::Back];
 
 pub struct ScriptRuntimePlugin;
 
@@ -30,13 +16,7 @@ impl Plugin for ScriptRuntimePlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(
             Update,
-            (
-                runtime_tick,
-                forward_gameplay_input,
-                forward_gui_input,
-                forward_shared_input,
-            )
-                .chain()
+            runtime_tick
                 .after(advance_game_time)
                 .run_if(in_state(AppState::InGame))
                 .run_if(resource_exists::<ScriptFlowRuntime>),
@@ -59,48 +39,6 @@ fn runtime_tick(time: Res<Time>, game_time: Res<GameTime>, worker: Res<ScriptFlo
         game_time.absolute_minutes(),
         game_time.minutes_of_day(),
     );
-}
-
-fn forward_gameplay_input(
-    action_state: Option<Single<&ActionState<GameplayAction>, With<GameplayInputMarker>>>,
-    worker: Res<ScriptFlowRuntime>,
-) {
-    let Some(action_state) = action_state else {
-        return;
-    };
-    for action in FORWARDED_GAMEPLAY {
-        if action_state.just_pressed(action) {
-            worker.forward_input(ScriptInputAction::Gameplay(*action as u32));
-        }
-    }
-}
-
-fn forward_gui_input(
-    action_state: Option<Single<&ActionState<GuiAction>, With<GuiInputMarker>>>,
-    worker: Res<ScriptFlowRuntime>,
-) {
-    let Some(action_state) = action_state else {
-        return;
-    };
-    for action in FORWARDED_GUI {
-        if action_state.just_pressed(action) {
-            worker.forward_input(ScriptInputAction::Gui(*action as u32));
-        }
-    }
-}
-
-fn forward_shared_input(
-    action_state: Option<Single<&ActionState<SharedAction>, With<SharedInputMarker>>>,
-    worker: Res<ScriptFlowRuntime>,
-) {
-    let Some(action_state) = action_state else {
-        return;
-    };
-    for action in FORWARDED_SHARED {
-        if action_state.just_pressed(action) {
-            worker.forward_input(ScriptInputAction::Shared(*action as u32));
-        }
-    }
 }
 
 #[allow(clippy::type_complexity)]

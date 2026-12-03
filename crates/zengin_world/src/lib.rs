@@ -118,6 +118,7 @@ mod dialog;
 mod game_state;
 mod gameplay;
 mod gui;
+mod input_intents;
 mod instance_index;
 mod interaction;
 mod item_data;
@@ -293,6 +294,7 @@ impl Plugin for ZenginWorldPlugin {
         app.add_plugins(crate::npc_flow::NpcFlowPlugin);
         app.add_plugins(crate::npc_perception::NpcPerceptionPlugin);
         app.add_plugins(crate::interaction::selection::SelectionPlugin);
+        app.add_plugins(crate::input_intents::InputIntentsPlugin);
         app.add_plugins(crate::instance_index::InstanceIndexPlugin);
         app.add_plugins(crate::item_visual::ItemVisualPlugin);
         app.add_plugins(crate::interaction::PlayerInteractionPlugin);

@@ -26,6 +26,7 @@ pub(crate) fn apply_sim_request(
     perception: &mut PerceptionFlows,
 ) {
     match request {
+        SimRequest::InputAction(action) => runtime.forward_input(action),
         SimRequest::SetNpcBodyState { instance, state } => {
             worker.run(move |script| script.set_npc_body_state(instance, state));
         }

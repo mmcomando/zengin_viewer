@@ -19,6 +19,7 @@ mod effects;
 mod events;
 mod facts;
 mod ids;
+mod input;
 mod items;
 mod journal;
 mod models;
@@ -47,6 +48,7 @@ pub use ids::{
     FunctionId, InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, NpcSymbolId, StringId,
     SymbolId,
 };
+pub use input::ScriptInputAction;
 pub use items::ItemDisplayData;
 pub use journal::{JournalAction, JournalSection, JournalStatus, JournalTopic};
 pub use models::{DialogModel, DialogOption};

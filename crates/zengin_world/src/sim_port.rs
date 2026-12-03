@@ -11,7 +11,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use bevy::prelude::{Entity, Res, Resource};
 use zengin_protocol::{
-    ActionCommand, FunctionId, HitEvent, InstanceId, PerceptionFacts, RoutineEntry, StringCanon,
+    ActionCommand, FunctionId, HitEvent, InstanceId, PerceptionFacts, RoutineEntry,
+    ScriptInputAction, StringCanon,
 };
 
 /// Npc lifecycle event the world sends to an instance's flow.
@@ -196,6 +197,8 @@ impl ChestAccessChannel {
 
 /// One operation the world asks the sim to run.
 pub enum SimRequest {
+    /// An input press a runtime flow awaits.
+    InputAction(ScriptInputAction),
     /// Set or clear the npc body state reported to the scripts.
     SetNpcBodyState {
         /// Npc instance.

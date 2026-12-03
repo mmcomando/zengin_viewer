@@ -9406,7 +9406,6 @@ dependencies = [
  "daedalus_wasm",
  "dev_util",
  "input_core",
- "leafwing-input-manager",
  "ron",
  "zengin_protocol",
  "zengin_sim",

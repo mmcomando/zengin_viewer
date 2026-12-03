@@ -1,0 +1,15 @@
+[
+    // Setup
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    ZenginEquipWeapon(item: "itmw_1h_mil_sword"),
+    ZenginSetDebugNpc(name: "hero"),
+    Wait(frame_dt: 100),
+
+    // Act: the draw key reaches the weapon flow as a sim input intent.
+    TestClearLogBuffer,
+    PressRelease(action: Gameplay(DrawWeapon)),
+    Wait(frame_dt: 40),
+
+    // Assert
+    TestLogExists(regex: "sheathed its Melee weapon"),
+]
