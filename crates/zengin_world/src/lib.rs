@@ -200,7 +200,7 @@ pub use crate::world_plugin::{
 };
 pub use crate::world_spawn::{
     ItemSymbolIds, NpcSpawnNameFilter, SpawnFromSavedObject, SpawnPoint, SpawnPositionFilter,
-    VobPrototypes, WorldMenuText, WorldSpawnMessages, load_world_prototypes,
+    VobPrototypes, WorldMenuText, WorldSpawnMessages, load_world_prototypes, publish_world_facts,
 };
 pub use zengin_protocol::StringCanon;
 pub use zengin_protocol::WeaponKind;

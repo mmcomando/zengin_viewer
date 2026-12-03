@@ -316,23 +316,12 @@ pub(crate) fn apply_world_loaded(
         commands.insert_resource(WayPoints { points: way_points });
         commands.insert_resource(Spots(spots));
         commands.insert_resource(music_zones);
-        commands.insert_resource(crate::mobs::MobSchedule(mob_routines.clone()));
-        commands.insert_resource(ItemTypeVisuals {
-            by_name: item_visuals
-                .iter()
-                .map(|item| (item.name.clone(), item.object))
-                .collect(),
-            by_object: item_visuals
-                .iter()
-                .map(|item| (item.object, item.visual.clone()))
-                .collect(),
-        });
-        commands.insert_resource(crate::npc_actions::MobBodyStates(
-            mob_body_states
-                .iter()
-                .map(|body| (body.scheme.clone(), body.state))
-                .collect(),
-        ));
+        crate::world_spawn::publish_world_facts(
+            &mut commands,
+            &mob_routines,
+            &item_visuals,
+            &mob_body_states,
+        );
         commands.insert_resource(MobFocusNames(mob_focus_names.iter().cloned().collect()));
         spawn_waypoint_entities(&mut commands, &waypoint_graph);
         commands.insert_resource(waypoint_graph);

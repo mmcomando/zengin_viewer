@@ -293,6 +293,34 @@ pub struct WorldMenuText {
     pub talent_skills: Vec<String>,
 }
 
+/// Mirrors the world facts a script run publishes into the ECS resources that
+/// gameplay reads without the script lock. Shared by the sim world-load reply
+/// and the debug `RunWorldScripts` command so both paths agree.
+pub fn publish_world_facts(
+    commands: &mut Commands,
+    mob_routines: &[zengin_protocol::MobRoutine],
+    item_visuals: &[zengin_protocol::ItemVisual],
+    mob_body_states: &[zengin_protocol::MobBodyState],
+) {
+    commands.insert_resource(crate::mobs::MobSchedule(mob_routines.to_vec()));
+    commands.insert_resource(ItemTypeVisuals {
+        by_name: item_visuals
+            .iter()
+            .map(|item| (item.name.clone(), item.object))
+            .collect(),
+        by_object: item_visuals
+            .iter()
+            .map(|item| (item.object, item.visual.clone()))
+            .collect(),
+    });
+    commands.insert_resource(crate::npc_actions::MobBodyStates(
+        mob_body_states
+            .iter()
+            .map(|body| (body.scheme.clone(), body.state))
+            .collect(),
+    ));
+}
+
 /// Spawn prototypes of the currently loaded world, keyed by the vob id in the
 /// ZEN archive.
 #[derive(Resource, Debug, Default)]

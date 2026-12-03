@@ -63,6 +63,7 @@ pub(crate) fn handle_sim_control(
     flows: Option<Res<ScriptFlowRuntime>>,
     flow_registry: Option<Res<NpcFlowRegistry>>,
     mut game_time: MessageWriter<SetGameTime>,
+    mut commands: Commands,
 ) {
     for control in inbox.drain() {
         match control {
@@ -344,6 +345,7 @@ pub(crate) fn handle_sim_control(
                 messages.as_deref(),
                 flows.as_deref(),
                 flow_registry.as_deref(),
+                &mut commands,
             ),
             SimControl::LoadSave { .. } => warn_unimplemented!("sim control {control:?}"),
         }
@@ -503,6 +505,7 @@ fn handle_debug_command(
     messages: Option<&ScriptMessages>,
     flows: Option<&ScriptFlowRuntime>,
     flow_registry: Option<&NpcFlowRegistry>,
+    commands: &mut Commands,
 ) {
     let Some(scripts) = scripts else {
         warn!("debug sim command before the game script is loaded: {command:?}");
@@ -513,7 +516,39 @@ fn handle_debug_command(
         DebugCommand::RunWorldScripts { world, clean_world } => {
             if !script.run_world_scripts(&world, clean_world) {
                 warn!("no script entry points for world({world})");
+                return;
             }
+            let mob_routines: Vec<MobRoutine> = script
+                .get_loaded_state()
+                .mob_routines
+                .iter()
+                .map(|routine| MobRoutine {
+                    mob: routine.mob_name.to_lowercase(),
+                    hour: routine.hour,
+                    minute: routine.minute,
+                    state: routine.state,
+                })
+                .collect();
+            let item_visuals: Vec<ItemVisual> = script
+                .item_type_visuals()
+                .into_iter()
+                .map(|(name, object, visual)| ItemVisual {
+                    name,
+                    object,
+                    visual,
+                })
+                .collect();
+            let mob_body_states: Vec<MobBodyState> = script
+                .mob_body_states()
+                .into_iter()
+                .map(|(scheme, state)| MobBodyState { scheme, state })
+                .collect();
+            zengin_world::publish_world_facts(
+                commands,
+                &mob_routines,
+                &item_visuals,
+                &mob_body_states,
+            );
         }
         DebugCommand::EquipWeapon { npc, item } => {
             let lowered = item.to_lowercase();
