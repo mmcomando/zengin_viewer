@@ -18,7 +18,7 @@ use crate::npc_actions::NpcItemUse;
 use crate::npc_routines::AnimationFiles;
 use crate::resources::CachedAssetHandles;
 use crate::resources::{SELECTABLE, ZenGinModelComponent, ZenGinModelComponentLoaded};
-use crate::script::protocol_bridge::SimConnection;
+use crate::sim_bridge::SimConnection;
 use crate::script::state::BS_ITEMINTERACT;
 
 use crate::script::string_value::StringCanon;

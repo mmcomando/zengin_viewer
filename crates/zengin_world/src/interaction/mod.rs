@@ -17,7 +17,7 @@ pub use debug::{grant_test_items, seed_test_journal};
 
 use crate::AppState;
 use crate::gui::world_input_enabled;
-use crate::script::bridge::ScriptChangesApplied;
+use crate::sim_bridge::ScriptChangesApplied;
 
 pub struct PlayerInteractionPlugin;
 

@@ -19,7 +19,7 @@ use crate::STATIC_OBJECT;
 use crate::common::{DEFAULT_SIGHT_RANGE_METERS, to_world_units};
 use crate::instance_index::InstanceIndexUpdated;
 
-use crate::script::bridge::ScriptChangesApplied;
+use crate::sim_bridge::ScriptChangesApplied;
 use crate::script::state::PassivePerception;
 use crate::script::symbol_id::{InstanceId, NpcObjectId};
 use dev_util::perf_debug;

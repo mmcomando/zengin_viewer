@@ -13,7 +13,7 @@ use bevy::prelude::*;
 use crate::AppState;
 use crate::AutoAnimSequencerSet;
 use crate::gameplay::game_time::advance_game_time;
-use crate::script::bridge::{ScriptChangesApplied, ScriptOutputFlush};
+use crate::sim_bridge::{ScriptChangesApplied, ScriptOutputFlush};
 
 use crate::npc_actions::WaitAction;
 use crate::npc_actions::{

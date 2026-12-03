@@ -31,7 +31,9 @@ use crate::script::journal::{
     JournalAction, JournalChange, JournalSection, JournalStatus, RefreshJournalTopics,
 };
 use crate::script::output::{BevyScriptOutput, ScriptOutputHandle, ScriptOutputResource};
-use crate::script::protocol_bridge::{SimConnection, SimEffects, pump_sim_effects};
+use crate::sim_bridge::{
+    ScriptChangesApplied, ScriptOutputFlush, SimConnection, SimEffects, pump_sim_effects,
+};
 use crate::script::state::{
     AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
     EquipmentHandles, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged,
@@ -182,16 +184,6 @@ impl Plugin for ScriptBridgePlugin {
         );
     }
 }
-
-/// Marks systems that have applied script produced changes to the ECS. Systems
-/// reacting to those changes run after this set.
-#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
-pub struct ScriptChangesApplied;
-
-/// Copies host requests queued during the current update into the message
-/// buffers, so action consumers later in the same update see them.
-#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
-pub struct ScriptOutputFlush;
 
 /// Exposes the running clock to the script host (`Wld_GetDay` and the refuse
 /// talk deadline).

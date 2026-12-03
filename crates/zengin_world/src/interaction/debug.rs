@@ -9,7 +9,7 @@ use crate::GameNpc;
 use crate::PlayerCharacter;
 use crate::script::journal::{JournalSection, JournalStatus};
 use crate::script::manager::{ScriptManager, TALENT_PICKLOCK};
-use crate::script::protocol_bridge::SimConnection;
+use crate::sim_bridge::SimConnection;
 use crate::script::symbol_id::InstanceId;
 use dev_util::perf_debug;
 

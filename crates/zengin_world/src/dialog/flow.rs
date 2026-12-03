@@ -12,7 +12,7 @@ use crate::instance_index::InstanceIndex;
 use crate::interaction::selection::{Selection, SelectionKind};
 use crate::npc_routines::NpcWeaponMode;
 use crate::script::component::DialogTexts;
-use crate::script::protocol_bridge::SimEffects;
+use crate::sim_bridge::SimEffects;
 use crate::script::state::{DialogChoice, DialogClose, ProcessInfosChange, WeaponMode};
 use crate::script::symbol_id::InstanceId;
 use crate::sim_port::{DialogPortEvent, SimPort, SimRequest};

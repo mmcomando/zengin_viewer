@@ -18,8 +18,8 @@ use crate::save::format::{
 };
 use crate::save::screenshot::save_screenshot;
 use crate::save::{current_script_fingerprint, new_save_dir, newest_save, read_save, write_save};
-use crate::script::bridge::ScriptChangesApplied;
-use crate::script::protocol_bridge::{SimConnection, SimEffects};
+use crate::sim_bridge::ScriptChangesApplied;
+use crate::sim_bridge::{SimConnection, SimEffects};
 use crate::{AppState, world_is_loaded};
 use crate::{
     CurrentWorld, GameChest, GameItem, GameNpc, LoadingWorld, MobBase, NpcOverlay, begin_world_load,

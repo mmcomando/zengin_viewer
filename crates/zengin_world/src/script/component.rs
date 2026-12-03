@@ -1,7 +1,7 @@
 use crate::AppState;
 use crate::script::async_runtime::ScriptFlowRuntime;
 use crate::script::output::{ScriptOutputHandle, ScriptOutputResource};
-use crate::script::protocol_bridge::SimConnection;
+use crate::sim_bridge::SimConnection;
 use crate::script::state::ScriptClock;
 use crate::script::string_value::StringCanon;
 use crate::script::worker::ScriptCallWorker;

@@ -12,7 +12,7 @@ use crate::npc_actions::{
 };
 use crate::npc_routines::RoutineEntry;
 use crate::script::async_runtime::ActionCommand;
-use crate::script::bridge::ScriptOutputFlush;
+use crate::sim_bridge::ScriptOutputFlush;
 use crate::script::state::{
     AlignToWpChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange, GotoNpcChange,
     NpcFlowCommand, NpcFlowMessage, StandUpChange, StartStateChange, UseItemStateChange,
@@ -120,7 +120,7 @@ impl Plugin for NpcFlowPlugin {
             )
                 .run_if(in_state(crate::AppState::InGame))
                 .run_if(crate::sim_port::sim_port_ready)
-                .after(crate::script::bridge::ScriptChangesApplied),
+                .after(crate::sim_bridge::ScriptChangesApplied),
         );
     }
 }

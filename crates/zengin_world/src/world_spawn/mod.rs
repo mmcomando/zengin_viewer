@@ -15,7 +15,7 @@ use crate::movers::GameMover;
 use crate::npc_routines::AnimationFiles;
 use crate::resources::{CachedAssetHandles, SELECTABLE, ZenGinModelComponent};
 use crate::save::format::SavedObject;
-use crate::script::bridge::ScriptChangesApplied;
+use crate::sim_bridge::ScriptChangesApplied;
 use crate::script::component::ScriptResource;
 use crate::script::state::SpawnItem;
 use crate::script::symbol_id::{InstanceId, ItemSymbolId};

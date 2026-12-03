@@ -12,9 +12,9 @@ use crate::npc_routines::WayPoints;
 use crate::npc_visual_spawn::NpcVisualSpawnPlugin;
 use crate::resources::{ZenGinInsertResources, ZenGinModelComponentLoaded};
 use crate::save::format::{SaveGame, SavedObjectBuilder};
-use crate::script::bridge::ScriptChangesApplied;
+use crate::sim_bridge::ScriptChangesApplied;
 use crate::script::component::{GameScriptLoaded, ScriptResource};
-use crate::script::protocol_bridge::SimConnection;
+use crate::sim_bridge::SimConnection;
 use crate::script::state::{SpawnItem, SpawnNpc};
 use crate::waypoint_graph::{Spots, WaypointGraph};
 use crate::world_spawn::{

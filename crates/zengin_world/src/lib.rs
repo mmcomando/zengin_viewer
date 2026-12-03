@@ -136,6 +136,7 @@ mod npc_visual_spawn;
 mod resources;
 mod save;
 mod script;
+mod sim_bridge;
 mod sim_port;
 mod statistics;
 mod visual;
@@ -183,7 +184,6 @@ pub use crate::script::async_runtime::{
 pub use crate::script::component::{ScriptResource, ScriptSymbolName};
 pub use crate::script::journal::RefreshJournalTopics;
 pub use crate::script::manager::ScriptManager;
-pub use crate::script::protocol_bridge::{SimConnection, SimEffects};
 pub use crate::script::state::ScriptSound;
 pub use crate::script::state::SetGameTime;
 pub use crate::script::state::WeaponKind;
@@ -196,6 +196,10 @@ pub use crate::script::symbol_id::{
 };
 pub use crate::script::worker::{
     CallFuture, CallScriptFunctMessage, ScriptCallError, ScriptCallWorker, ScriptWorkerHandle,
+};
+pub use crate::sim_bridge::{
+    ScriptChangesApplied, ScriptOutputFlush, SimConnection, SimEffects, SimEvents,
+    forward_sim_events, pump_sim_effects,
 };
 pub use crate::sim_port::{
     ChestAccess, ChestAccessChannel, ChestAccessRequest, ChestAccessResult, DialogPortEvent,
@@ -269,7 +273,6 @@ pub(crate) use crate::npc_routines::{AnimationFiles, NpcTalentOverlay};
 pub(crate) use crate::resources::CachedAssetHandles;
 pub(crate) use crate::resources::NPC_BODY;
 pub(crate) use crate::resources::SELECTABLE;
-pub(crate) use crate::script::bridge::ScriptChangesApplied;
 pub(crate) use crate::script::journal::{JournalSection, JournalStatus, JournalTopic};
 pub(crate) use crate::script::manager::ItemDisplayData;
 pub(crate) use crate::script::state::ChapterIntro;

@@ -22,7 +22,7 @@ use crate::npc_routines::{
 use crate::resources::CachedAssetHandles;
 use crate::save::format::SavedObjectBuilder;
 use crate::script::manager::AttackKind;
-use crate::script::protocol_bridge::{SimConnection, SimEffects};
+use crate::sim_bridge::{SimConnection, SimEffects};
 use crate::script::state::ScriptNpcDeath;
 use crate::script::state::WeaponMode;
 use crate::script::symbol_id::InstanceId;

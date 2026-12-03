@@ -14,7 +14,7 @@ pub use state::DialogVoice;
 
 use crate::AppState;
 use crate::gameplay::camera::EditorMode;
-use crate::script::bridge::ScriptChangesApplied;
+use crate::sim_bridge::ScriptChangesApplied;
 use bevy::prelude::*;
 use dev_util::perf_debug;
 use input_core::InputMode;

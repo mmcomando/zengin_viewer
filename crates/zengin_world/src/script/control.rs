@@ -22,7 +22,7 @@ use crate::save::format::SavedObjectBuilder;
 use crate::script::async_runtime::{ActionCommand, NpcEvent, ScriptFlowRuntime};
 use crate::script::component::ScriptResource;
 use crate::script::manager::ScriptManager;
-use crate::script::protocol_bridge::SimConnection;
+use crate::sim_bridge::SimConnection;
 use crate::script::state::{
     PrintLine, RoutineEntry, ScriptFreePoint, ScriptMessages, ScriptMob, SetGameTime, UseMobChange,
     WeaponKind,

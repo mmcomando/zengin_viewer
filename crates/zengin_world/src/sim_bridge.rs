@@ -1,10 +1,8 @@
-//! Bevy-side adapters for the typed protocol channels.
+//! World-side ends of the typed sim protocol channels.
 //!
-//! This is additive scaffolding for the sim/protocol migration. The old
-//! `ScriptMessages` path is still the live one; new code should use
-//! [`SimConnection`] and the batch messages.
-
-#![allow(dead_code, reason = "wired in the later sim/protocol migration items")]
+//! This module only depends on `zengin_protocol` and Bevy. The sim-side
+//! adapters (worker, runtime, output port) live in `zengin_app`; the world
+//! queues effects/events/control through these endpoints.
 
 use std::sync::{Mutex, PoisonError};
 
@@ -12,6 +10,15 @@ use bevy::prelude::*;
 use zengin_protocol::{
     ControlSender, EffectReceiver, EffectSender, EventSender, SimControl, SimEffect, SimEvent,
 };
+
+/// Systems that apply script/sim changes to the world; ordered after the
+/// protocol pump.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ScriptChangesApplied;
+
+/// Systems that flush script requests into the sim; ordered before the changes.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ScriptOutputFlush;
 
 /// Batch of effects produced by the sim during one pump.
 #[derive(Debug, Clone, Message)]

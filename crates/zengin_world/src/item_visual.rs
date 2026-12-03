@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use crate::ZenginVfs;
 use crate::loaders::asset_paths::mesh_model_path;
 use crate::resources::{CachedAssetHandles, ZenGinModelComponent, ZenGinModelComponentLoaded};
-use crate::script::bridge::ScriptChangesApplied;
+use crate::sim_bridge::ScriptChangesApplied;
 use dev_util::perf_debug;
 
 pub struct ItemVisualPlugin;

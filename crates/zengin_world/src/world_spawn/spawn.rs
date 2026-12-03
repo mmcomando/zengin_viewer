@@ -3,7 +3,7 @@ use super::*;
 use dev_util::{ResidencyHandle, RoughPositionXZ, StreamingProxy};
 use zengin_protocol::{SimControl, SimEffect};
 
-use crate::script::protocol_bridge::{SimConnection, SimEffects};
+use crate::sim_bridge::{SimConnection, SimEffects};
 
 use crate::{
     ResidencyBoost, ResidencyManagedMarker, ResidencyMovingMarker,

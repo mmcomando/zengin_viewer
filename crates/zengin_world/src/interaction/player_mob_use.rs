@@ -14,7 +14,7 @@ use crate::gameplay::objects::NpcModel;
 use crate::instance_index::InstanceIndex;
 use crate::npc_actions::{UseMobAction, mob_scheme_has_player_pose};
 use crate::npc_routines::{AnimationFiles, NpcOverlay, NpcWeaponMode};
-use crate::script::protocol_bridge::SimEffects;
+use crate::sim_bridge::SimEffects;
 use crate::script::state::WeaponMode;
 use crate::script::string_value::StringCanon;
 use crate::sim_port::{MobUseRequest, SimPort, SimRequest};
