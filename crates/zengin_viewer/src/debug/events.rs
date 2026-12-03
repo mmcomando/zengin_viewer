@@ -4,9 +4,9 @@
 use bevy::prelude::*;
 
 use dev_util::test_log;
-use zengin_lib::DialogRequest;
-use zengin_lib::messages::ScriptSound;
-use zengin_lib::{InstanceId, LockpickOpened, LootSource, OpenLockpick, OpenLoot};
+use zengin_world::DialogRequest;
+use zengin_world::messages::ScriptSound;
+use zengin_world::{InstanceId, LockpickOpened, LootSource, OpenLockpick, OpenLoot};
 
 /// Logs lockpick, loot and dialog events with the `TEST_LOG` target.
 pub(crate) struct DebugEventsPlugin;

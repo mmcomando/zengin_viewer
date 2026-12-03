@@ -20,7 +20,7 @@ use input_core::{
     CameraSwitchedToThirdPerson, EditorAction, EditorInputMarker, GameplayAction,
     GameplayInputMarker, GuiAction, GuiInputMarker, Options, SharedAction, SharedInputMarker,
 };
-use zengin_lib::START_WORLD;
+use zengin_world::START_WORLD;
 
 /// Records every triggered action together with its frame number.
 pub struct ActionRecordingPlugin;

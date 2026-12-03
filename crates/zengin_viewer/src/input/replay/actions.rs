@@ -9,10 +9,10 @@ use input_core::{
     EditorAction, EditorInputMarker, GameplayAction, GameplayInputMarker, GuiAction,
     GuiInputMarker, SharedAction, SharedInputMarker,
 };
-use zengin_lib::AppState;
-use zengin_lib::GameTime;
-use zengin_lib::PlayerCharacter;
-use zengin_lib::{GameNpc, NpcSpawnNameFilter, SimConnection, SpawnPositionFilter};
+use zengin_world::AppState;
+use zengin_world::GameTime;
+use zengin_world::PlayerCharacter;
+use zengin_world::{GameNpc, NpcSpawnNameFilter, SimConnection, SpawnPositionFilter};
 
 use super::command::apply_replay_command;
 use super::failures::TestFailures;

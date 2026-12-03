@@ -10,9 +10,9 @@ use crate::gui_debug::state::{
     details_data,
 };
 use dev_util::perf_debug;
-use zengin_lib::Selection;
-use zengin_lib::{CameraResource, EditorMode, SimConnection, SimEffects};
 use zengin_protocol::{SimControl, SimEffect};
+use zengin_world::Selection;
+use zengin_world::{CameraResource, EditorMode, SimConnection, SimEffects};
 
 pub struct GameDebugUI;
 impl Plugin for GameDebugUI {

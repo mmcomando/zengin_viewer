@@ -6,11 +6,11 @@ use crate::graphics::RenderOptions;
 use crate::gui_debug::gizmos::GizmosOptions;
 use crate::gui_debug::toggle_visibility::ShowOptions;
 use dev_util::statistics::{RefreshStatistics, Statistics};
-use zengin_lib::{
+use zengin_world::{
     AppState, GameTime, NpcAutoTalkOptions, RestartWorld, StatisticsZengin, TELEPORT_LOCATIONS,
     TeleportToLocation,
 };
-use zengin_lib::{QuickLoad, QuickSave};
+use zengin_world::{QuickLoad, QuickSave};
 
 use super::{add_checkbox, add_visible_elements, clock_string, parse_clock_string};
 

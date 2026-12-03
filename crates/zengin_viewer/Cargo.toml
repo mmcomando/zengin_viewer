@@ -21,7 +21,8 @@ daedalus_typed = { path = "../daedalus_typed" }
 # Internal developer utilities
 dev_util = { path = "../dev_util" }
 input_core = { path = "../input_core" }
-zengin_lib = { path = "../zengin_lib" }
+zengin_world = { path = "../zengin_world" }
+zengin_app = { path = "../zengin_app" }
 zengin_protocol = { path = "../zengin_protocol" }
 
 # VR
@@ -45,7 +46,11 @@ egui_dock = { workspace = true }
 [features]
 # Logs per-function timing and counters for movement systems through
 # `perf_debug!`, and per-frame script function call counts. No-op when disabled.
-debug_perf = ["dev_util/debug_perf", "zengin_lib/debug_perf"]
+debug_perf = [
+    "dev_util/debug_perf",
+    "zengin_world/debug_perf",
+    "zengin_app/debug_perf",
+]
 # Writes a `trace-<timestamp>.json` (chrome://tracing / Perfetto format) of the
 # schedule and system spans, for CPU profiling. Beware: it is very large.
 trace_chrome = ["bevy/trace_chrome"]

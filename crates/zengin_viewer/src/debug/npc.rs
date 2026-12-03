@@ -6,13 +6,14 @@ use bevy::prelude::*;
 
 use dev_util::perf_debug;
 use dev_util::test_log;
-use zengin_lib::AnimationController;
-use zengin_lib::PlayerCharacter;
-use zengin_lib::messages::ClearAiQueueChange;
-use zengin_lib::{
+use zengin_app::ScriptSymbolName;
+use zengin_world::AnimationController;
+use zengin_world::PlayerCharacter;
+use zengin_world::messages::ClearAiQueueChange;
+use zengin_world::{
     AttackAction, GameMob, GameNpc, GoToNpcAction, GoToWaypointAction, InstanceId, ItemObjectId,
     MobBase, MobPose, MobUsePose, NpcDied, NpcEquippedWeapon, NpcHealth, NpcMobUse, NpcWeaponMode,
-    ScriptSymbolName, StandUpAction, UseItemStateAction, UseMobAction, WeaponMode,
+    StandUpAction, UseItemStateAction, UseMobAction, WeaponMode,
 };
 
 /// Adds the [`DebugNpc`] trace systems.

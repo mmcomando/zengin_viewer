@@ -4,12 +4,12 @@
 use bevy::prelude::*;
 
 use dev_util::perf_debug;
-use zengin_lib::AppState;
-use zengin_lib::PlayerCharacter;
-use zengin_lib::SavedObject;
-use zengin_lib::StaticMesh;
-use zengin_lib::WorldEntityMarker;
-use zengin_lib::{
+use zengin_world::AppState;
+use zengin_world::PlayerCharacter;
+use zengin_world::SavedObject;
+use zengin_world::StaticMesh;
+use zengin_world::WorldEntityMarker;
+use zengin_world::{
     GameChest, GameItem, GameNpc, MobBase, NpcOverlay, SpawnFromSavedObject, WorldSpawnMessages,
 };
 

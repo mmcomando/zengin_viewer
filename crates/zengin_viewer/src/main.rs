@@ -123,15 +123,15 @@ use crate::gui_debug::GuiDebugPlugin;
 use crate::input::{ActionsPlugin, Options};
 use crate::xr::{XrPlugin, is_xr_enabled};
 use avian3d::prelude::*;
-use zengin_lib::CameraPlugin;
-use zengin_lib::CharacterControllerPlugin;
-use zengin_lib::GameLogPlugin;
-use zengin_lib::GameTimePlugin;
-use zengin_lib::SkeletalAnimations;
-use zengin_lib::SpeechSounds;
-use zengin_lib::ZenginPlugin;
-use zengin_lib::{AppState, GameStatePlugin};
-use zengin_lib::{ZenginVfs, create_zengin_asset_loader, create_zengin_vfs};
+use zengin_app::ZenginPlugin;
+use zengin_world::CameraPlugin;
+use zengin_world::CharacterControllerPlugin;
+use zengin_world::GameLogPlugin;
+use zengin_world::GameTimePlugin;
+use zengin_world::SkeletalAnimations;
+use zengin_world::SpeechSounds;
+use zengin_world::{AppState, GameStatePlugin};
+use zengin_world::{ZenginVfs, create_zengin_asset_loader, create_zengin_vfs};
 
 use bevy::prelude::*;
 use bevy::window::PresentMode;
@@ -182,7 +182,7 @@ fn main() {
         .add_plugins(ActionsPlugin)
         // World and its content
         .add_plugins(ZenginPlugin)
-        .add_plugins(zengin_lib::QuickSavePlugin)
+        .add_plugins(zengin_world::QuickSavePlugin)
         // Environment
         .add_plugins(SkyBoxPlugin)
         .add_plugins(LightingPlugin)
@@ -202,14 +202,14 @@ fn main() {
         .add_plugins(RenderOptionsPlugin)
         .add_plugins(SoundPlugin)
         .add_plugins(GameLogPlugin)
-        .add_plugins(zengin_lib::ChapterScreenPlugin)
-        .add_plugins(zengin_lib::HealthBarsPlugin)
-        .add_plugins(zengin_lib::InventoryUiPlugin)
-        .add_plugins(zengin_lib::JournalUiPlugin)
-        .add_plugins(zengin_lib::LoadingScreenPlugin)
-        .add_plugins(zengin_lib::MainMenuPlugin)
-        .add_plugins(zengin_lib::ScreenMessagesPlugin)
-        .add_plugins(zengin_lib::StatsUiPlugin);
+        .add_plugins(zengin_world::ChapterScreenPlugin)
+        .add_plugins(zengin_world::HealthBarsPlugin)
+        .add_plugins(zengin_world::InventoryUiPlugin)
+        .add_plugins(zengin_world::JournalUiPlugin)
+        .add_plugins(zengin_world::LoadingScreenPlugin)
+        .add_plugins(zengin_world::MainMenuPlugin)
+        .add_plugins(zengin_world::ScreenMessagesPlugin)
+        .add_plugins(zengin_world::StatsUiPlugin);
 
     // Debug-only observation systems; they consume game messages and must be
     // added after the plugins that register them.
@@ -223,7 +223,7 @@ fn main() {
     // main menu run requests it when New Game is picked, and a scenario run
     // requests its worlds itself.
     if initial_state == AppState::LoadScreen && !scenario_enabled {
-        zengin_lib::request_initial_world(app.world_mut());
+        zengin_world::request_initial_world(app.world_mut());
     }
 
     // Run

@@ -7,10 +7,10 @@ use crate::graphics::RenderOptions;
 use crate::gui_debug::gizmos::GizmosOptions;
 use crate::gui_debug::toggle_visibility::{OptionsChanged, ShowOptions};
 use dev_util::statistics::{RefreshStatistics, Statistics};
-use zengin_lib::AppState;
-use zengin_lib::GameTime;
-use zengin_lib::{NpcAutoTalkOptions, RestartWorld, StatisticsZengin};
-use zengin_lib::{QuickLoad, QuickSave};
+use zengin_world::AppState;
+use zengin_world::GameTime;
+use zengin_world::{NpcAutoTalkOptions, RestartWorld, StatisticsZengin};
+use zengin_world::{QuickLoad, QuickSave};
 
 mod sections;
 
@@ -18,7 +18,7 @@ use sections::{
     debug_npc_section, gizmos_section, info_section, statistics_section, teleport_section,
     visibility_section, world_section,
 };
-use zengin_lib::TeleportToLocation;
+use zengin_world::TeleportToLocation;
 
 /// Resources and message writers used by the generic options tab.
 #[derive(SystemParam)]
@@ -121,4 +121,3 @@ pub(super) fn parse_clock_string(text: &str) -> Option<f32> {
     }
     Some(hour + minute / 60.0)
 }
-

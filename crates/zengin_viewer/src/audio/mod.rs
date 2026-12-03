@@ -1,5 +1,5 @@
 //! Plays sound assets requested through [`PlaySound`] and dialog voice lines
-//! requested through [`PlayVoice`]/[`StopVoice`](zengin_lib::StopVoice).
+//! requested through [`PlayVoice`]/[`StopVoice`](zengin_world::StopVoice).
 
 mod sound_manager;
 

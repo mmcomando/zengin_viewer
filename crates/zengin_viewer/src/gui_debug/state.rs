@@ -1,14 +1,14 @@
 use bevy::prelude::*;
 use egui_dock::DockState;
 
-use zengin_lib::PlayerCharacter;
-use zengin_lib::WorldEntityMarker;
-use zengin_lib::{
+use zengin_app::ScriptSymbolName;
+use zengin_world::PlayerCharacter;
+use zengin_world::WorldEntityMarker;
+use zengin_world::{
     DisplayName, GameChest, GameItem, GameMob, GameMover, GameNpc, InstanceId, ItemData, MobBase,
     MobPose, NpcEquippedWeapon, NpcFlowStateMarker, NpcHealth, NpcStats, NpcWeaponMode,
-    ScriptSymbolName,
 };
-use zengin_lib::{NpcBodyRootOffset, NpcModel};
+use zengin_world::{NpcBodyRootOffset, NpcModel};
 
 /// Persistent state of the docked debug GUI.
 #[derive(Resource)]

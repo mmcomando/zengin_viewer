@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use zengin_lib::PlayerCharacter;
+use zengin_world::PlayerCharacter;
 
 /// Builds a quaternion from degrees labeled by axis:
 /// `(x = pitch, y = yaw, z = roll)`, applied as yaw around Y first, then

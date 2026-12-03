@@ -27,7 +27,7 @@ use bevy::prelude::*;
 use leafwing_input_manager::plugin::InputManagerSystem;
 
 use crate::input::actions::update_input_mode;
-use zengin_lib::camera_toggle_input;
+use zengin_world::camera_toggle_input;
 
 use actions::replay_actions;
 use camera_curve::advance_camera_curve;

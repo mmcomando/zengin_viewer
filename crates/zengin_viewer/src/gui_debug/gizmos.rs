@@ -3,8 +3,8 @@ use avian3d::prelude::*;
 use bevy::{color::palettes::tailwind, prelude::*};
 
 use dev_util::perf_debug;
-use zengin_lib::AnimatedJoint;
-use zengin_lib::WaypointGraph;
+use zengin_world::AnimatedJoint;
+use zengin_world::WaypointGraph;
 
 pub struct GizmosPlugin;
 

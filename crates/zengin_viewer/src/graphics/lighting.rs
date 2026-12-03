@@ -6,7 +6,7 @@ use std::f32::consts::PI;
 
 use super::RenderOptions;
 use dev_util::perf_debug;
-use zengin_lib::GameTime;
+use zengin_world::GameTime;
 
 /// Spawns the sun/moon light and adjusts day/night lighting from the game time.
 pub struct LightingPlugin;

@@ -9414,14 +9414,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "zengin_lib"
-version = "0.1.0"
-dependencies = [
- "zengin_app",
- "zengin_world",
-]
-
-[[package]]
 name = "zengin_protocol"
 version = "0.1.0"
 dependencies = [
@@ -9469,8 +9461,9 @@ dependencies = [
  "ron",
  "serde",
  "strum",
- "zengin_lib",
+ "zengin_app",
  "zengin_protocol",
+ "zengin_world",
 ]
 
 [[package]]

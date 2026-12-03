@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use dev_util::perf_debug;
-use zengin_lib::{GameChest, GameItem, GameMob, GameNpc, StaticMesh, WorldMesh};
+use zengin_world::{GameChest, GameItem, GameMob, GameNpc, StaticMesh, WorldMesh};
 
 #[derive(Default)]
 pub struct ToggleVisibility;

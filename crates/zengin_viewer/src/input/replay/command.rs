@@ -4,15 +4,15 @@ use serde::{Deserialize, Serialize};
 use crate::debug::DebugNpc;
 use crate::input::log_capture::LogBuffer;
 use input_core::{EditorAction, GameplayAction, GuiAction, SharedAction};
-use zengin_lib::AppState;
-use zengin_lib::GameTime;
-use zengin_lib::PlayerCharacter;
-use zengin_lib::SavedObjectBuilder;
-use zengin_lib::{
+use zengin_protocol::{DebugCommand, SimControl};
+use zengin_world::AppState;
+use zengin_world::GameTime;
+use zengin_world::PlayerCharacter;
+use zengin_world::SavedObjectBuilder;
+use zengin_world::{
     GameNpc, InstanceId, NpcSpawnNameFilter, SimConnection, SpawnFromSavedObject, SpawnPoint,
     SpawnPositionFilter, VobPrototypes, WorldSpawnMessages, add_waypoint, load_world_prototypes,
 };
-use zengin_protocol::{DebugCommand, SimControl};
 
 use daedalus_typed::{TALENT_1H, TALENT_2H};
 
@@ -511,14 +511,14 @@ pub(super) fn apply_replay_command(
                 .with_rotation(rotation_from_degrees(*rotation));
             info!("Replay requested the player character spawn at {translation}");
             commands.queue(move |world: &mut World| {
-                zengin_lib::request_player_spawn(world, transform);
+                zengin_world::request_player_spawn(world, transform);
             });
         }
         ReplayCommand::ZenginSpawnWorld { world } => {
             info!("Replay requested the zengin world spawn of {world}");
             let world_name = world.clone();
             commands.queue(move |world: &mut World| {
-                zengin_lib::request_world_spawn(world, &world_name);
+                zengin_world::request_world_spawn(world, &world_name);
             });
         }
         ReplayCommand::ZenginLoadWorldPrototypes { world } => {
