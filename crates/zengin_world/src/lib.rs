@@ -125,6 +125,7 @@ mod interaction;
 mod item_data;
 mod item_visual;
 mod loaders;
+mod messages;
 mod mobs;
 mod movers;
 mod npc_actions;
@@ -164,6 +165,11 @@ pub use crate::interaction::selection::Selection;
 pub use crate::interaction::{NpcDied, grant_test_items, seed_test_journal};
 pub use crate::item_visual::ItemData;
 pub use crate::loaders::vdf::{ZenginVfs, create_zengin_asset_loader, create_zengin_vfs};
+pub use crate::messages::ClearAiQueueChange;
+pub use crate::messages::RefreshJournalTopics;
+pub use crate::messages::ScriptSound;
+pub use crate::messages::SetGameTime;
+pub use crate::messages::UseMobChange;
 pub use crate::mobs::NpcMobUse;
 pub use crate::movers::GameMover;
 pub use crate::npc_actions::{
@@ -182,18 +188,9 @@ pub use crate::script::async_runtime::{
     ScriptRuntimeContext, ScriptTaskId,
 };
 pub use crate::script::component::{ScriptResource, ScriptSymbolName};
-pub use crate::script::journal::RefreshJournalTopics;
 pub use crate::script::manager::ScriptManager;
-pub use crate::script::state::ScriptSound;
-pub use crate::script::state::SetGameTime;
-pub use crate::script::state::WeaponKind;
-pub use crate::script::state::WeaponMode;
-pub use crate::script::state::{ClearAiQueueChange, NpcEntitiesChanged};
-pub use crate::script::state::{ScriptMessages, UseMobChange};
-pub use crate::script::string_value::StringCanon;
-pub use crate::script::symbol_id::{
-    InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, NpcSymbolId,
-};
+pub use crate::script::state::NpcEntitiesChanged;
+pub use crate::script::state::ScriptMessages;
 pub use crate::script::worker::{
     CallFuture, CallScriptFunctMessage, ScriptCallError, ScriptCallWorker, ScriptWorkerHandle,
 };
@@ -219,6 +216,10 @@ pub use crate::world_spawn::{
     NpcSpawnNameFilter, SpawnFromSavedObject, SpawnPoint, SpawnPositionFilter, VobPrototypes,
     WorldSpawnMessages, load_world_prototypes,
 };
+pub use zengin_protocol::StringCanon;
+pub use zengin_protocol::WeaponKind;
+pub use zengin_protocol::WeaponMode;
+pub use zengin_protocol::{InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, NpcSymbolId};
 
 pub use crate::gameplay::camera::camera_toggle_input;
 pub use crate::gameplay::camera::{
@@ -264,6 +265,9 @@ pub(crate) use crate::interaction::selection::SelectionKind;
 pub(crate) use crate::item_data::ItemHandle;
 pub(crate) use crate::loaders::asset_paths::{resolve_sound_asset, resolve_texture_asset};
 pub(crate) use crate::loaders::vdf::get_zengin_asset_bytes;
+pub(crate) use crate::messages::ChapterIntro;
+pub(crate) use crate::messages::ScreenMessage;
+pub(crate) use crate::messages::SvmLine;
 pub(crate) use crate::mobs::{MobHiddenModel, MobOccupant, MobRegistry};
 pub(crate) use crate::movers::VobTrigger;
 pub(crate) use crate::npc_data::NpcHandle;
@@ -273,12 +277,6 @@ pub(crate) use crate::npc_routines::{AnimationFiles, NpcTalentOverlay};
 pub(crate) use crate::resources::CachedAssetHandles;
 pub(crate) use crate::resources::NPC_BODY;
 pub(crate) use crate::resources::SELECTABLE;
-pub(crate) use crate::script::journal::{JournalSection, JournalStatus, JournalTopic};
-pub(crate) use crate::script::manager::ItemDisplayData;
-pub(crate) use crate::script::state::ChapterIntro;
-pub(crate) use crate::script::state::ScreenMessage;
-pub(crate) use crate::script::state::SvmLine;
-pub(crate) use crate::script::state::WeaponClass;
 pub(crate) use crate::script::state::{ItemRuntime, MobRoutineEntry, NpcRuntime};
 pub(crate) use crate::script::{
     MENU_FLAG_ALIGN_CENTER, MENU_FLAG_DONT_SCALE_DIM, MENU_FLAG_SHOW_INFO, MENU_ITEM_FLAG_DISABLED,
@@ -289,6 +287,9 @@ pub(crate) use crate::script::{
 pub(crate) use crate::world_entity::NpcCorpseMarker;
 pub(crate) use crate::world_plugin::{LoadingWorld, NewGame, begin_world_load};
 pub(crate) use crate::world_spawn::CurrentWorld;
+pub(crate) use zengin_protocol::ItemDisplayData;
+pub(crate) use zengin_protocol::WeaponClass;
+pub(crate) use zengin_protocol::{JournalSection, JournalStatus, JournalTopic};
 
 /// Plugin which provides the ECS world: gameplay, animation, GUI and effects.
 ///

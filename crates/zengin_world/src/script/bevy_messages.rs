@@ -10,7 +10,8 @@ use dev_util::external_messages::ExternalMessageSender;
 
 use zengin_sim::ScriptSignals;
 
-use super::journal::{JournalChange, RefreshJournalTopics};
+use super::journal::JournalChange;
+use crate::messages::RefreshJournalTopics;
 
 use super::state::{
     AlignToWpChange, AnimationChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange,

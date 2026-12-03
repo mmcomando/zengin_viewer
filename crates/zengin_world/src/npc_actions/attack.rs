@@ -13,7 +13,7 @@ use rand_mt::Mt;
 use crate::common::horizontal_offset;
 use crate::npc_actions::action::ExecutingActionMarker;
 use crate::npc_routines::{NpcHealth, queue_root_motion_animation, queue_stand_animation};
-use crate::script::symbol_id::InstanceId;
+use zengin_protocol::InstanceId;
 use crate::sim_port::{SimPort, SimRequest};
 use crate::{
     AnimationController, AnimationEnds, AutoAnimSequencer, DesiredAnimation, MeleeAttackKind,

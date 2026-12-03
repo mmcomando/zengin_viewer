@@ -1,4 +1,4 @@
-use crate::script::symbol_id::{FunctionId, InstanceId, StringId};
+use zengin_protocol::{FunctionId, InstanceId, StringId};
 use bevy::prelude::*;
 use std::collections::HashSet;
 use std::time::Duration;

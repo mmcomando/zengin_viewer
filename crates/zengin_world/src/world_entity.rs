@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 
-use crate::script::symbol_id::{InstanceId, ItemObjectId, ItemSymbolId};
+use zengin_protocol::{InstanceId, ItemObjectId, ItemSymbolId};
 
 /// Entity spawned from the loaded world data or its scripts.
 ///

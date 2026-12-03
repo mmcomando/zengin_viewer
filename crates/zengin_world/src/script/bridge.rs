@@ -28,9 +28,10 @@ use crate::npc_routines::{
 use crate::script::component::{ScriptResource, ScriptSymbolName};
 use crate::script::control::{ScriptControlInbox, handle_sim_control};
 use crate::script::journal::{
-    JournalAction, JournalChange, JournalSection, JournalStatus, RefreshJournalTopics,
+    JournalAction, JournalChange, JournalSection, JournalStatus,
 };
 use crate::script::output::{BevyScriptOutput, ScriptOutputHandle, ScriptOutputResource};
+use crate::messages::RefreshJournalTopics;
 use crate::sim_bridge::{
     ScriptChangesApplied, ScriptOutputFlush, SimConnection, SimEffects, pump_sim_effects,
 };

@@ -7,8 +7,8 @@ use crate::gameplay::objects::NpcModel;
 use crate::instance_index::InstanceIndex;
 use crate::npc_routines::overlay::{AnimationFiles, NpcOverlay};
 use crate::resources::CachedAssetHandles;
-use crate::script::state::AnimationChange;
-use crate::script::string_value::StringCanon;
+use crate::messages::AnimationChange;
+use zengin_protocol::StringCanon;
 use crate::{AnimationController, AutoAnimSequencer};
 
 use super::routines::{STANDING_ANIMATION, has_animation};

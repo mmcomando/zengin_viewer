@@ -20,8 +20,8 @@ use crate::common::{DEFAULT_SIGHT_RANGE_METERS, to_world_units};
 use crate::instance_index::InstanceIndexUpdated;
 
 use crate::sim_bridge::ScriptChangesApplied;
-use crate::script::state::PassivePerception;
-use crate::script::symbol_id::{InstanceId, NpcObjectId};
+use crate::messages::PassivePerception;
+use zengin_protocol::{InstanceId, NpcObjectId};
 use dev_util::perf_debug;
 use zengin_protocol::{PerceptionFacts, Tick};
 

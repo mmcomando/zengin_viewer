@@ -4,7 +4,7 @@ use dev_util::perf_debug;
 
 use crate::NpcWeaponMode;
 use crate::common::face_direction_quat;
-use crate::script::state::WeaponMode;
+use zengin_protocol::WeaponMode;
 
 use super::AutoAnimSequencer;
 use super::selection::DesiredAnimation;

@@ -51,18 +51,7 @@ pub struct ScriptManager {
 
 /// Display stats of an item instance for the inventory info panel, string
 /// members resolved from the string table.
-#[derive(Debug, Default, Clone)]
-pub struct ItemDisplayData {
-    pub damage_total: i32,
-    /// Base value (`C_Item.value`).
-    pub value: i32,
-    /// `C_Item.description` flavor text, `None` when unset.
-    pub description: Option<String>,
-    /// Equip requirements as (attribute display name, value) pairs.
-    pub requirements: Vec<(&'static str, i32)>,
-    /// Generic info-box lines as (text, value) pairs, unset lines skipped.
-    pub info_lines: Vec<(String, i32)>,
-}
+pub use zengin_protocol::ItemDisplayData;
 
 pub struct ScriptImports;
 

@@ -835,8 +835,8 @@ fn spawn_npc_from_facts(
 }
 
 /// Converts a protocol routine entry into the sim value the ECS components hold.
-fn sim_routine(entry: &zengin_protocol::NpcSpawnRoutine) -> crate::script::state::RoutineEntry {
-    crate::script::state::RoutineEntry {
+fn sim_routine(entry: &zengin_protocol::NpcSpawnRoutine) -> zengin_protocol::RoutineEntry {
+    zengin_protocol::RoutineEntry {
         start_h: entry.start_h,
         start_m: entry.start_m,
         stop_h: entry.stop_h,

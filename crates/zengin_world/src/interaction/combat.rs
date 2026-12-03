@@ -21,11 +21,11 @@ use crate::npc_routines::{
 };
 use crate::resources::CachedAssetHandles;
 use crate::save::format::SavedObjectBuilder;
-use crate::script::manager::AttackKind;
+use zengin_protocol::AttackKind;
 use crate::sim_bridge::{SimConnection, SimEffects};
-use crate::script::state::ScriptNpcDeath;
-use crate::script::state::WeaponMode;
-use crate::script::symbol_id::InstanceId;
+use crate::messages::ScriptNpcDeath;
+use zengin_protocol::WeaponMode;
+use zengin_protocol::InstanceId;
 
 use crate::sim_port::{NpcPortEvent, SimPort, SimRequest};
 use crate::{GameNpc, NpcCorpseMarker, VisibilityRefresh};

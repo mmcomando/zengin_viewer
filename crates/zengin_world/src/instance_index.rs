@@ -7,7 +7,7 @@ use std::hash::Hash;
 
 use bevy::prelude::*;
 
-use crate::script::symbol_id::{InstanceId, ItemObjectId, NpcObjectId};
+use zengin_protocol::{InstanceId, ItemObjectId, NpcObjectId};
 use crate::{GameItem, GameNpc};
 use dev_util::perf_debug;
 

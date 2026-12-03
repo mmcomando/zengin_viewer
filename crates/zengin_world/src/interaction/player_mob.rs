@@ -548,7 +548,7 @@ pub fn sync_player_mob_physics(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::script::string_value::StringCanon;
+    use zengin_protocol::StringCanon;
 
     fn mob_use(scheme: &str, tag: Option<&str>, state: i32) -> NpcMobUse {
         NpcMobUse {

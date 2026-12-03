@@ -15,7 +15,7 @@ use crate::save::format::{SaveGame, SavedObjectBuilder};
 use crate::sim_bridge::ScriptChangesApplied;
 use crate::script::component::{GameScriptLoaded, ScriptResource};
 use crate::sim_bridge::SimConnection;
-use crate::script::state::{SpawnItem, SpawnNpc};
+use crate::messages::{SpawnItem, SpawnNpc};
 use crate::waypoint_graph::{Spots, WaypointGraph};
 use crate::world_spawn::{
     CurrentWorld, NpcSpawnNameFilter, PendingWorldSpawns, SpawnFromSavedObject, SpawnPlayer,

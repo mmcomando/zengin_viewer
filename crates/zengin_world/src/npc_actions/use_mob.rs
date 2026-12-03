@@ -14,8 +14,9 @@ use crate::npc_routines::{
     queue_root_motion_animation, queue_stand_animation,
 };
 use crate::resources::{CachedAssetHandles, ZenGinModelComponent};
-use crate::script::state::{BS_LIE, BS_SIT, UseMobChange};
-use crate::script::string_value::StringCanon;
+use zengin_protocol::{BS_LIE, BS_SIT};
+use crate::messages::{UseMobChange};
+use zengin_protocol::StringCanon;
 use crate::sim_port::{SimPort, SimRequest};
 use crate::{
     AnimationController, AnimationEnds, AutoAnimSequencer, DesiredAnimation, SetDesiredAnimation,

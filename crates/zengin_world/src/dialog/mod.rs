@@ -4,6 +4,7 @@ pub(crate) mod input;
 pub(crate) mod playback;
 pub(crate) mod sounds;
 pub(crate) mod state;
+pub(crate) mod texts;
 pub(crate) mod ui;
 
 pub use sounds::SpeechSounds;

@@ -3,7 +3,7 @@
 use bevy::prelude::Component;
 use daedalus_typed::{DAMAGE_TYPES, HITCHANCE_MAX};
 
-use crate::script::state::TALENTS_MAX;
+use zengin_protocol::TALENTS_MAX;
 
 pub use zengin_sim::NpcHandle;
 

@@ -5,7 +5,7 @@ use leafwing_input_manager::prelude::ActionState;
 use crate::DialogUiState;
 use crate::gui::InventoryUiState;
 use crate::gui::StatsUiState;
-use crate::script::journal::RefreshJournalTopics;
+use crate::messages::RefreshJournalTopics;
 use crate::sim_port::{SimPort, SimRequest};
 use input_core::{GuiAction, GuiInputMarker, SharedAction, SharedInputMarker};
 

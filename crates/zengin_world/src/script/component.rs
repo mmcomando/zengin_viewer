@@ -3,23 +3,18 @@ use crate::script::async_runtime::ScriptFlowRuntime;
 use crate::script::output::{ScriptOutputHandle, ScriptOutputResource};
 use crate::sim_bridge::SimConnection;
 use crate::script::state::ScriptClock;
-use crate::script::string_value::StringCanon;
 use crate::script::worker::ScriptCallWorker;
 use crate::world_spawn::{ItemSymbolIds, WorldMenuText};
 use crate::{GameNpc, NpcHandle, VisibilityRefresh, load_fight_ai_tables};
 use crate::{
-    common::{gothic_dat_path, gothic2_dir},
+    common::gothic_dat_path,
     script::manager::{ScriptManager, wasm_cache_path},
 };
 use bevy::ecs::resource::Resource;
 use bevy::log::info;
 use bevy::prelude::*;
 use dev_util::perf_debug;
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use zen_kit_rs::cutscene_library::CutsceneLibrary;
-use zen_kit_rs::misc::TextEncoding;
-use zen_kit_rs::stream::Read;
 
 pub struct GothicScriptsPlugin;
 
@@ -85,7 +80,7 @@ fn initialize_game_script(world: &mut World) {
     );
     world.insert_resource(ScriptFlowRuntime::spawn(worker_handle, output, effects));
     world.insert_resource(load_fight_ai_tables());
-    world.insert_resource(load_dialog_texts());
+    world.insert_resource(crate::dialog::texts::load_dialog_texts());
 }
 
 /// Position change in a single update that counts as a teleport, in meters.
@@ -240,42 +235,4 @@ fn load_gothic_script_manager(output: ScriptOutputHandle) -> ScriptManager {
     script.clear_item_changes();
 
     script
-}
-
-/// Real texts of dialog lines loaded from Ou.bin, keyed by Ou.bin block name.
-/// Script `AI_Output` references the blocks by the string literal passed to it.
-#[derive(Resource, Default)]
-pub struct DialogTexts {
-    texts: HashMap<StringCanon, String>,
-}
-
-impl DialogTexts {
-    pub fn get(&self, block_name: &StringCanon) -> Option<&String> {
-        self.texts.get(block_name)
-    }
-}
-
-fn load_dialog_texts() -> DialogTexts {
-    let path = gothic2_dir() + "/_work/Data/Scripts/CONTENT/CUTSCENE/Ou.bin";
-    let Some(bytes) = std::fs::read(&path).ok() else {
-        error!("Failed to read cutscene library from {path}, dialog lines will miss real texts");
-        return DialogTexts::default();
-    };
-    let read = Read::from_slice(&bytes).expect("failed to create reader for Ou.bin");
-    let Some(library) = CutsceneLibrary::load_with_encoding(&read, TextEncoding::Windows1250)
-    else {
-        println!("Failed to load cutscene library from {path}, dialog lines will miss real texts");
-        return DialogTexts::default();
-    };
-
-    let blocks = library.blocks();
-    let mut texts = HashMap::with_capacity(blocks.len());
-    for block in blocks {
-        let Some(message) = block.message() else {
-            continue;
-        };
-        texts.insert(StringCanon::new(block.name()), message.text());
-    }
-
-    DialogTexts { texts }
 }

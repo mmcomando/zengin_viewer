@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use crate::script::state::{WeaponClass, WeaponMode};
+use zengin_protocol::{WeaponClass, WeaponMode};
 
 /// The animations the sequencer can desire, resolved to graph nodes.
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]

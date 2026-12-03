@@ -88,8 +88,8 @@ mod tests {
     use crate::npc_actions::item_state::{NpcItemUse, UseItemStateAction};
     use crate::npc_actions::stand_up::StandUpAction;
     use crate::npc_actions::use_mob::UseMobAction;
-    use crate::script::string_value::StringCanon;
-    use crate::script::symbol_id::InstanceId;
+    use zengin_protocol::StringCanon;
+    use zengin_protocol::InstanceId;
 
     fn world() -> World {
         let mut world = World::new();

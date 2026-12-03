@@ -10,7 +10,7 @@ use crate::PlayerCharacter;
 use crate::script::journal::{JournalSection, JournalStatus};
 use crate::script::manager::{ScriptManager, TALENT_PICKLOCK};
 use crate::sim_bridge::SimConnection;
-use crate::script::symbol_id::InstanceId;
+use zengin_protocol::InstanceId;
 use dev_util::perf_debug;
 
 /// Hardcoded test items granted by [`give_test_items`]: one weapon of each

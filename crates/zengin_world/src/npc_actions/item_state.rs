@@ -17,9 +17,9 @@ use crate::npc_routines::{
     queue_stand_animation,
 };
 use crate::resources::CachedAssetHandles;
-use crate::script::state::BS_ITEMINTERACT;
-use crate::script::string_value::StringCanon;
-use crate::script::symbol_id::InstanceId;
+use zengin_protocol::BS_ITEMINTERACT;
+use zengin_protocol::StringCanon;
+use zengin_protocol::InstanceId;
 use crate::sim_port::{SimPort, SimRequest};
 use crate::{
     AnimationController, AnimationEnds, AnimationGraph, AutoAnimSequencer, animation_name_from_path,

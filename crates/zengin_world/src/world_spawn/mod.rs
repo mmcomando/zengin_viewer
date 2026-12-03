@@ -17,8 +17,8 @@ use crate::resources::{CachedAssetHandles, SELECTABLE, ZenGinModelComponent};
 use crate::save::format::SavedObject;
 use crate::sim_bridge::ScriptChangesApplied;
 use crate::script::component::ScriptResource;
-use crate::script::state::SpawnItem;
-use crate::script::symbol_id::{InstanceId, ItemSymbolId};
+use crate::messages::SpawnItem;
+use zengin_protocol::{InstanceId, ItemSymbolId};
 use crate::visual::model::ZenGinModel;
 use crate::{GameChest, GameMob, MobBase, MobPose};
 use crate::{StaticMesh, WorldMesh};
@@ -47,8 +47,8 @@ use crate::movers::PendingWorldStartTriggers;
 use crate::npc_routines::{NpcRoutineSchedule, RoutineEntry, WayPoints};
 use crate::resources::NamedModels;
 use crate::save::format::{SaveGame, SavedChest, SavedNpc, SavedObjectBuilder};
-use crate::script::state::SpawnNpc;
-use crate::script::string_value::StringCanon;
+use crate::messages::SpawnNpc;
+use zengin_protocol::StringCanon;
 use crate::visual::world::load_zengin_world_data;
 use crate::waypoint_graph::{Spots, WaypointGraph, spawn_waypoint_entities};
 use crate::{DisplayName, GameItem, GameNpc, MusicZones, NpcOverlay, NpcScriptStats, ZenginVfs};
@@ -451,7 +451,7 @@ mod tests {
 
     use crate::MobBase;
     use crate::save::format::{SavedChest, SavedObject, SavedObjectBuilder, SavedSpawnAtPlace};
-    use crate::script::state::SpawnItem;
+    use crate::messages::SpawnItem;
     use crate::{InstanceId, ItemSymbolId};
 
     #[test]

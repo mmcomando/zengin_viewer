@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use crate::PlayerCharacter;
 use crate::common::face_direction_quat;
 use crate::instance_index::InstanceIndex;
-use crate::script::state::TurnToNpcChange;
+use crate::messages::TurnToNpcChange;
 use dev_util::perf_debug;
 
 /// Entity the npc currently looks at (`AI_LookAtNPC`), maintained by the script

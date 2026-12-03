@@ -50,6 +50,15 @@ pub enum ActionCommand {
     ClearQueue,
 }
 
+/// Overlay change requested for an npc.
+#[derive(Debug, Clone, Copy)]
+pub enum OverlayRequest {
+    /// Apply the overlay whose name is the given string symbol id.
+    Apply(i32),
+    /// Remove the current overlay.
+    Remove,
+}
+
 /// Lifecycle command the npc flow produces for the ECS.
 #[derive(Debug, Clone, PartialEq)]
 pub enum NpcFlowCommand {

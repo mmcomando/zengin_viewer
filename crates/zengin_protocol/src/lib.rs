@@ -19,6 +19,7 @@ mod effects;
 mod events;
 mod facts;
 mod ids;
+mod items;
 mod journal;
 mod models;
 mod ports;
@@ -27,7 +28,7 @@ mod text;
 mod time;
 mod weapons;
 
-pub use actions::{ActionCommand, NpcFlowCommand};
+pub use actions::{ActionCommand, NpcFlowCommand, OverlayRequest};
 pub use body::{
     BS_FLAG_FREEHANDS, BS_FLAG_INTERRUPTABLE, BS_ITEMINTERACT, BS_LIE, BS_SIT, BS_STAND,
 };
@@ -46,6 +47,7 @@ pub use ids::{
     FunctionId, InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, NpcSymbolId, StringId,
     SymbolId,
 };
+pub use items::ItemDisplayData;
 pub use journal::{JournalAction, JournalSection, JournalStatus, JournalTopic};
 pub use models::{DialogModel, DialogOption};
 pub use ports::{

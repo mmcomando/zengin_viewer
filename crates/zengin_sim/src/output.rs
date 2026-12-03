@@ -7,20 +7,11 @@
 use std::sync::Arc;
 
 use glam::Vec3;
-pub use zengin_protocol::NpcFlowCommand;
+pub use zengin_protocol::{NpcFlowCommand, OverlayRequest};
 
 use crate::journal::JournalAction;
 use crate::signals::ScriptSignals;
 use crate::{FunctionId, InstanceId, ItemObjectId, StringCanon};
-
-/// Overlay change requested for an npc.
-#[derive(Debug, Clone, Copy)]
-pub enum OverlayRequest {
-    /// Apply the overlay whose name is the given string symbol id.
-    Apply(i32),
-    /// Remove the current overlay.
-    Remove,
-}
 
 /// Entity spawn requested by `wld_insertnpc`/`wld_insertitem`.
 #[derive(Debug, Clone)]

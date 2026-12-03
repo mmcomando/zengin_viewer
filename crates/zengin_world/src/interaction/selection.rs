@@ -10,7 +10,7 @@ use crate::AppState;
 use crate::PlayerCharacter;
 use crate::npc_routines::NpcWeaponMode;
 use crate::resources::{ARROW, NPC_BODY, SELECTABLE};
-use crate::script::state::WeaponMode;
+use zengin_protocol::WeaponMode;
 use crate::{DisplayName, GameChest, GameItem, GameMob, GameNpc, NpcCorpseMarker};
 use dev_util::perf_debug;
 

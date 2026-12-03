@@ -11,15 +11,12 @@ use crate::npc_actions::{
     UseItemStateAction, UseMobAction, WaitAction,
 };
 use crate::npc_routines::RoutineEntry;
-use crate::script::async_runtime::ActionCommand;
+use zengin_protocol::ActionCommand;
 use crate::sim_bridge::ScriptOutputFlush;
-use crate::script::state::{
-    AlignToWpChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange, GotoNpcChange,
-    NpcFlowCommand, NpcFlowMessage, StandUpChange, StartStateChange, UseItemStateChange,
-    UseMobChange, WaitChange,
-};
-use crate::script::string_value::StringCanon;
-use crate::script::symbol_id::{FunctionId, InstanceId};
+use crate::messages::{AlignToWpChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange, GotoNpcChange, NpcFlowMessage, StandUpChange, StartStateChange, UseItemStateChange, UseMobChange, WaitChange};
+use zengin_protocol::NpcFlowCommand;
+use zengin_protocol::StringCanon;
+use zengin_protocol::{FunctionId, InstanceId};
 use crate::sim_port::{NpcPortEvent, SimPort, SimRequest};
 use crate::{AnimationController, DialogUiState, GameNpc, NpcCorpseMarker, PlayerCharacter};
 use dev_util::perf_debug;

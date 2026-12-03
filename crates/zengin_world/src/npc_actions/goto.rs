@@ -3,7 +3,7 @@ use bevy::prelude::*;
 
 use crate::npc_actions::action::ExecutingActionMarker;
 use crate::npc_routines::{NPC_BODY_Y_OFFSET, NpcPath, WayPoints, queue_stand_animation};
-use crate::script::string_value::StringCanon;
+use zengin_protocol::StringCanon;
 use crate::waypoint_graph::{WaypointGraph, WaypointNodeIndex, nearest_waypoint_node};
 use crate::{AnimationController, AutoAnimSequencer};
 use dev_util::perf_debug;
