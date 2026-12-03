@@ -9402,8 +9402,12 @@ name = "zengin_app"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "daedalus_typed",
+ "daedalus_wasm",
  "dev_util",
  "input_core",
+ "leafwing-input-manager",
+ "ron",
  "zengin_protocol",
  "zengin_sim",
  "zengin_world",
@@ -9478,7 +9482,6 @@ dependencies = [
  "bevy",
  "bevy_rich_text3d",
  "daedalus_typed",
- "daedalus_wasm",
  "dev_tools",
  "dev_util",
  "dmusic-sys",
@@ -9490,9 +9493,7 @@ dependencies = [
  "ron",
  "serde",
  "strum",
- "wasmtime",
  "zengin_protocol",
- "zengin_sim",
 ]
 
 [[package]]

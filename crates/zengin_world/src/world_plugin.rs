@@ -8,14 +8,13 @@ use crate::gameplay::residency::{EntityResidencyHandles, ResidencyCache, Residen
 use crate::gui::{InventoryUiState, JournalUiState, StatsUiState};
 use crate::instance_index::InstanceIndex;
 use crate::interaction::selection::Selection;
+use crate::messages::{SpawnItem, SpawnNpc};
 use crate::npc_routines::WayPoints;
 use crate::npc_visual_spawn::NpcVisualSpawnPlugin;
 use crate::resources::{ZenGinInsertResources, ZenGinModelComponentLoaded};
 use crate::save::format::{SaveGame, SavedObjectBuilder};
 use crate::sim_bridge::ScriptChangesApplied;
-use crate::script::component::{GameScriptLoaded, ScriptResource};
 use crate::sim_bridge::SimConnection;
-use crate::messages::{SpawnItem, SpawnNpc};
 use crate::waypoint_graph::{Spots, WaypointGraph};
 use crate::world_spawn::{
     CurrentWorld, NpcSpawnNameFilter, PendingWorldSpawns, SpawnFromSavedObject, SpawnPlayer,
@@ -24,6 +23,7 @@ use crate::world_spawn::{
     spawn_npc_entities, spawn_player_entities, spawn_world,
 };
 use crate::{DialogUiState, MusicZones};
+use crate::{GameScriptLoaded, GameScriptReadyMarker};
 use avian3d::prelude::*;
 use bevy::prelude::*;
 use dev_util::ResidencyManager;
@@ -62,7 +62,7 @@ impl Plugin for ZenGinWorldPlugin {
                 .after(GameScriptLoaded)
                 .after(spawn_world)
                 .before(ScriptChangesApplied)
-                .run_if(resource_exists::<ScriptResource>)
+                .run_if(resource_exists::<GameScriptReadyMarker>)
                 .run_if(in_state(AppState::LoadScreen).or_else(in_state(AppState::InGame))),
         );
         app.add_systems(
@@ -71,7 +71,7 @@ impl Plugin for ZenGinWorldPlugin {
                 .after(GameScriptLoaded)
                 .before(ScriptChangesApplied)
                 .run_if(crate::loading_screen_ready)
-                .run_if(resource_exists::<ScriptResource>)
+                .run_if(resource_exists::<GameScriptReadyMarker>)
                 .run_if(in_state(AppState::LoadScreen).or_else(in_state(AppState::InGame))),
         );
         app.add_systems(
@@ -79,7 +79,7 @@ impl Plugin for ZenGinWorldPlugin {
             finish_world_load
                 .run_if(in_state(AppState::LoadScreen))
                 // In-game systems assume the game script exists.
-                .run_if(resource_exists::<ScriptResource>),
+                .run_if(resource_exists::<GameScriptReadyMarker>),
         );
         app.add_systems(
             Update,
@@ -92,14 +92,14 @@ impl Plugin for ZenGinWorldPlugin {
             )
                 .chain()
                 .after(ScriptChangesApplied)
-                .run_if(resource_exists::<ScriptResource>)
+                .run_if(resource_exists::<GameScriptReadyMarker>)
                 .run_if(in_state(AppState::LoadScreen).or_else(in_state(AppState::InGame))),
         );
         app.add_systems(
             Update,
             spawn_from_saved_objects
                 .after(ScriptChangesApplied)
-                .run_if(resource_exists::<ScriptResource>)
+                .run_if(resource_exists::<GameScriptReadyMarker>)
                 .run_if(resource_exists::<VobPrototypes>)
                 .run_if(in_state(AppState::LoadScreen).or_else(in_state(AppState::InGame))),
         );

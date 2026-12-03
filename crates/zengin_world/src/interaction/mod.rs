@@ -13,7 +13,6 @@ pub(crate) mod player_mob_use;
 use bevy::prelude::*;
 
 pub use combat::{MeleeHit, NpcDied};
-pub use debug::{grant_test_items, seed_test_journal};
 
 use crate::AppState;
 use crate::gui::world_input_enabled;

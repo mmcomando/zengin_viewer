@@ -12,8 +12,8 @@ pub use state::StatsUiState;
 use bevy::prelude::*;
 
 use crate::AppState;
-use crate::ensure_menu_script;
 use crate::world_spawn::WorldMenuText;
+use crate::{MenuSource, MenuSourceHandle};
 
 use data::{StatsMenuData, StatsMenuText};
 use dev_util::perf_debug;
@@ -44,13 +44,13 @@ impl Plugin for StatsUiPlugin {
 /// already be loaded by the main menu, otherwise this creates it.
 fn load_stats_menu_data(world: &mut World) {
     let _perf = perf_debug!();
-    let Some(script) = ensure_menu_script(world) else {
+    let Some(source) = world.get_resource::<MenuSourceHandle>().cloned() else {
         error!("Status menu unavailable: MENU.DAT could not be loaded");
         world.insert_resource(StatsMenuData(None));
         return;
     };
 
-    let definition = script.load_section("menu_status");
+    let definition = source.load_section("menu_status");
     if definition.is_none() {
         error!("Status menu unavailable: menu_status could not be projected");
     }

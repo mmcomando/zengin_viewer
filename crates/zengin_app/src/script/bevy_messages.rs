@@ -11,7 +11,7 @@ use dev_util::external_messages::ExternalMessageSender;
 use zengin_sim::ScriptSignals;
 
 use super::journal::JournalChange;
-use crate::messages::RefreshJournalTopics;
+use zengin_world::messages::RefreshJournalTopics;
 
 use super::state::{
     AlignToWpChange, AnimationChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange,
@@ -19,7 +19,7 @@ use super::state::{
     ProcessInfosChange, ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange,
     StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
 };
-use crate::world_spawn::SpawnFromSavedObject;
+use zengin_world::SpawnFromSavedObject;
 
 /// Queues of the changes the script produces for the ECS. They live outside
 /// [`PendingChanges`](super::state::PendingChanges) because a world restart

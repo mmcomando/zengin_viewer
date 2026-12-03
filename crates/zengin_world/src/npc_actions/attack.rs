@@ -7,13 +7,12 @@
 use std::collections::VecDeque;
 
 use bevy::prelude::*;
-use daedalus_wasm::daedalus::FightAiMove;
+use daedalus_typed::FightAiMove;
 use rand_mt::Mt;
 
 use crate::common::horizontal_offset;
 use crate::npc_actions::action::ExecutingActionMarker;
 use crate::npc_routines::{NpcHealth, queue_root_motion_animation, queue_stand_animation};
-use zengin_protocol::InstanceId;
 use crate::sim_port::{SimPort, SimRequest};
 use crate::{
     AnimationController, AnimationEnds, AutoAnimSequencer, DesiredAnimation, MeleeAttackKind,
@@ -21,6 +20,7 @@ use crate::{
 };
 use crate::{FightAiResource, GameNpc, NpcScriptStats};
 use dev_util::perf_debug;
+use zengin_protocol::InstanceId;
 
 /// Horizontal distance within which an attacking npc stops chasing and swings.
 const ATTACK_RANGE: f32 = 1.0;

@@ -2,8 +2,8 @@
 //!
 //! Composes the ECS world (`zengin_world`) with the script host adapters. The
 //! world queues [`SimRequest`] values on the [`SimPort`] channel; this crate
-//! drains them into the real worker/runtime. The adapters themselves still live
-//! in `zengin_world` and move here as P7.3 progresses.
+//! drains them into the real worker/runtime and owns the script vm and the data
+//! it projects.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -15,21 +15,38 @@ use dev_util::test_log;
 use input_core::GameplayAction;
 use zengin_protocol::{ItemObjectId, ItemSymbolId, WeaponKind};
 use zengin_sim::ScriptCallError;
-use zengin_sim::async_runtime::ScriptRuntimeContext;
 use zengin_sim::flows::{
     WeaponFlowKeys, damage_flow, dialog_flow, npc_flow, perception_flow, weapon_flow,
 };
 use zengin_sim::manager::TALENT_PICKLOCK;
 use zengin_world::{
     ChestAccess, ChestAccessChannel, ChestAccessRequest, ChestAccessResult, DialogPortEvent,
-    GothicScriptsPlugin, InstanceId, InventoryEntry, InventoryFlowChannel, InventoryMode,
-    InventoryRequest, InventoryResult, InventoryWindowState, LootSource, MobUseRequest, NpcEvent,
-    NpcPortEvent, PlayerCharacter, RefreshJournalTopics, ScriptBridgePlugin, ScriptCallWorker,
-    ScriptDialogEvent, ScriptFlowRuntime, ScriptMessages, ScriptRuntimePlugin, ScriptTaskId,
-    SimPort, SimRequest, ZenginWorldPlugin, chest_add_item, chest_inventory_window,
-    chest_remove_item, corpse_inventory_window, npc_inventory_window, resolve_gold_item,
+    InstanceId, InventoryEntry, InventoryFlowChannel, InventoryMode, InventoryRequest,
+    InventoryResult, InventoryWindowState, LootSource, MobUseRequest, NpcPortEvent,
+    PlayerCharacter, RefreshJournalTopics, SimPort, SimRequest, ZenginWorldPlugin,
     sim_port_channel,
 };
+
+mod debug;
+mod fight_ai;
+mod inventory_data;
+mod script;
+
+use inventory_data::{
+    chest_add_item, chest_inventory_window, chest_remove_item, corpse_inventory_window,
+    npc_inventory_window, resolve_gold_item,
+};
+use script::async_runtime::{
+    NpcEvent, ScriptDialogEvent, ScriptFlowRuntime, ScriptRuntimeContext, ScriptTaskId,
+};
+use script::bridge::ScriptBridgePlugin;
+use script::component::GothicScriptsPlugin;
+use script::menu::MenuScriptResource;
+use script::runtime_systems::ScriptRuntimePlugin;
+use script::state::ScriptMessages;
+use script::worker::ScriptCallWorker;
+
+pub use script::component::ScriptSymbolName;
 
 /// Plugin which provides the world and the script host wiring.
 pub struct ZenginPlugin;
@@ -49,7 +66,18 @@ impl Plugin for ZenginPlugin {
         app.add_plugins(ScriptBridgePlugin);
         app.add_plugins(GothicScriptsPlugin);
         app.add_plugins(ScriptRuntimePlugin);
+        app.add_systems(Startup, install_menu_source);
     }
+}
+
+/// Gives the GUI access to the MENU.DAT projection; the screens stay empty
+/// without it.
+fn install_menu_source(world: &mut World) {
+    let Some(script) = MenuScriptResource::new() else {
+        warn!("MENU.DAT unavailable, the MENU.DAT-driven screens stay empty");
+        return;
+    };
+    world.insert_resource(zengin_world::MenuSourceHandle::new(script));
 }
 
 /// Receiving half of the world -> sim command channel.

@@ -10,9 +10,7 @@ use std::io;
 use std::path::Path;
 
 use crate::daedalus::{CompiledDaedalusScript, Instruction, Symbol, SymbolKind};
-
-/// Number of move slots of `C_FIGHTAI.MOVE`.
-pub const FIGHT_AI_MOVES: usize = 6;
+use daedalus_typed::{FIGHT_AI_MOVES, FightAiMove, FightAiTables};
 
 /// Name of the `C_FIGHTAI` member array filled by the instance init.
 const MOVE_MEMBER_NAME: &str = "c_fightai.move";
@@ -21,144 +19,44 @@ const MAX_FIGHT_AI_NAME: &str = "max_fightai";
 /// Prefix of the per-tactic instance the move pool is read from.
 const FOCUS_PREFIX: &str = "fa_my_w_focus_";
 
-/// One `C_FIGHTAI.MOVE` entry, numbered like the `MOVE_*` script constants.
-#[expect(clippy::exhaustive_enums, reason = "MOVE_* constants are fixed")]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FightAiMove {
-    /// `MOVE_RUN`: run towards the opponent.
-    Run,
-    /// `MOVE_RUNBACK`: run backwards.
-    RunBack,
-    /// `MOVE_JUMPBACK`: jump backwards.
-    JumpBack,
-    /// `MOVE_TURN`: turn towards the opponent.
-    Turn,
-    /// `MOVE_STRAFE`: strafe to the side.
-    Strafe,
-    /// `MOVE_ATTACK`: the weapon's default attack.
-    Attack,
-    /// `MOVE_SIDEATTACK`: left, then right swing.
-    SideAttack,
-    /// `MOVE_FRONTATTACK`: a random side swing followed by the default one.
-    FrontAttack,
-    /// `MOVE_TRIPLEATTACK`: three swing combo.
-    TripleAttack,
-    /// `MOVE_WHIRLATTACK`: four swing combo.
-    WhirlAttack,
-    /// `MOVE_MASTERATTACK`: six swing combo.
-    MasterAttack,
-    /// `MOVE_TURNTOHIT`: turn into the hit.
-    TurnToHit,
-    /// `MOVE_PARADE`: block.
-    Parade,
-    /// `MOVE_STANDUP`: get up.
-    StandUp,
-    /// `MOVE_WAIT`: wait.
-    Wait,
-    /// `MOVE_WAIT_LONGER`: wait longer.
-    WaitLonger,
-    /// `MOVE_WAIT_EXT`: extended wait.
-    WaitExt,
-}
+/// Reads the tables from a compiled `FIGHT.DAT`.
+///
+/// The file needs the `C_FIGHTAI` class with its `MOVE` member; without it
+/// the data is not a fighter table and the call fails.
+pub fn load_fight_ai_tables(path: &Path) -> io::Result<FightAiTables> {
+    let script = CompiledDaedalusScript::from_file(path)?;
+    let Some(move_member) = script
+        .symbols
+        .iter()
+        .position(|symbol| symbol.name == MOVE_MEMBER_NAME)
+    else {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{} has no {MOVE_MEMBER_NAME} symbol", path.display()),
+        ));
+    };
 
-impl FightAiMove {
-    /// Move for a raw `C_FIGHTAI.MOVE` value, `None` for the unset slot (`0`)
-    /// and for values this build does not know.
-    #[must_use]
-    pub fn from_value(value: i32) -> Option<Self> {
-        match value {
-            1 => Some(Self::Run),
-            2 => Some(Self::RunBack),
-            3 => Some(Self::JumpBack),
-            4 => Some(Self::Turn),
-            5 => Some(Self::Strafe),
-            6 => Some(Self::Attack),
-            7 => Some(Self::SideAttack),
-            8 => Some(Self::FrontAttack),
-            9 => Some(Self::TripleAttack),
-            10 => Some(Self::WhirlAttack),
-            11 => Some(Self::MasterAttack),
-            15 => Some(Self::TurnToHit),
-            17 => Some(Self::Parade),
-            18 => Some(Self::StandUp),
-            19 => Some(Self::Wait),
-            23 => Some(Self::WaitLonger),
-            24 => Some(Self::WaitExt),
-            _ => None,
+    let mut focus = vec![Vec::new(); tactic_count(&script)];
+    for symbol in &script.symbols {
+        if symbol.kind != SymbolKind::Instance {
+            continue;
         }
-    }
-
-    /// Whether the move is a melee attack with a swing trace.
-    #[must_use]
-    pub fn is_attack(self) -> bool {
-        matches!(
-            self,
-            Self::Attack
-                | Self::SideAttack
-                | Self::FrontAttack
-                | Self::TripleAttack
-                | Self::WhirlAttack
-                | Self::MasterAttack
-        )
-    }
-}
-
-/// Focused-enemy attack pools indexed by `C_Npc.fight_tactic`.
-#[derive(Debug, Default, Clone)]
-pub struct FightAiTables {
-    focus: Vec<Vec<FightAiMove>>,
-}
-
-impl FightAiTables {
-    /// Reads the tables from a compiled `FIGHT.DAT`.
-    ///
-    /// The file needs the `C_FIGHTAI` class with its `MOVE` member; without it
-    /// the data is not a fighter table and the call fails.
-    pub fn load(path: &Path) -> io::Result<Self> {
-        let script = CompiledDaedalusScript::from_file(path)?;
-        let Some(move_member) = script
-            .symbols
-            .iter()
-            .position(|symbol| symbol.name == MOVE_MEMBER_NAME)
-        else {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                format!("{} has no {MOVE_MEMBER_NAME} symbol", path.display()),
-            ));
+        let Some(tactic) = focus_tactic(&symbol.name) else {
+            continue;
         };
-
-        let mut focus = vec![Vec::new(); tactic_count(&script)];
-        for symbol in &script.symbols {
-            if symbol.kind != SymbolKind::Instance {
-                continue;
-            }
-            let Some(tactic) = focus_tactic(&symbol.name) else {
-                continue;
-            };
-            let Some(moves) = instance_moves(&script.symbols, symbol, move_member as u32) else {
-                continue;
-            };
-            let moves = moves
-                .iter()
-                .map_while(|value| FightAiMove::from_value(*value))
-                .collect();
-            if let Some(slot) = focus.get_mut(tactic) {
-                *slot = moves;
-            }
+        let Some(moves) = instance_moves(&script.symbols, symbol, move_member as u32) else {
+            continue;
+        };
+        let moves = moves
+            .iter()
+            .map_while(|value| FightAiMove::from_value(*value))
+            .collect();
+        if let Some(slot) = focus.get_mut(tactic) {
+            *slot = moves;
         }
-
-        Ok(Self { focus })
     }
 
-    /// Focused-enemy attack pool of a tactic, empty for unknown tactics and
-    /// for tactics whose table has no entries.
-    #[must_use]
-    pub fn focus_moves(&self, tactic: i32) -> &[FightAiMove] {
-        usize::try_from(tactic)
-            .ok()
-            .and_then(|tactic| self.focus.get(tactic))
-            .map_or(&[], Vec::as_slice)
-    }
+    Ok(FightAiTables::from_focus(focus))
 }
 
 /// Number of tactic tables, from `MAX_FIGHTAI` widened to the highest

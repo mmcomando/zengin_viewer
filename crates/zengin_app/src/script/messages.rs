@@ -4,7 +4,7 @@ use bevy::prelude::{Entity, Message};
 
 use zengin_protocol::InstanceId;
 
-use crate::{ItemHandle, NpcHandle};
+use zengin_sim::{ItemHandle, NpcHandle};
 
 /// Signal that an item's shared data changed.
 #[derive(Debug, Message, Clone)]

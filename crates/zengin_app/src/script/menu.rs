@@ -5,93 +5,21 @@
 //! definitions here resolve strings and item instances for rendering.
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 use bevy::log::{error, info, warn};
-use bevy::prelude::{Resource, World};
 
 use super::manager::{ScriptManager, wasm_cache_path};
 use super::output::ScriptOutputHandle;
-use super::symbol_id::{FunctionId, StringId};
-use crate::common::gothic2_dir;
-use daedalus_typed::{
-    MENU_ITEM_FLAG_ONLY_IN_GAME, MENU_ITEM_FLAG_ONLY_OUT_GAME, MENU_ITEM_FLAG_SELECTABLE, Menu,
-    MenuItem, SEL_ACTION_UNDEF, ScriptConversion,
-};
-
-/// A loaded menu screen with its item instances.
-#[derive(Debug, Clone, Default)]
-pub struct MenuDefinition {
-    pub back_pic: Option<String>,
-    /// `C_Menu.musicTheme` instance name, if the screen defines one.
-    pub music_theme: Option<String>,
-    pub pos: (i32, i32),
-    pub dim: (i32, i32),
-    pub alpha: u8,
-    pub flags: i32,
-    /// Index into the source `items[]` array, see [`MenuItemDefinition::slot`].
-    pub default_out_game: usize,
-    /// Index into the source `items[]` array, see [`MenuItemDefinition::slot`].
-    pub default_in_game: usize,
-    pub items: Vec<MenuItemDefinition>,
-}
-
-/// A loaded menu item instance referenced by a menu screen.
-#[derive(Debug, Clone, Default)]
-pub struct MenuItemDefinition {
-    /// Index of the item in the menu screen's `items[]` array.
-    pub slot: usize,
-    pub name: String,
-    pub kind: i32,
-    /// Full `text[]` array; unset entries are empty strings.
-    pub text: Vec<String>,
-    pub back_pic: Option<String>,
-    pub font_name: Option<String>,
-    pub flags: i32,
-    pub pos: (i32, i32),
-    pub dim: (i32, i32),
-    /// List box inner frame size in menu units.
-    pub frame_size: (i32, i32),
-    pub alpha: u8,
-    /// Non-`SEL_ACTION_UNDEF` entries with their matching `onSelAction_S` text.
-    pub on_sel_action: Vec<(i32, String)>,
-    /// Full `onEventAction[]` array indexed by `MENU_EVENT_*`.
-    pub on_event_action: Vec<Option<FunctionId>>,
-}
-
-impl MenuItemDefinition {
-    pub fn is_selectable(&self) -> bool {
-        self.flags & MENU_ITEM_FLAG_SELECTABLE != 0
-    }
-
-    pub fn is_only_in_game(&self) -> bool {
-        self.flags & MENU_ITEM_FLAG_ONLY_IN_GAME != 0
-    }
-
-    pub fn is_only_out_game(&self) -> bool {
-        self.flags & MENU_ITEM_FLAG_ONLY_OUT_GAME != 0
-    }
-
-    pub fn title(&self) -> &str {
-        self.text.first().map_or_default(String::as_str)
-    }
-
-    /// Wrapped text of the original menu scripts (`text[0]` and continuation
-    /// lines).
-    pub fn texts(&self) -> impl Iterator<Item = &str> {
-        self.text
-            .iter()
-            .map(String::as_str)
-            .skip(1)
-            .take_while(|text| !text.is_empty())
-    }
-}
+use super::symbol_id::StringId;
+use daedalus_typed::{Menu, MenuItem, SEL_ACTION_UNDEF, ScriptConversion};
+use zengin_world::gothic2_dir;
+use zengin_world::{MenuDefinition, MenuItemDefinition, MenuSource};
 
 /// MENU.DAT script vm.
 ///
-/// Like [`ScriptResource`](super::component::ScriptResource), clones share the
-/// same vm and access goes through [`MenuScriptResource::lock`].
-#[derive(Resource, Clone)]
+/// Clones share the same vm; projection calls serialize on its lock.
+#[derive(Clone)]
 pub struct MenuScriptResource {
     script: Arc<Mutex<ScriptManager>>,
 }
@@ -117,32 +45,17 @@ impl MenuScriptResource {
             script: Arc::new(Mutex::new(script)),
         })
     }
+}
 
-    /// Resolves `menu_main` into a [`MenuDefinition`].
-    pub fn load_main_menu(&self) -> Option<MenuDefinition> {
-        let mut script = self.lock();
-        load_menu(&mut script, "menu_main")
-    }
-
-    /// Resolves any menu section by its instance name (for example
-    /// `menu_status`) into a [`MenuDefinition`].
-    pub fn load_section(&self, section_name: &str) -> Option<MenuDefinition> {
-        let mut script = self.lock();
+impl MenuSource for MenuScriptResource {
+    fn load_section(&self, section_name: &str) -> Option<MenuDefinition> {
+        let mut script = self.script.lock().unwrap();
         load_menu(&mut script, section_name)
     }
 
-    /// Locks the menu vm for direct script calls.
-    pub fn lock(&self) -> MutexGuard<'_, ScriptManager> {
-        self.script.lock().unwrap()
+    fn string_variable(&self, symbol_name: &str) -> Option<String> {
+        self.script.lock().unwrap().string_variable(symbol_name)
     }
-}
-
-/// Returns the shared MENU.DAT vm, creating it when the main menu did not run.
-pub fn ensure_menu_script(world: &mut World) -> Option<MenuScriptResource> {
-    if world.get_resource::<MenuScriptResource>().is_none() {
-        world.insert_resource(MenuScriptResource::new()?);
-    }
-    Some((*world.resource::<MenuScriptResource>()).clone())
 }
 
 #[allow(
@@ -313,7 +226,9 @@ mod tests {
     #[ignore = "requires a Gothic 2 install with MENU.DAT"]
     fn debug_main_menu() {
         let menu = MenuScriptResource::new().expect("MENU.DAT should load");
-        let definition = menu.load_main_menu().expect("menu_main should load");
+        let definition = menu
+            .load_section("menu_main")
+            .expect("menu_main should load");
         println!("{definition:#?}");
         assert_eq!(definition.music_theme.as_deref(), Some("SYS_Menu"));
         assert_eq!(definition.default_out_game, 2);

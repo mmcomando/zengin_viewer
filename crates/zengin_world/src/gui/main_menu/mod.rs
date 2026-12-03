@@ -2,7 +2,7 @@ use bevy::prelude::*;
 
 use crate::AppState;
 use crate::PendingMusic;
-use crate::{CurrentWorld, MenuScriptResource};
+use crate::{CurrentWorld, MenuSource, MenuSourceHandle};
 
 pub(crate) mod data;
 pub(crate) mod input;
@@ -47,23 +47,23 @@ impl Plugin for MainMenuPlugin {
 /// system in the same `OnEnter`.
 fn load_menu_data(world: &mut World) {
     let _perf = perf_debug!();
-    let Some(script) = MenuScriptResource::new() else {
+    let Some(source) = world.get_resource::<MenuSourceHandle>().cloned() else {
         error!("Main menu data unavailable: MENU.DAT could not be loaded");
         world.insert_resource(MainMenuData(None));
+        world.insert_resource(LoadMenuData(None));
         return;
     };
-    let definition = script.load_main_menu();
+    let definition = source.load_section("menu_main");
     if definition.is_none() {
         error!("Main menu data unavailable: menu_main could not be projected");
     }
     world.insert_resource(MainMenuData(definition));
 
-    let load_definition = script.load_section("menu_savegame_load");
+    let load_definition = source.load_section("menu_savegame_load");
     if load_definition.is_none() {
         error!("Load menu data unavailable: menu_savegame_load could not be projected");
     }
     world.insert_resource(LoadMenuData(load_definition));
-    world.insert_resource(script);
 }
 
 fn open_main_menu(

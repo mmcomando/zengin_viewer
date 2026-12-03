@@ -7,34 +7,10 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 
-use crate::AppState;
-use crate::GameItem;
-use crate::GameNpc;
-use crate::ItemHandle;
-use crate::ItemObjectId;
-use crate::NpcHandle;
-use crate::NpcScriptStats;
-use crate::NpcStats;
-use crate::PlayerCharacter;
-use crate::gameplay::game_time::{GameTime, advance_game_time};
-use crate::gui::GameLogEntry;
-use crate::instance_index::{InstanceIndex, InstanceIndexUpdated};
-use crate::item_visual::ItemData;
-use crate::npc_routines::{
-    NpcArmorItem, NpcArmorVisual, NpcEquippedWeapon, NpcHealth, NpcLookAt, NpcOverlay,
-    NpcRoutineSchedule, NpcTalentOverlay, NpcWalkMode, NpcWeaponMode, overlay_scheme,
-    talent_overlay,
-};
 use crate::script::component::{ScriptResource, ScriptSymbolName};
 use crate::script::control::{ScriptControlInbox, handle_sim_control};
-use crate::script::journal::{
-    JournalAction, JournalChange, JournalSection, JournalStatus,
-};
+use crate::script::journal::{JournalAction, JournalChange, JournalSection, JournalStatus};
 use crate::script::output::{BevyScriptOutput, ScriptOutputHandle, ScriptOutputResource};
-use crate::messages::RefreshJournalTopics;
-use crate::sim_bridge::{
-    ScriptChangesApplied, ScriptOutputFlush, SimConnection, SimEffects, pump_sim_effects,
-};
 use crate::script::state::{
     AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
     EquipmentHandles, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged,
@@ -46,10 +22,25 @@ use crate::script::state::{
 };
 use crate::script::symbol_id::InstanceId;
 use crate::script::worker::ScriptCallWorker;
-use crate::world_spawn::WorldSpawnMessages;
 use dev_util::external_messages::{ExternalMessageAppExt, pump_external_messages};
 use dev_util::perf_debug;
 use dev_util::warn_once;
+use zengin_sim::{ItemHandle, NpcHandle};
+use zengin_world::messages::RefreshJournalTopics;
+use zengin_world::{
+    AppState, GameItem, GameLogEntry, GameNpc, ItemData, ItemObjectId, NpcScriptStats, NpcStats,
+    PlayerCharacter, WorldSpawnMessages,
+};
+use zengin_world::{GameTime, advance_game_time};
+use zengin_world::{InstanceIndex, InstanceIndexUpdated};
+use zengin_world::{
+    NpcArmorItem, NpcArmorVisual, NpcEquippedWeapon, NpcHealth, NpcLookAt, NpcOverlay,
+    NpcRoutineSchedule, NpcTalentOverlay, NpcWalkMode, NpcWeaponMode, overlay_scheme,
+    talent_overlay,
+};
+use zengin_world::{
+    ScriptChangesApplied, ScriptOutputFlush, SimConnection, SimEffects, pump_sim_effects,
+};
 
 pub struct ScriptBridgePlugin;
 
@@ -468,7 +459,7 @@ fn sync_npc_routine_entry(
     mut commands: Commands,
     mut changes: MessageReader<NpcEntitiesChanged>,
     game_time: Res<GameTime>,
-    npcs: Query<&crate::npc_routines::RoutineEntry>,
+    npcs: Query<&zengin_world::RoutineEntry>,
 ) {
     let _perf = perf_debug!();
     let minutes = game_time.minutes_of_day();
@@ -513,12 +504,12 @@ fn set_routine_entry(
         Some(active) => {
             commands
                 .entity(entity)
-                .try_insert(crate::npc_routines::RoutineEntry(active.clone()));
+                .try_insert(zengin_world::RoutineEntry(active.clone()));
         }
         None => {
             commands
                 .entity(entity)
-                .try_remove::<crate::npc_routines::RoutineEntry>();
+                .try_remove::<zengin_world::RoutineEntry>();
         }
     }
 }

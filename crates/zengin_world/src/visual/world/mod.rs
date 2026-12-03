@@ -16,8 +16,7 @@ use crate::{
     MobBase,
     common::*,
     loaders::{ZenginMat3ToGlam, ZenginQuatToGlam, ZenginVec3ToGlam, asset_paths::find_mesh_path},
-    script::state::SpawnItem,
-    script::symbol_id::ItemSymbolId,
+    messages::SpawnItem,
     visual::mesh::meshes_from_zengin_mesh,
     waypoint_graph::load_way_net_points,
     world_spawn::{
@@ -26,6 +25,7 @@ use crate::{
     },
 };
 use dev_util::warn_unimplemented;
+use zengin_protocol::ItemSymbolId;
 
 mod objects;
 

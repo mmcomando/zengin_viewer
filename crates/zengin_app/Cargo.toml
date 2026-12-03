@@ -9,11 +9,15 @@ publish = false
 
 [dependencies]
 bevy = { workspace = true }
+leafwing-input-manager = { workspace = true }
 dev_util = { path = "../dev_util" }
 input_core = { path = "../input_core" }
+daedalus_typed = { path = "../daedalus_typed" }
+daedalus_wasm = { path = "../daedalus_wasm" }
 zengin_world = { path = "../zengin_world" }
 zengin_sim = { path = "../zengin_sim" }
 zengin_protocol = { path = "../zengin_protocol" }
+ron = { workspace = true }
 
 [features]
 debug_perf = ["zengin_world/debug_perf", "zengin_sim/debug_perf"]

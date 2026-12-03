@@ -1,20 +1,20 @@
-use crate::AppState;
+use crate::fight_ai::load_fight_ai_tables;
 use crate::script::async_runtime::ScriptFlowRuntime;
+use crate::script::manager::{ScriptManager, wasm_cache_path};
 use crate::script::output::{ScriptOutputHandle, ScriptOutputResource};
-use crate::sim_bridge::SimConnection;
 use crate::script::state::ScriptClock;
 use crate::script::worker::ScriptCallWorker;
-use crate::world_spawn::{ItemSymbolIds, WorldMenuText};
-use crate::{GameNpc, NpcHandle, VisibilityRefresh, load_fight_ai_tables};
-use crate::{
-    common::gothic_dat_path,
-    script::manager::{ScriptManager, wasm_cache_path},
-};
 use bevy::ecs::resource::Resource;
 use bevy::log::info;
 use bevy::prelude::*;
 use dev_util::perf_debug;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use zengin_sim::NpcHandle;
+use zengin_world::{AppState, SimConnection};
+use zengin_world::{
+    GameNpc, GameScriptLoaded, GameScriptReadyMarker, VisibilityRefresh, gothic_dat_path,
+};
+use zengin_world::{ItemSymbolIds, WorldMenuText};
 
 pub struct GothicScriptsPlugin;
 
@@ -26,7 +26,7 @@ impl Plugin for GothicScriptsPlugin {
                 .in_set(GameScriptLoaded)
                 .run_if(in_state(AppState::LoadScreen))
                 .run_if(not(resource_exists::<ScriptResource>))
-                .run_if(crate::loading_screen_ready),
+                .run_if(zengin_world::loading_screen_ready),
         );
         app.add_systems(
             Update,
@@ -40,11 +40,6 @@ impl Plugin for GothicScriptsPlugin {
         app.add_systems(Last, flush_script_call_stats);
     }
 }
-
-/// Marks the point in `OnEnter(LoadScreen)` after which the game script and
-/// dialog texts are available as resources.
-#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
-pub struct GameScriptLoaded;
 
 /// Loads the game script and dialog texts when entering `LoadScreen`. This keeps
 /// the main menu from paying for GOTHIC.DAT conversion or instance setup.
@@ -65,6 +60,7 @@ fn initialize_game_script(world: &mut World) {
         talent_skills,
     });
     world.insert_resource(ScriptResource::from_manager(script));
+    world.insert_resource(GameScriptReadyMarker);
     let worker = {
         let script = world.resource::<ScriptResource>();
         ScriptCallWorker::spawn(script)
@@ -80,7 +76,7 @@ fn initialize_game_script(world: &mut World) {
     );
     world.insert_resource(ScriptFlowRuntime::spawn(worker_handle, output, effects));
     world.insert_resource(load_fight_ai_tables());
-    world.insert_resource(crate::dialog::texts::load_dialog_texts());
+    world.insert_resource(zengin_world::load_dialog_texts());
 }
 
 /// Position change in a single update that counts as a teleport, in meters.

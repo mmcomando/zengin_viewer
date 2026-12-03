@@ -6,7 +6,7 @@ use super::component::ScriptResource;
 use super::manager::ScriptManager;
 use super::symbol_id::InstanceId;
 use zengin_sim::ScriptWorker;
-pub use zengin_sim::{CallFuture, CallScriptFunctMessage, ScriptCallError, ScriptWorkerHandle};
+pub use zengin_sim::ScriptWorkerHandle;
 
 /// Resource handle to the script worker thread.
 #[derive(Resource)]
@@ -20,10 +20,6 @@ impl ScriptCallWorker {
 
     pub fn handle(&self) -> ScriptWorkerHandle {
         self.0.handle()
-    }
-
-    pub fn send(&self, message: CallScriptFunctMessage) {
-        self.0.send(message);
     }
 
     /// Sends a two-argument call binding `instance` as both script `self` and the

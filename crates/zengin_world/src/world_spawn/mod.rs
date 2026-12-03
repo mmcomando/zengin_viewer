@@ -10,15 +10,14 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
+use crate::GameScriptReadyMarker;
+use crate::messages::SpawnItem;
 use crate::mobs::{MobAnimation, MobHiddenModel, mob_state_animation};
 use crate::movers::GameMover;
 use crate::npc_routines::AnimationFiles;
 use crate::resources::{CachedAssetHandles, SELECTABLE, ZenGinModelComponent};
 use crate::save::format::SavedObject;
 use crate::sim_bridge::ScriptChangesApplied;
-use crate::script::component::ScriptResource;
-use crate::messages::SpawnItem;
-use zengin_protocol::{InstanceId, ItemSymbolId};
 use crate::visual::model::ZenGinModel;
 use crate::{GameChest, GameMob, MobBase, MobPose};
 use crate::{StaticMesh, WorldMesh};
@@ -26,6 +25,7 @@ use dev_util::ResidencyHandle;
 use dev_util::external_messages::{ExternalMessageAppExt, ExternalMessageSender};
 use dev_util::perf_debug;
 use zen_kit_rs::misc::MoverBehavior;
+use zengin_protocol::{InstanceId, ItemSymbolId};
 
 use std::collections::VecDeque;
 use std::f32::consts::PI;
@@ -43,18 +43,18 @@ use crate::gameplay::objects::NpcModel;
 use crate::loaders::asset_paths::{
     mesh_body_path, mesh_model_path, normalize_mesh_name, resolve_stand_animation,
 };
+use crate::messages::SpawnNpc;
 use crate::movers::PendingWorldStartTriggers;
 use crate::npc_routines::{NpcRoutineSchedule, RoutineEntry, WayPoints};
 use crate::resources::NamedModels;
 use crate::save::format::{SaveGame, SavedChest, SavedNpc, SavedObjectBuilder};
-use crate::messages::SpawnNpc;
-use zengin_protocol::StringCanon;
 use crate::visual::world::load_zengin_world_data;
 use crate::waypoint_graph::{Spots, WaypointGraph, spawn_waypoint_entities};
 use crate::{DisplayName, GameItem, GameNpc, MusicZones, NpcOverlay, NpcScriptStats, ZenginVfs};
 use crate::{NpcAnimations, PlayerMeleeCombo};
 use dev_util::warn_once;
 use input_core::Options;
+use zengin_protocol::StringCanon;
 
 mod spawn;
 mod systems;
@@ -101,7 +101,7 @@ impl Plugin for WorldSpawnPlugin {
             Update,
             spawn::apply_world_loaded
                 .after(ScriptChangesApplied)
-                .run_if(resource_exists::<ScriptResource>),
+                .run_if(resource_exists::<GameScriptReadyMarker>),
         );
         app.add_systems(
             Update,
@@ -114,7 +114,7 @@ impl Plugin for WorldSpawnPlugin {
             )
                 .chain()
                 .after(ScriptChangesApplied)
-                .run_if(resource_exists::<ScriptResource>)
+                .run_if(resource_exists::<GameScriptReadyMarker>)
                 .run_if(in_state(AppState::LoadScreen).or_else(in_state(AppState::InGame))),
         );
     }
@@ -450,8 +450,8 @@ mod tests {
     use std::collections::HashMap;
 
     use crate::MobBase;
-    use crate::save::format::{SavedChest, SavedObject, SavedObjectBuilder, SavedSpawnAtPlace};
     use crate::messages::SpawnItem;
+    use crate::save::format::{SavedChest, SavedObject, SavedObjectBuilder, SavedSpawnAtPlace};
     use crate::{InstanceId, ItemSymbolId};
 
     #[test]

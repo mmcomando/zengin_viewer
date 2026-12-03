@@ -12,6 +12,7 @@
 
 mod access;
 mod damage;
+mod fight_ai;
 mod generic;
 pub mod ids;
 mod info;
@@ -30,6 +31,7 @@ pub use damage::{
     DAMAGE_TYPES, PROT_BARRIER, PROT_BLUNT, PROT_EDGE, PROT_FALL, PROT_FIRE, PROT_FLY, PROT_MAGIC,
     PROT_POINT,
 };
+pub use fight_ai::{FIGHT_AI_MOVES, FightAiMove, FightAiTables};
 pub use generic::GenericVariable;
 pub use info::Info;
 pub use item::{

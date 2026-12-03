@@ -321,7 +321,6 @@ pub struct ScriptSave {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ItemObjectId, JournalSection, JournalStatus};
 
     fn metadata() -> SaveMetadata {
         SaveMetadata {

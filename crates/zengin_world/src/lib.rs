@@ -1,9 +1,8 @@
-//! Zengin world formats, gameplay, GUI and the script bridge.
+//! Zengin world formats, gameplay, GUI and effects.
 //!
-//! The viewer crate provides the application shell (window, assets, input
-//! devices) on top of these systems. This crate owns the ECS world; the
-//! script-host adapters still live under `script/` and are moved to the app
-//! crate in P7.3.
+//! This crate owns the ECS world and the `zengin_protocol` vocabulary it speaks:
+//! it never names the script vm. `zengin_app` runs the sim and translates
+//! between the two sides of the protocol.
 
 #![warn(clippy::pedantic, clippy::restriction)]
 #![allow(
@@ -125,7 +124,7 @@ mod interaction;
 mod item_data;
 mod item_visual;
 mod loaders;
-mod messages;
+pub mod messages;
 mod mobs;
 mod movers;
 mod npc_actions;
@@ -136,7 +135,6 @@ mod npc_routines;
 mod npc_visual_spawn;
 mod resources;
 mod save;
-mod script;
 mod sim_bridge;
 mod sim_port;
 mod statistics;
@@ -155,14 +153,14 @@ pub use crate::dialog::DialogRequest;
 pub use crate::dialog::DialogUiState;
 pub use crate::dialog::DialogVoice;
 pub use crate::dialog::SpeechSounds;
+pub use crate::dialog::texts::load_dialog_texts;
 pub use crate::game_state::{AppState, GameStatePlugin};
 pub use crate::gui::inventory::{
-    InventoryEntry, InventoryFlowChannel, InventoryMode, InventoryRequest, InventoryResult,
-    InventoryWindowState, chest_add_item, chest_inventory_window, chest_remove_item,
-    corpse_inventory_window, npc_inventory_window, resolve_gold_item,
+    InventoryEntry, InventoryFlowChannel, InventoryMode, InventoryOwner, InventoryRequest,
+    InventoryResult, InventoryWindowState,
 };
+pub use crate::interaction::NpcDied;
 pub use crate::interaction::selection::Selection;
-pub use crate::interaction::{NpcDied, grant_test_items, seed_test_journal};
 pub use crate::item_visual::ItemData;
 pub use crate::loaders::vdf::{ZenginVfs, create_zengin_asset_loader, create_zengin_vfs};
 pub use crate::messages::ClearAiQueueChange;
@@ -182,18 +180,11 @@ pub use crate::npc_routines::NpcEquippedWeapon;
 pub use crate::npc_routines::NpcHealth;
 pub use crate::npc_routines::NpcOverlay;
 pub use crate::npc_routines::NpcWeaponMode;
+pub use crate::npc_routines::{
+    AnimationFiles, NpcArmorItem, NpcArmorVisual, NpcLookAt, NpcRoutineSchedule, NpcTalentOverlay,
+    NpcWalkMode, RoutineEntry, overlay_scheme, talent_overlay,
+};
 pub use crate::resources::{DYNAMIC_OBJECT, STATIC_OBJECT, ZenGinModelComponentLoaded};
-pub use crate::script::async_runtime::{
-    ActionCommand, NpcEvent, ScriptDialogEvent, ScriptFlowRuntime, ScriptInputAction,
-    ScriptRuntimeContext, ScriptTaskId,
-};
-pub use crate::script::component::{ScriptResource, ScriptSymbolName};
-pub use crate::script::manager::ScriptManager;
-pub use crate::script::state::NpcEntitiesChanged;
-pub use crate::script::state::ScriptMessages;
-pub use crate::script::worker::{
-    CallFuture, CallScriptFunctMessage, ScriptCallError, ScriptCallWorker, ScriptWorkerHandle,
-};
 pub use crate::sim_bridge::{
     ScriptChangesApplied, ScriptOutputFlush, SimConnection, SimEffects, SimEvents,
     forward_sim_events, pump_sim_effects,
@@ -213,27 +204,31 @@ pub use crate::world_plugin::{
     RestartWorld, START_WORLD, request_initial_world, request_player_spawn, request_world_spawn,
 };
 pub use crate::world_spawn::{
-    NpcSpawnNameFilter, SpawnFromSavedObject, SpawnPoint, SpawnPositionFilter, VobPrototypes,
-    WorldSpawnMessages, load_world_prototypes,
+    ItemSymbolIds, NpcSpawnNameFilter, SpawnFromSavedObject, SpawnPoint, SpawnPositionFilter,
+    VobPrototypes, WorldMenuText, WorldSpawnMessages, load_world_prototypes,
 };
 pub use zengin_protocol::StringCanon;
 pub use zengin_protocol::WeaponKind;
 pub use zengin_protocol::WeaponMode;
 pub use zengin_protocol::{InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, NpcSymbolId};
 
+pub use crate::fight_ai::FightAiResource;
 pub use crate::gameplay::camera::camera_toggle_input;
 pub use crate::gameplay::camera::{
     CameraPlugin, CameraResource, EditorMode, TELEPORT_LOCATIONS, TeleportToLocation,
 };
 pub use crate::gameplay::character::CharacterControllerPlugin;
 pub use crate::gameplay::game_time::{GameTime, GameTimePlugin};
+pub use crate::gameplay::game_time::{PlayTime, advance_game_time};
 pub use crate::gameplay::objects::{NpcBodyRootOffset, NpcModel};
 pub use crate::gui::{
-    ChapterScreenPlugin, ChapterScreenState, GameLog, GameLogPlugin, HealthBarsPlugin,
-    InventoryUiPlugin, InventoryUiState, JournalUiPlugin, JournalUiState, LoadingScreenPlugin,
-    LockpickOpened, LootSource, MainMenuPlugin, OpenLockpick, OpenLoot, ScreenMessagesPlugin,
-    StatsUiPlugin, StatsUiState,
+    ChapterScreenPlugin, ChapterScreenState, GameLog, GameLogEntry, GameLogPlugin,
+    HealthBarsPlugin, InventoryUiPlugin, InventoryUiState, JournalUiPlugin, JournalUiState,
+    LoadingScreenPlugin, LockpickOpened, LootSource, MainMenuPlugin, OpenLockpick, OpenLoot,
+    ScreenMessagesPlugin, StatsUiPlugin, StatsUiState,
 };
+pub use crate::gui::{MenuDefinition, MenuItemDefinition, MenuSource, MenuSourceHandle};
+pub use crate::instance_index::{InstanceIndex, InstanceIndexUpdated};
 pub use crate::save::format::{SavedObject, SavedObjectBuilder};
 pub use crate::save::{QuickLoad, QuickSave, QuickSavePlugin};
 
@@ -254,15 +249,15 @@ pub(crate) use crate::common::face_direction_quat;
 pub(crate) use crate::common::get_animation_path;
 pub(crate) use crate::common::get_dialog_sound_path;
 pub(crate) use crate::common::get_full_texture_path;
-pub(crate) use crate::common::gothic_dat_path;
-pub(crate) use crate::common::gothic2_dir;
+pub use crate::common::gothic_dat_path;
+pub use crate::common::gothic2_dir;
 pub(crate) use crate::common::to_world_units;
-pub(crate) use crate::fight_ai::{FightAiResource, load_fight_ai_tables};
-pub(crate) use crate::game_state::{LoadingScreenReady, loading_screen_ready, world_is_loaded};
+pub use crate::game_state::loading_screen_ready;
+pub use crate::game_state::{GameScriptLoaded, GameScriptReadyMarker};
+pub(crate) use crate::game_state::{LoadingScreenReady, world_is_loaded};
 pub(crate) use crate::interaction::MeleeHit;
 pub(crate) use crate::interaction::ranged::ArrowShot;
 pub(crate) use crate::interaction::selection::SelectionKind;
-pub(crate) use crate::item_data::ItemHandle;
 pub(crate) use crate::loaders::asset_paths::{resolve_sound_asset, resolve_texture_asset};
 pub(crate) use crate::loaders::vdf::get_zengin_asset_bytes;
 pub(crate) use crate::messages::ChapterIntro;
@@ -270,23 +265,20 @@ pub(crate) use crate::messages::ScreenMessage;
 pub(crate) use crate::messages::SvmLine;
 pub(crate) use crate::mobs::{MobHiddenModel, MobOccupant, MobRegistry};
 pub(crate) use crate::movers::VobTrigger;
-pub(crate) use crate::npc_data::NpcHandle;
 pub use crate::npc_data::{NpcScriptStats, NpcStats};
-pub(crate) use crate::npc_perception::VisibilityRefresh;
-pub(crate) use crate::npc_routines::{AnimationFiles, NpcTalentOverlay};
+pub use crate::npc_perception::VisibilityRefresh;
 pub(crate) use crate::resources::CachedAssetHandles;
 pub(crate) use crate::resources::NPC_BODY;
 pub(crate) use crate::resources::SELECTABLE;
 
-pub(crate) use crate::script::{
-    MENU_FLAG_ALIGN_CENTER, MENU_FLAG_DONT_SCALE_DIM, MENU_FLAG_SHOW_INFO, MENU_ITEM_FLAG_DISABLED,
-    MENU_ITEM_FLAG_TXT_CENTER, MENU_SCRIPT_DIV, MenuDefinition, MenuItemDefinition,
-    MenuScriptResource, SEL_ACTION_BACK, SEL_ACTION_CLOSE, SEL_ACTION_START_MENU,
-    ensure_menu_script,
-};
 pub(crate) use crate::world_entity::NpcCorpseMarker;
 pub(crate) use crate::world_plugin::{LoadingWorld, NewGame, begin_world_load};
 pub(crate) use crate::world_spawn::CurrentWorld;
+pub(crate) use daedalus_typed::{
+    MENU_FLAG_ALIGN_CENTER, MENU_FLAG_DONT_SCALE_DIM, MENU_FLAG_SHOW_INFO, MENU_ITEM_FLAG_DISABLED,
+    MENU_ITEM_FLAG_TXT_CENTER, MENU_SCRIPT_DIV, SEL_ACTION_BACK, SEL_ACTION_CLOSE,
+    SEL_ACTION_START_MENU,
+};
 pub(crate) use zengin_protocol::ItemDisplayData;
 pub(crate) use zengin_protocol::WeaponClass;
 pub(crate) use zengin_protocol::{JournalSection, JournalStatus, JournalTopic};
@@ -318,13 +310,6 @@ impl Plugin for ZenginWorldPlugin {
         app.add_plugins(crate::dialog::GameDialogPlugin);
     }
 }
-
-/// Script plugins added by `zengin_app` on top of [`ZenginWorldPlugin`].
-/// Re-exported here so the app crate can compose them while the adapters still
-/// live in this crate.
-pub use crate::script::bridge::ScriptBridgePlugin;
-pub use crate::script::component::GothicScriptsPlugin;
-pub use crate::script::runtime_systems::ScriptRuntimePlugin;
 
 /// Fields shared by every `oCMob` vob, whether interactive or a container.
 #[derive(Debug, Component, Default, Clone, Reflect)]

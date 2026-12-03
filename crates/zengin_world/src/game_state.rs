@@ -45,6 +45,15 @@ pub fn loading_screen_ready(ready: Res<LoadingScreenReady>) -> bool {
     ready.0
 }
 
+/// Marks the point in the update after which the game script and the data it
+/// publishes are available. The script host fills this set.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct GameScriptLoaded;
+
+/// Inserted with the game script once its symbols and instances can be read.
+#[derive(Resource)]
+pub struct GameScriptReadyMarker;
+
 pub struct GameStatePlugin;
 
 impl Plugin for GameStatePlugin {

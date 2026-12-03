@@ -13,8 +13,7 @@ use super::state::{
     ScreenMessage, ScriptMessages, ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange,
     StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
 };
-use crate::save::format::SavedObjectBuilder;
-use crate::world_spawn::SpawnFromSavedObject;
+use zengin_world::{SavedObjectBuilder, SpawnFromSavedObject};
 
 /// Bevy resource holding the sim output handle.
 #[derive(Clone, Resource)]

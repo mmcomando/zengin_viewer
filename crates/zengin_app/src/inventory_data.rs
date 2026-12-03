@@ -1,8 +1,7 @@
-use bevy::prelude::*;
+use zengin_protocol::{InstanceId, ItemObjectId, ItemSymbolId};
+use zengin_world::{InventoryEntry, InventoryOwner, InventoryWindowState};
 
-use crate::{InstanceId, ItemObjectId, ItemSymbolId, ScriptManager};
-
-use super::state::{InventoryEntry, InventoryOwner, InventoryWindowState};
+use crate::script::manager::ScriptManager;
 
 /// Builds the UI entry of one inventory stack from its script data.
 fn inventory_entry(

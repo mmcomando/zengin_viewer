@@ -11,7 +11,7 @@ wasm-encoder = { workspace = true, features = ["wasmparser"] }
 wasmparser = { workspace = true }
 wit-component = { workspace = true }
 wit-parser = { workspace = true }
+daedalus_typed = { path = "../daedalus_typed" }
 
 [dev-dependencies]
 wasmtime = { workspace = true, features = ["component-model", "coredump"] }
-daedalus_typed = { path = "../daedalus_typed" }

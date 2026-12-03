@@ -24,8 +24,8 @@ use crate::npc_actions::NpcItemUse;
 use crate::npc_flow::NpcFlowStateMarker;
 use crate::waypoint_graph::Spots;
 use dev_util::perf_debug;
+use zengin_protocol::RoutineEntry as ScriptRoutineEntry;
 use zengin_protocol::{InstanceId, SimControl};
-use zengin_sim::state::RoutineEntry as ScriptRoutineEntry;
 
 /// Waypoint transforms of the loaded world. Spots take precedence over way points,
 /// same lookup order as the initial npc placement.

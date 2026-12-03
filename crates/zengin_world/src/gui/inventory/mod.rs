@@ -7,7 +7,6 @@
 //! and the player side on the right. A normal inventory shows only the player
 //! panel, a trade shows both and enables buying/selling.
 
-pub(crate) mod data;
 pub(crate) mod flow;
 pub(crate) mod input;
 pub(crate) mod render;
@@ -15,14 +14,10 @@ pub(crate) mod spawn;
 pub(crate) mod state;
 pub(crate) mod style;
 
-pub use data::{
-    chest_add_item, chest_inventory_window, chest_remove_item, corpse_inventory_window,
-    npc_inventory_window, resolve_gold_item,
-};
 pub use flow::{InventoryFlowChannel, InventoryRequest, InventoryResult};
 pub use state::{
-    InventoryEntry, InventoryMode, InventoryUiState, InventoryWindowState, LockpickOpened,
-    LootClosed, LootSource, OpenLockpick, OpenLoot, OpenTrade,
+    InventoryEntry, InventoryMode, InventoryOwner, InventoryUiState, InventoryWindowState,
+    LockpickOpened, LootClosed, LootSource, OpenLockpick, OpenLoot, OpenTrade,
 };
 
 use bevy::prelude::*;

@@ -16,21 +16,18 @@ use zengin_protocol::{
     NpcSpawnFacts, NpcSpawnRoutine, PlayerSpawnFacts, SimControl, SimEffect,
 };
 
-use crate::interaction::debug::{grant_debug_equipment, grant_test_items, seed_test_journal};
-use crate::npc_flow::NpcFlowRegistry;
-use crate::save::format::SavedObjectBuilder;
+use crate::debug::{grant_debug_equipment, grant_test_items, seed_test_journal};
 use crate::script::async_runtime::{ActionCommand, NpcEvent, ScriptFlowRuntime};
 use crate::script::component::ScriptResource;
 use crate::script::manager::ScriptManager;
-use crate::sim_bridge::SimConnection;
 use crate::script::state::{
     PrintLine, RoutineEntry, ScriptFreePoint, ScriptMessages, ScriptMob, SetGameTime, UseMobChange,
     WeaponKind,
 };
 use crate::script::string_value::StringCanon;
 use crate::script::symbol_id::InstanceId;
-use crate::world_spawn::SpawnFromSavedObject;
 use zengin_sim::ScriptSnapshot;
+use zengin_world::{NpcFlowRegistry, SavedObjectBuilder, SimConnection, SpawnFromSavedObject};
 
 /// Receiving half of the app -> sim control stream.
 ///

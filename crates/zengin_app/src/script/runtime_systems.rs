@@ -7,15 +7,12 @@ use input_core::{
 };
 use leafwing_input_manager::prelude::ActionState;
 
-use crate::AnimationController;
-use crate::AppState;
-use crate::GameNpc;
-use crate::PlayerCharacter;
-use crate::dialog::DialogUiState;
-use crate::gameplay::game_time::{GameTime, advance_game_time};
-use crate::gui::{InventoryUiState, JournalUiState};
-use crate::npc_perception::NpcAutoTalkOptions;
 use crate::script::async_runtime::{ScriptFlowRuntime, ScriptInputAction};
+use zengin_world::{
+    AnimationController, AppState, DialogUiState, GameNpc, NpcAutoTalkOptions, PlayerCharacter,
+};
+use zengin_world::{GameTime, advance_game_time};
+use zengin_world::{InventoryUiState, JournalUiState};
 
 /// Input actions forwarded to runtime futures. Only actions a flow awaits are
 /// forwarded.
@@ -107,6 +104,7 @@ fn forward_shared_input(
 }
 
 #[allow(clippy::type_complexity)]
+#[allow(clippy::too_many_arguments)]
 fn sync_runtime_state(
     worker: Res<ScriptFlowRuntime>,
     npcs: Query<&GameNpc>,

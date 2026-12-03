@@ -12,4 +12,3 @@ pub struct JournalChange {
     pub topic: String,
     pub action: JournalAction,
 }
-

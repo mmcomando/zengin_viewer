@@ -5,8 +5,6 @@ use daedalus_typed::{DAMAGE_TYPES, HITCHANCE_MAX};
 
 use zengin_protocol::TALENTS_MAX;
 
-pub use zengin_sim::NpcHandle;
-
 /// Script combat/perception values mirrored for ECS systems.
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq)]
 pub struct NpcScriptStats {

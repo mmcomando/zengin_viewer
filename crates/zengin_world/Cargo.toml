@@ -25,11 +25,8 @@ dev_tools = { path = "../dev_tools" }
 # ZenGin related
 ZenKit-rs = { path = "../ZenKit-rs" }
 dmusic-sys = { path = "../dmusic-sys" }
-daedalus_wasm = { path = "../daedalus_wasm" }
 daedalus_typed = { path = "../daedalus_typed" }
 zengin_protocol = { path = "../zengin_protocol" }
-zengin_sim = { path = "../zengin_sim" }
-wasmtime = { workspace = true }
 
 # Game related
 pathfinding = "4.16.0"
@@ -45,4 +42,4 @@ rand_mt = "6.1.0"
 
 [features]
 # Logs per-function timing through `perf_debug!`. No-op when disabled.
-debug_perf = ["dev_util/debug_perf", "zengin_sim/debug_perf"]
+debug_perf = ["dev_util/debug_perf"]
