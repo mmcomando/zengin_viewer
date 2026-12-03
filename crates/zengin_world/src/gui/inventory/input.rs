@@ -7,13 +7,12 @@ use crate::PlayerCharacter;
 use crate::gui::GameLog;
 use crate::gui::JournalUiState;
 use crate::gui::StatsUiState;
-use crate::script::async_runtime::ScriptFlowRuntime;
 use crate::sim_port::{SimPort, SimRequest};
 use crate::{GameChest, GameNpc, MobBase};
 use dev_util::perf_debug;
 use input_core::{GuiAction, GuiInputMarker, SharedAction, SharedInputMarker};
 
-use super::flow::{self, InventoryFlowChannel, InventoryRequest};
+use super::flow::{InventoryFlowChannel, InventoryRequest};
 use super::state::{
     InventoryMode, InventoryOwner, InventoryUiState, InventoryWindowState, LockpickOpened,
     LockpickSession, LootClosed, LootSource, OpenLockpick, OpenLoot, OpenTrade, PLAYER_WINDOW,
@@ -24,7 +23,7 @@ use super::style::InventoryStyle;
 pub fn open_trade(
     mut requests: MessageReader<OpenTrade>,
     mut state: ResMut<InventoryUiState>,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<SimPort>,
     channel: Res<InventoryFlowChannel>,
 ) {
     let _perf = perf_debug!();
@@ -34,24 +33,20 @@ pub fn open_trade(
     let Some(request) = requests.read().last() else {
         return;
     };
-    let Some(runtime) = runtime else {
-        return;
-    };
     state.pending += 1;
-    flow::spawn(
-        &runtime,
-        &channel,
-        InventoryRequest::OpenTrade {
+    port.send(SimRequest::StartInventoryFlow {
+        request: InventoryRequest::OpenTrade {
             player: request.player,
             trader: request.trader,
         },
-    );
+        channel: channel.clone(),
+    });
 }
 
 pub fn open_loot(
     mut requests: MessageReader<OpenLoot>,
     mut state: ResMut<InventoryUiState>,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<SimPort>,
     channel: Res<InventoryFlowChannel>,
     chests: Query<(&GameChest, &MobBase)>,
     npcs: Query<&GameNpc>,
@@ -61,9 +56,6 @@ pub fn open_loot(
         return;
     }
     let Some(request) = requests.read().last() else {
-        return;
-    };
-    let Some(runtime) = runtime else {
         return;
     };
     let request = match request.source {
@@ -90,7 +82,10 @@ pub fn open_loot(
         }
     };
     state.pending += 1;
-    flow::spawn(&runtime, &channel, request);
+    port.send(SimRequest::StartInventoryFlow {
+        request,
+        channel: channel.clone(),
+    });
 }
 
 /// Opens the lockpick sequence for a locked chest, the player is already
@@ -180,7 +175,7 @@ pub fn toggle_inventory(
     journal_ui: Res<JournalUiState>,
     stats_ui: Res<StatsUiState>,
     mut state: ResMut<InventoryUiState>,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<SimPort>,
     channel: Res<InventoryFlowChannel>,
     player_npc: Query<&GameNpc, With<PlayerCharacter>>,
 ) {
@@ -199,17 +194,13 @@ pub fn toggle_inventory(
     let Ok(player_npc) = player_npc.single() else {
         return;
     };
-    let Some(runtime) = runtime else {
-        return;
-    };
     state.pending += 1;
-    flow::spawn(
-        &runtime,
-        &channel,
-        InventoryRequest::OpenPlayer {
+    port.send(SimRequest::StartInventoryFlow {
+        request: InventoryRequest::OpenPlayer {
             player: player_npc.instance_id(),
         },
-    );
+        channel: channel.clone(),
+    });
 }
 
 /// Grid navigation and closing while the inventory is open. When a second
@@ -221,7 +212,7 @@ pub fn handle_inventory_input(
     action_state: Single<&ActionState<GuiAction>, With<GuiInputMarker>>,
     mut state: ResMut<InventoryUiState>,
     mut game_log: ResMut<GameLog>,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<SimPort>,
     channel: Res<InventoryFlowChannel>,
     chests: Query<&GameChest>,
 ) {
@@ -283,9 +274,6 @@ pub fn handle_inventory_input(
     if !action_state.just_pressed(&GuiAction::Confirm) {
         return;
     }
-    let Some(runtime) = runtime else {
-        return;
-    };
     let request = match state.mode {
         InventoryMode::Trade => trade_request(&state, active, &mut game_log),
         InventoryMode::Loot => loot_request(&state, active, &chests),
@@ -296,7 +284,10 @@ pub fn handle_inventory_input(
         return;
     };
     state.pending += 1;
-    flow::spawn(&runtime, &channel, request);
+    port.send(SimRequest::StartInventoryFlow {
+        request,
+        channel: channel.clone(),
+    });
 }
 
 fn trade_request(

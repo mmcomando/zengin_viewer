@@ -26,7 +26,7 @@ impl Plugin for PlayerInteractionPlugin {
         app.add_message::<NpcDied>();
         app.add_message::<MeleeHit>();
         app.add_message::<combat::NpcDeathResolved>();
-        app.init_resource::<loot::ChestAccessChannel>();
+        app.init_resource::<crate::ChestAccessChannel>();
         app.add_systems(OnEnter(AppState::InGame), debug::seed_test_journal_on_start);
         app.add_systems(
             Update,

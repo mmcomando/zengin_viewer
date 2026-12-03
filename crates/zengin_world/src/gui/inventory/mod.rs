@@ -15,8 +15,14 @@ pub(crate) mod spawn;
 pub(crate) mod state;
 pub(crate) mod style;
 
+pub use data::{
+    chest_add_item, chest_inventory_window, chest_remove_item, corpse_inventory_window,
+    npc_inventory_window, resolve_gold_item,
+};
+pub use flow::{InventoryFlowChannel, InventoryRequest, InventoryResult};
 pub use state::{
-    InventoryUiState, LockpickOpened, LootClosed, LootSource, OpenLockpick, OpenLoot, OpenTrade,
+    InventoryEntry, InventoryMode, InventoryUiState, InventoryWindowState, LockpickOpened,
+    LootClosed, LootSource, OpenLockpick, OpenLoot, OpenTrade,
 };
 
 use bevy::prelude::*;

@@ -154,6 +154,11 @@ pub use crate::dialog::DialogUiState;
 pub use crate::dialog::DialogVoice;
 pub use crate::dialog::SpeechSounds;
 pub use crate::game_state::{AppState, GameStatePlugin};
+pub use crate::gui::inventory::{
+    InventoryEntry, InventoryFlowChannel, InventoryMode, InventoryRequest, InventoryResult,
+    InventoryWindowState, chest_add_item, chest_inventory_window, chest_remove_item,
+    corpse_inventory_window, npc_inventory_window, resolve_gold_item,
+};
 pub use crate::interaction::selection::Selection;
 pub use crate::interaction::{NpcDied, grant_test_items, seed_test_journal};
 pub use crate::item_visual::ItemData;
@@ -193,7 +198,8 @@ pub use crate::script::worker::{
     CallFuture, CallScriptFunctMessage, ScriptCallError, ScriptCallWorker, ScriptWorkerHandle,
 };
 pub use crate::sim_port::{
-    DialogPortEvent, NpcPortEvent, SimPort, SimRequest, sim_port_channel, sim_port_ready,
+    ChestAccess, ChestAccessChannel, ChestAccessRequest, ChestAccessResult, DialogPortEvent,
+    MobUseRequest, NpcPortEvent, SimPort, SimRequest, sim_port_channel, sim_port_ready,
 };
 pub use crate::statistics::StatisticsZengin;
 pub use crate::waypoint_graph::WaypointGraph;

@@ -7,8 +7,9 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex, PoisonError};
 
-use bevy::prelude::{Res, Resource};
+use bevy::prelude::{Entity, Res, Resource};
 use zengin_protocol::{
     ActionCommand, FunctionId, HitEvent, InstanceId, PerceptionFacts, RoutineEntry, StringCanon,
 };
@@ -95,8 +96,105 @@ pub enum DialogPortEvent {
     Closed,
 }
 
-/// One operation the world asks the sim to run.
+/// Everything the mob-use flow needs; the ECS data is copied because the flow
+/// cannot query it.
 #[derive(Debug, Clone)]
+pub struct MobUseRequest {
+    /// Player instance.
+    pub player: InstanceId,
+    /// Mob entity.
+    pub mob_entity: Entity,
+    /// `condition_func` script check.
+    pub condition_func: String,
+    /// `useWithItem` item name.
+    pub use_with_item: String,
+    /// `onStateFunc` hook name.
+    pub on_state_func: String,
+    /// Pose scheme.
+    pub scheme: StringCanon,
+    /// Target mob state.
+    pub state: i32,
+    /// End the pose automatically.
+    pub auto_end: bool,
+    /// The mob has a player pose for this state.
+    pub has_pose: bool,
+}
+
+/// What the player may do with a chest lock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChestAccess {
+    /// The chest is unlocked or cracked.
+    Open,
+    /// The player has the key.
+    Key,
+    /// The player can pick the lock.
+    Lockpick,
+    /// The chest needs a key the player does not have.
+    MissingKey,
+    /// The chest needs a lockpick the player does not have.
+    MissingLockpick,
+    /// The chest needs a key or a lockpick.
+    MissingKeyOrLockpick,
+}
+
+/// Everything the chest-access flow needs.
+#[derive(Debug, Clone)]
+pub struct ChestAccessRequest {
+    /// Player entity.
+    pub player_entity: Entity,
+    /// Player instance.
+    pub player: InstanceId,
+    /// Chest entity.
+    pub chest: Entity,
+    /// The chest is locked.
+    pub locked: bool,
+    /// The lock is already cracked.
+    pub cracked: bool,
+    /// Key item name.
+    pub key: String,
+    /// Lockpick requirement string.
+    pub pick_string: String,
+    /// Vob name for the log.
+    pub vob_name: String,
+}
+
+/// Result of one chest-access flow.
+#[derive(Debug, Clone)]
+pub struct ChestAccessResult {
+    /// Player entity.
+    pub player_entity: Entity,
+    /// Player instance.
+    pub player: InstanceId,
+    /// Chest entity.
+    pub chest: Entity,
+    /// Resolved access.
+    pub access: ChestAccess,
+    /// Vob name for the log.
+    pub vob_name: String,
+}
+
+/// Results produced by chest access flows, drained by the ECS.
+#[derive(Debug, Resource, Clone, Default)]
+pub struct ChestAccessChannel {
+    results: Arc<Mutex<Vec<ChestAccessResult>>>,
+}
+
+impl ChestAccessChannel {
+    /// Queues one result for the ECS.
+    pub fn send(&self, result: ChestAccessResult) {
+        self.results
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(result);
+    }
+
+    /// Drains the queued results.
+    pub fn take(&self) -> Vec<ChestAccessResult> {
+        std::mem::take(&mut *self.results.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+/// One operation the world asks the sim to run.
 pub enum SimRequest {
     /// Set or clear the npc body state reported to the scripts.
     SetNpcBodyState {
@@ -207,6 +305,25 @@ pub enum SimRequest {
     CancelPerceptionFlow {
         /// Npc instance.
         instance: InstanceId,
+    },
+    /// Start the one-shot mob-use script checks.
+    StartMobUseFlow {
+        /// Copied mob-use data.
+        request: MobUseRequest,
+    },
+    /// Start the one-shot chest-access script checks.
+    StartChestAccessFlow {
+        /// Copied chest data.
+        request: ChestAccessRequest,
+        /// Result channel the flow writes to.
+        channel: ChestAccessChannel,
+    },
+    /// Start one inventory operation flow.
+    StartInventoryFlow {
+        /// Copied inventory request.
+        request: crate::gui::inventory::InventoryRequest,
+        /// Result channel the flow writes to.
+        channel: crate::gui::inventory::InventoryFlowChannel,
     },
 }
 

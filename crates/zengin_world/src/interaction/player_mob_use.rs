@@ -4,7 +4,7 @@
 //! the result: pose mobs attach the player through the shared npc
 //! `UseMobAction`, other mobs toggle their state and fire `triggerTarget`.
 
-use bevy::log::{info, warn};
+use bevy::log::warn;
 use bevy::prelude::*;
 use leafwing_input_manager::prelude::ActionState;
 
@@ -14,12 +14,10 @@ use crate::gameplay::objects::NpcModel;
 use crate::instance_index::InstanceIndex;
 use crate::npc_actions::{UseMobAction, mob_scheme_has_player_pose};
 use crate::npc_routines::{AnimationFiles, NpcOverlay, NpcWeaponMode};
-use crate::script::async_runtime::{ScriptFlowRuntime, ScriptRuntimeContext};
 use crate::script::protocol_bridge::SimEffects;
 use crate::script::state::WeaponMode;
 use crate::script::string_value::StringCanon;
-use crate::script::symbol_id::InstanceId;
-use crate::script::worker::ScriptCallError;
+use crate::sim_port::{MobUseRequest, SimPort, SimRequest};
 use crate::{GameMob, GameNpc, MobBase, MobPose, NpcMobUse, VobTrigger};
 use dev_util::perf_debug;
 use input_core::{GameplayAction, GameplayInputMarker};
@@ -29,20 +27,6 @@ use zengin_protocol::{MobUseOutcome, SimEffect};
 #[derive(Component)]
 pub(crate) struct MobUsePending {
     pub(crate) mob: Entity,
-}
-
-/// Everything the mob-use flow needs; the ECS data is copied because the flow
-/// cannot query it.
-struct MobUseRequest {
-    player: InstanceId,
-    mob_entity: Entity,
-    condition_func: String,
-    use_with_item: String,
-    on_state_func: String,
-    scheme: StringCanon,
-    state: i32,
-    auto_end: bool,
-    has_pose: bool,
 }
 
 /// Starts the player's use of the selected mob: attaches through the shared
@@ -70,7 +54,7 @@ pub fn use_selected_mob(
     player_weapon: Query<&NpcWeaponMode, With<PlayerCharacter>>,
     mobs: Query<(&GameMob, &MobPose, &MobBase)>,
     animation_files: Option<Res<AnimationFiles>>,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<SimPort>,
 ) {
     let _perf = perf_debug!();
     if !action_state.just_pressed(&GameplayAction::Interact) {
@@ -107,9 +91,6 @@ pub fn use_selected_mob(
         );
         return;
     }
-    let Some(runtime) = runtime else {
-        return;
-    };
 
     // Regular pose mobs (benches, beds, anvils) stay attached in state 1 until
     // the player stands up. Switch-like vobs (levers, buttons, wheels, doors)
@@ -144,67 +125,7 @@ pub fn use_selected_mob(
     commands
         .entity(player_entity)
         .insert(MobUsePending { mob: target });
-    runtime.spawn_task(mob_use_flow(runtime.context(), request));
-}
-
-async fn mob_use_flow(
-    context: ScriptRuntimeContext,
-    request: MobUseRequest,
-) -> Result<(), ScriptCallError> {
-    let player = request.player;
-    let target = request.mob_entity;
-    let condition_func = request.condition_func.clone();
-    let use_with_item = request.use_with_item.clone();
-    let denied = context
-        .worker()
-        .submit(move |script| {
-            if !script.mob_condition_allows(player, &condition_func) {
-                return Some(true);
-            }
-            script
-                .refuse_missing_mob_item(player, &use_with_item)
-                .then_some(false)
-        })
-        .await?;
-    if let Some(by_condition) = denied {
-        if by_condition {
-            info!(
-                "Player({player}) mob({target}) use denied by condition_func({})",
-                request.condition_func
-            );
-        } else {
-            info!(
-                "Player({player}) mob({target}) use denied: missing item({})",
-                request.use_with_item
-            );
-        }
-        context.send_effect(SimEffect::MobUse(MobUseOutcome::Denied {
-            player: request.player,
-        }));
-        return Ok(());
-    }
-
-    if request.has_pose {
-        context.send_effect(SimEffect::MobUse(MobUseOutcome::Attach {
-            player: request.player,
-            scheme: request.scheme,
-            state: request.state,
-            auto_end: request.auto_end,
-        }));
-        return Ok(());
-    }
-
-    context.send_effect(SimEffect::MobUse(MobUseOutcome::Toggle {
-        player: request.player,
-        state: request.state,
-    }));
-    let on_state_func = request.on_state_func;
-    let state = request.state;
-    context
-        .worker()
-        .submit(move |script| script.call_mob_state_hook(player, &on_state_func, state))
-        .await?;
-    Ok(())
+    port.send(SimRequest::StartMobUseFlow { request });
 }
 
 /// Applies a resolved mob use: attaches, toggles the state, or just clears the
