@@ -5,11 +5,11 @@ use bevy::prelude::*;
 use crate::common::{choose_animation_scheme, get_animation_path};
 use crate::gameplay::objects::NpcModel;
 use crate::instance_index::InstanceIndex;
+use crate::messages::AnimationChange;
 use crate::npc_routines::overlay::{AnimationFiles, NpcOverlay};
 use crate::resources::CachedAssetHandles;
-use crate::messages::AnimationChange;
-use zengin_protocol::StringCanon;
 use crate::{AnimationController, AutoAnimSequencer};
+use zengin_protocol::StringCanon;
 
 use super::routines::{STANDING_ANIMATION, has_animation};
 use dev_util::perf_debug;

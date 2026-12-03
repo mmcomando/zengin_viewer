@@ -19,10 +19,10 @@ use crate::STATIC_OBJECT;
 use crate::common::{DEFAULT_SIGHT_RANGE_METERS, to_world_units};
 use crate::instance_index::InstanceIndexUpdated;
 
-use crate::sim_bridge::ScriptChangesApplied;
 use crate::messages::PassivePerception;
-use zengin_protocol::{InstanceId, NpcObjectId};
+use crate::sim_bridge::ScriptChangesApplied;
 use dev_util::perf_debug;
+use zengin_protocol::{InstanceId, NpcObjectId};
 use zengin_protocol::{PerceptionFacts, Tick};
 
 pub struct NpcPerceptionPlugin;

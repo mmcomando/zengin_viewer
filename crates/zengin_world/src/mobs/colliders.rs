@@ -1,5 +1,5 @@
-use super::*;
 use super::positions::MobVisualQuery;
+use super::*;
 
 /// Gives a freshly built mob visual a selection collider sized to its model
 /// bounds. The collider is a child so it follows the vob transform and is

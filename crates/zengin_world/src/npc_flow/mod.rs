@@ -6,20 +6,23 @@ use std::collections::{HashMap, VecDeque};
 use bevy::prelude::*;
 
 use crate::instance_index::InstanceIndex;
+use crate::messages::{
+    AlignToWpChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange, GotoNpcChange,
+    NpcFlowMessage, StandUpChange, StartStateChange, UseItemStateChange, UseMobChange, WaitChange,
+};
 use crate::npc_actions::{
     AttackAction, ExecutingActionMarker, GoToNpcAction, GoToWaypointAction, StandUpAction,
     UseItemStateAction, UseMobAction, WaitAction,
 };
 use crate::npc_routines::RoutineEntry;
-use zengin_protocol::ActionCommand;
 use crate::sim_bridge::ScriptOutputFlush;
-use crate::messages::{AlignToWpChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange, GotoNpcChange, NpcFlowMessage, StandUpChange, StartStateChange, UseItemStateChange, UseMobChange, WaitChange};
-use zengin_protocol::NpcFlowCommand;
-use zengin_protocol::StringCanon;
-use zengin_protocol::{FunctionId, InstanceId};
 use crate::sim_port::{NpcPortEvent, SimPort, SimRequest};
 use crate::{AnimationController, DialogUiState, GameNpc, NpcCorpseMarker, PlayerCharacter};
 use dev_util::perf_debug;
+use zengin_protocol::ActionCommand;
+use zengin_protocol::NpcFlowCommand;
+use zengin_protocol::StringCanon;
+use zengin_protocol::{FunctionId, InstanceId};
 
 /// Upper bound of commands buffered while an instance has no flow.
 const MAX_PENDING_COMMANDS: usize = 8;

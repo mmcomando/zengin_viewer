@@ -12,12 +12,12 @@ use crate::npc_actions::NpcItemUse;
 use crate::npc_routines::overlay::{AnimationFiles, NpcOverlay};
 use crate::npc_routines::routines::has_animation;
 use crate::resources::{CachedAssetHandles, ZenGinModelComponent};
-use zengin_protocol::{WeaponClass, WeaponKind, WeaponMode};
-use zengin_protocol::InstanceId;
 use crate::world_spawn::ItemTypeVisuals;
 use crate::{AnimationController, AnimationTriggers};
 use crate::{GameMob, NpcMobUse};
 use dev_util::perf_debug;
+use zengin_protocol::InstanceId;
+use zengin_protocol::{WeaponClass, WeaponKind, WeaponMode};
 
 mod attachments;
 mod held_items;

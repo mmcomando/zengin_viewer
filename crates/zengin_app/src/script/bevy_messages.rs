@@ -10,7 +10,7 @@ use dev_util::external_messages::ExternalMessageSender;
 
 use zengin_sim::ScriptSignals;
 
-use super::journal::JournalChange;
+use super::messages::JournalChange;
 use zengin_world::messages::RefreshJournalTopics;
 
 use super::state::{

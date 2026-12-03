@@ -15,12 +15,12 @@ use crate::instance_index::InstanceIndex;
 use crate::npc_actions::{UseMobAction, mob_scheme_has_player_pose};
 use crate::npc_routines::{AnimationFiles, NpcOverlay, NpcWeaponMode};
 use crate::sim_bridge::SimEffects;
-use zengin_protocol::WeaponMode;
-use zengin_protocol::StringCanon;
 use crate::sim_port::{MobUseRequest, SimPort, SimRequest};
 use crate::{GameMob, GameNpc, MobBase, MobPose, NpcMobUse, VobTrigger};
 use dev_util::perf_debug;
 use input_core::{GameplayAction, GameplayInputMarker};
+use zengin_protocol::StringCanon;
+use zengin_protocol::WeaponMode;
 use zengin_protocol::{MobUseOutcome, SimEffect};
 
 /// A mob use is waiting for its script checks; further interactions are ignored.

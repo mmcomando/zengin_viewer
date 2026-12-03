@@ -3,7 +3,7 @@
 use bevy::log::warn;
 use zengin_protocol::{InstanceId, JournalSection, JournalStatus};
 
-use crate::script::manager::{ScriptManager, TALENT_PICKLOCK};
+use zengin_sim::manager::{ScriptManager, TALENT_PICKLOCK};
 
 /// Hardcoded test items granted by [`grant_test_items`]: one weapon of each
 /// kind, ammo, gold and a few extras worth testing with.

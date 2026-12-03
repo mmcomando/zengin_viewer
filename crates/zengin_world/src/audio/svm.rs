@@ -6,7 +6,8 @@ use bevy::prelude::*;
 
 use crate::audio::PlaySound;
 use crate::get_dialog_sound_path;
-use crate::{InstanceId, PlayerCharacter, SpeechSounds, SvmLine};
+use crate::messages::SvmLine;
+use crate::{InstanceId, PlayerCharacter, SpeechSounds};
 use dev_util::perf_debug;
 
 /// `WorldSound::talkRange` in engine units (2000) expressed in meters: speech

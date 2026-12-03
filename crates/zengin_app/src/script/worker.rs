@@ -3,10 +3,10 @@
 use bevy::prelude::*;
 
 use super::component::ScriptResource;
-use super::manager::ScriptManager;
-use super::symbol_id::InstanceId;
+use zengin_protocol::InstanceId;
 use zengin_sim::ScriptWorker;
 pub use zengin_sim::ScriptWorkerHandle;
+use zengin_sim::manager::ScriptManager;
 
 /// Resource handle to the script worker thread.
 #[derive(Resource)]

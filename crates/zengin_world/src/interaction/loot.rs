@@ -13,13 +13,13 @@ use crate::gui::{LockpickOpened, LootSource, OpenLockpick, OpenLoot};
 use crate::npc_actions::{MobUsePose, UseMobAction, enter_animation_name, mob_animation_name};
 use crate::npc_routines::{AnimationFiles, NpcOverlay, NpcWeaponMode, queue_named_animation};
 use crate::resources::CachedAssetHandles;
-use zengin_protocol::WeaponMode;
-use zengin_protocol::StringCanon;
 use crate::sim_port::{ChestAccess, ChestAccessChannel, ChestAccessRequest, SimPort, SimRequest};
 use crate::{GameChest, GameNpc, MobPose, NpcCorpseMarker, NpcMobUse};
 use dev_util::perf_debug;
 use dev_util::test_log;
 use input_core::{GameplayAction, GameplayInputMarker};
+use zengin_protocol::StringCanon;
+use zengin_protocol::WeaponMode;
 
 /// The player's chest use is waiting for the script access checks.
 #[derive(Component)]

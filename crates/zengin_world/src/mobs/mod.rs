@@ -21,10 +21,10 @@ use crate::resources::{SELECTABLE, ZenGinModelComponent, ZenGinModelComponentLoa
 use crate::sim_bridge::SimConnection;
 use zengin_protocol::BS_ITEMINTERACT;
 
-use zengin_protocol::StringCanon;
 use crate::visual::model::ZenGinModel;
 use crate::{AnimationController, AnimationData, AnimationEnds, animation_name_from_path};
 use dev_util::perf_debug;
+use zengin_protocol::StringCanon;
 use zengin_protocol::{MobRoutine, MobSnapshot, SimControl};
 
 mod colliders;

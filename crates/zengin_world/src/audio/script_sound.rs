@@ -2,9 +2,9 @@
 
 use bevy::prelude::*;
 
-use crate::ScriptSound;
 use crate::audio::PlaySound;
 use crate::audio::sound_definitions::SoundDefinitions;
+use crate::messages::ScriptSound;
 use dev_util::perf_debug;
 
 /// Resolves the `C_SFX` definition name to its wav file and requests playback.

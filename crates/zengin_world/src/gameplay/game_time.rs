@@ -2,7 +2,7 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::AppState;
-use crate::SetGameTime;
+use crate::messages::SetGameTime;
 use dev_util::perf_debug;
 use input_core::Options;
 

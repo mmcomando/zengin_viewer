@@ -3,6 +3,7 @@
 
 use super::sounds::SpeechSounds;
 use super::state::{DialogLineView, DialogOptionView, DialogRequest, DialogUiState, DialogVoice};
+use super::texts::DialogTexts;
 use crate::DisplayName;
 use crate::GameNpc;
 use crate::PlayerCharacter;
@@ -10,18 +11,17 @@ use crate::common::get_dialog_sound_path;
 use crate::gameplay::camera::{CameraResource, CurrentCamera};
 use crate::instance_index::InstanceIndex;
 use crate::interaction::selection::{Selection, SelectionKind};
-use crate::npc_routines::NpcWeaponMode;
-use super::texts::DialogTexts;
-use crate::sim_bridge::SimEffects;
-use zengin_protocol::{DialogChoice, WeaponMode};
 use crate::messages::{DialogClose, ProcessInfosChange};
-use zengin_protocol::InstanceId;
+use crate::npc_routines::NpcWeaponMode;
+use crate::sim_bridge::SimEffects;
 use crate::sim_port::{DialogPortEvent, SimPort, SimRequest};
 use bevy::log::{info, warn};
 use bevy::prelude::*;
 use dev_util::perf_debug;
 use input_core::{GameplayAction, GameplayInputMarker};
 use leafwing_input_manager::prelude::ActionState;
+use zengin_protocol::InstanceId;
+use zengin_protocol::{DialogChoice, WeaponMode};
 use zengin_protocol::{DialogExecuted, DialogLine, DialogOption, SimEffect};
 
 /// Opens the dialog of the currently selected npc on demand

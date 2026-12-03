@@ -12,6 +12,7 @@ use crate::SpawnFromSavedObject;
 use crate::gameplay::objects::NpcModel;
 use crate::gui::GameLog;
 use crate::instance_index::InstanceIndex;
+use crate::messages::ScriptNpcDeath;
 use crate::npc_actions::ExecutingActionMarker;
 use crate::npc_actions::attack::AttackAction;
 use crate::npc_flow::NpcFlowRegistry;
@@ -21,11 +22,10 @@ use crate::npc_routines::{
 };
 use crate::resources::CachedAssetHandles;
 use crate::save::format::SavedObjectBuilder;
-use zengin_protocol::AttackKind;
 use crate::sim_bridge::{SimConnection, SimEffects};
-use crate::messages::ScriptNpcDeath;
-use zengin_protocol::WeaponMode;
+use zengin_protocol::AttackKind;
 use zengin_protocol::InstanceId;
+use zengin_protocol::WeaponMode;
 
 use crate::sim_port::{NpcPortEvent, SimPort, SimRequest};
 use crate::{GameNpc, NpcCorpseMarker, VisibilityRefresh};

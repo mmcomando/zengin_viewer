@@ -19,12 +19,12 @@ use zengin_sim::flows::{
     WeaponFlowKeys, damage_flow, dialog_flow, npc_flow, perception_flow, weapon_flow,
 };
 use zengin_sim::manager::TALENT_PICKLOCK;
+use zengin_world::messages::RefreshJournalTopics;
 use zengin_world::{
     ChestAccess, ChestAccessChannel, ChestAccessRequest, ChestAccessResult, DialogPortEvent,
     InstanceId, InventoryEntry, InventoryFlowChannel, InventoryMode, InventoryRequest,
     InventoryResult, InventoryWindowState, LootSource, MobUseRequest, NpcPortEvent,
-    PlayerCharacter, RefreshJournalTopics, SimPort, SimRequest, ZenginWorldPlugin,
-    sim_port_channel,
+    PlayerCharacter, SimPort, SimRequest, ZenginWorldPlugin, sim_port_channel,
 };
 
 mod debug;

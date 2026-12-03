@@ -8,15 +8,13 @@ use crate::common::{
 };
 use crate::gameplay::objects::{NpcBodyRootOffset, NpcModel};
 use crate::instance_index::InstanceIndex;
+use crate::messages::UseMobChange;
 use crate::npc_actions::action::ExecutingActionMarker;
 use crate::npc_routines::{
     AnimationFiles, NPC_BODY_Y_OFFSET, NpcOverlay, has_animation, queue_named_animation,
     queue_root_motion_animation, queue_stand_animation,
 };
 use crate::resources::{CachedAssetHandles, ZenGinModelComponent};
-use zengin_protocol::{BS_LIE, BS_SIT};
-use crate::messages::{UseMobChange};
-use zengin_protocol::StringCanon;
 use crate::sim_port::{SimPort, SimRequest};
 use crate::{
     AnimationController, AnimationEnds, AutoAnimSequencer, DesiredAnimation, SetDesiredAnimation,
@@ -26,6 +24,8 @@ use crate::{
     GameMob, GameNpc, MobBase, MobHiddenModel, MobOccupant, MobPose, MobRegistry, NpcMobUse,
 };
 use dev_util::perf_debug;
+use zengin_protocol::StringCanon;
+use zengin_protocol::{BS_LIE, BS_SIT};
 
 const MOB_USE_DISTANCE: f32 = MAX_AI_USE_DISTANCE;
 

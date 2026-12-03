@@ -9,10 +9,10 @@ use std::sync::{Arc, Mutex};
 
 use bevy::log::{error, info, warn};
 
-use super::manager::{ScriptManager, wasm_cache_path};
 use super::output::ScriptOutputHandle;
-use super::symbol_id::StringId;
 use daedalus_typed::{Menu, MenuItem, SEL_ACTION_UNDEF, ScriptConversion};
+use zengin_protocol::StringId;
+use zengin_sim::manager::{ScriptManager, wasm_cache_path};
 use zengin_world::gothic2_dir;
 use zengin_world::{MenuDefinition, MenuItemDefinition, MenuSource};
 

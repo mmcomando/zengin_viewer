@@ -9,11 +9,11 @@ use super::selection::{HitColliderOwner, Selection};
 use crate::GameNpc;
 use crate::npc_routines::NpcEquippedWeapon;
 use crate::resources::{ARROW, NPC_BODY, NamedModels, ZenGinModelComponent};
-use zengin_protocol::AttackKind;
-use zengin_protocol::InstanceId;
 use crate::sim_port::{SimPort, SimRequest};
 use crate::world_entity::Arrow;
 use avian3d::prelude::*;
+use zengin_protocol::AttackKind;
+use zengin_protocol::InstanceId;
 
 use crate::AppState;
 use dev_util::perf_debug;

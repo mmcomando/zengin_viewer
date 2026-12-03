@@ -9,7 +9,7 @@ use bevy::prelude::*;
 
 use crate::script::component::{ScriptResource, ScriptSymbolName};
 use crate::script::control::{ScriptControlInbox, handle_sim_control};
-use crate::script::journal::{JournalAction, JournalChange, JournalSection, JournalStatus};
+use crate::script::messages::JournalChange;
 use crate::script::output::{BevyScriptOutput, ScriptOutputHandle, ScriptOutputResource};
 use crate::script::state::{
     AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
@@ -20,12 +20,12 @@ use crate::script::state::{
     StartStateChange, SvmLine, TALENTS_MAX, TurnToNpcChange, UseItemStateChange, UseMobChange,
     WaitChange, WeaponClass, WeaponKind, WeaponMode,
 };
-use crate::script::symbol_id::InstanceId;
 use crate::script::worker::ScriptCallWorker;
 use dev_util::external_messages::{ExternalMessageAppExt, pump_external_messages};
 use dev_util::perf_debug;
 use dev_util::warn_once;
-use zengin_sim::{ItemHandle, NpcHandle};
+use zengin_protocol::InstanceId;
+use zengin_sim::{ItemHandle, JournalAction, JournalSection, JournalStatus, NpcHandle};
 use zengin_world::messages::RefreshJournalTopics;
 use zengin_world::{
     AppState, GameItem, GameLogEntry, GameNpc, ItemData, ItemObjectId, NpcScriptStats, NpcStats,
@@ -258,7 +258,7 @@ fn send_npc_changes(
 }
 
 fn equipment_handles(
-    script: &mut crate::script::manager::ScriptManager,
+    script: &mut zengin_sim::manager::ScriptManager,
     instance: InstanceId,
 ) -> EquipmentHandles {
     let (melee, ranged, armor) = {
@@ -281,7 +281,7 @@ fn equipment_handles(
 }
 
 fn resolve_equipment_item(
-    script: &mut crate::script::manager::ScriptManager,
+    script: &mut zengin_sim::manager::ScriptManager,
     item: Option<ItemObjectId>,
     unresolved: &mut bool,
 ) -> Option<ItemHandle> {
@@ -1064,7 +1064,7 @@ mod tests {
 
     use super::*;
     use crate::script::state::ItemRuntime;
-    use crate::script::symbol_id::InstanceId;
+    use zengin_protocol::InstanceId;
 
     #[derive(Resource)]
     struct TestGain(ItemObjectId);

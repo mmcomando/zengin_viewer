@@ -251,7 +251,7 @@ impl ScriptOutputPort for BevyScriptOutput {
             ScriptOutput::JournalChange { topic, action } => {
                 self.messages
                     .journal_changes
-                    .send(super::journal::JournalChange { topic, action });
+                    .send(super::messages::JournalChange { topic, action });
             }
             ScriptOutput::NpcDied { instance, killer } => {
                 self.messages.npc_deaths.send(ScriptNpcDeath {

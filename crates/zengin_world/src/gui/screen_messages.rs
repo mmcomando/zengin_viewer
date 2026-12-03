@@ -3,7 +3,7 @@
 
 use bevy::prelude::*;
 
-use crate::ScreenMessage;
+use crate::messages::ScreenMessage;
 use dev_util::perf_debug;
 
 pub struct ScreenMessagesPlugin;

@@ -10,9 +10,9 @@ use crate::AppState;
 use crate::PlayerCharacter;
 use crate::npc_routines::NpcWeaponMode;
 use crate::resources::{ARROW, NPC_BODY, SELECTABLE};
-use zengin_protocol::WeaponMode;
 use crate::{DisplayName, GameChest, GameItem, GameMob, GameNpc, NpcCorpseMarker};
 use dev_util::perf_debug;
+use zengin_protocol::WeaponMode;
 
 /// Distance (meters) within which a world object can be selected.
 const SELECTION_RANGE: f32 = 5.0;

@@ -7,9 +7,9 @@ use std::hash::Hash;
 
 use bevy::prelude::*;
 
-use zengin_protocol::{InstanceId, ItemObjectId, NpcObjectId};
 use crate::{GameItem, GameNpc};
 use dev_util::perf_debug;
+use zengin_protocol::{InstanceId, ItemObjectId, NpcObjectId};
 
 pub struct InstanceIndexPlugin;
 

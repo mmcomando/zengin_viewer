@@ -153,17 +153,29 @@ pub fn handle_lockpick_input(
     let expected = session.sequence.get(session.progress).copied();
     if expected != Some(step) {
         session.progress = 0;
-        port.send(SimRequest::PicklockResult { player, success: false, broken: false });
+        port.send(SimRequest::PicklockResult {
+            player,
+            success: false,
+            broken: false,
+        });
         return;
     }
     session.progress += 1;
     let chest = session.chest;
     if session.progress < session.sequence.len() {
-        port.send(SimRequest::PicklockResult { player, success: true, broken: false });
+        port.send(SimRequest::PicklockResult {
+            player,
+            success: true,
+            broken: false,
+        });
         return;
     }
     state.lockpick = None;
-    port.send(SimRequest::PicklockResult { player, success: true, broken: true });
+    port.send(SimRequest::PicklockResult {
+        player,
+        success: true,
+        broken: true,
+    });
     opened.write(LockpickOpened { chest });
 }
 

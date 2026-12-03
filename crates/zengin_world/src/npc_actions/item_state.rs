@@ -17,15 +17,15 @@ use crate::npc_routines::{
     queue_stand_animation,
 };
 use crate::resources::CachedAssetHandles;
-use zengin_protocol::BS_ITEMINTERACT;
-use zengin_protocol::StringCanon;
-use zengin_protocol::InstanceId;
 use crate::sim_port::{SimPort, SimRequest};
 use crate::{
     AnimationController, AnimationEnds, AnimationGraph, AutoAnimSequencer, animation_name_from_path,
 };
 use crate::{GameNpc, NpcMobUse};
 use dev_util::perf_debug;
+use zengin_protocol::BS_ITEMINTERACT;
+use zengin_protocol::InstanceId;
+use zengin_protocol::StringCanon;
 
 /// Item state currently held by an npc.
 #[derive(Component, Debug, Clone)]

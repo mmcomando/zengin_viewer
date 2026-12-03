@@ -1,7 +1,7 @@
-use zengin_protocol::{FunctionId, InstanceId, StringId};
 use bevy::prelude::*;
 use std::collections::HashSet;
 use std::time::Duration;
+use zengin_protocol::{FunctionId, InstanceId, StringId};
 
 /// How long a single dialog line is displayed during playback
 const LINE_DISPLAY_SECONDS: f32 = 1.0;

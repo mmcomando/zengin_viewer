@@ -7,9 +7,8 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 use crate::PlaySound;
-use crate::{
-    ChapterIntro, ScriptChangesApplied, ZenginVfs, resolve_sound_asset, resolve_texture_asset,
-};
+use crate::messages::ChapterIntro;
+use crate::{ScriptChangesApplied, ZenginVfs, resolve_sound_asset, resolve_texture_asset};
 use dev_util::perf_debug;
 use dev_util::ui_kit::{UiText, set_visibility, spawn_gui_root};
 

@@ -19,14 +19,14 @@ use zengin_protocol::{
 use crate::debug::{grant_debug_equipment, grant_test_items, seed_test_journal};
 use crate::script::async_runtime::{ActionCommand, NpcEvent, ScriptFlowRuntime};
 use crate::script::component::ScriptResource;
-use crate::script::manager::ScriptManager;
 use crate::script::state::{
     PrintLine, RoutineEntry, ScriptFreePoint, ScriptMessages, ScriptMob, SetGameTime, UseMobChange,
     WeaponKind,
 };
-use crate::script::string_value::StringCanon;
-use crate::script::symbol_id::InstanceId;
+use zengin_protocol::InstanceId;
 use zengin_sim::ScriptSnapshot;
+use zengin_sim::StringCanon;
+use zengin_sim::manager::ScriptManager;
 use zengin_world::{NpcFlowRegistry, SavedObjectBuilder, SimConnection, SpawnFromSavedObject};
 
 /// Receiving half of the app -> sim control stream.
@@ -434,7 +434,7 @@ fn resolve_npc_spawns(
         let spawn_name = display_name
             .clone()
             .unwrap_or_else(|| script.call_get_name_instance(requested));
-        let Some(key) = crate::script::symbol_id::NpcObjectId::from_instance(requested) else {
+        let Some(key) = zengin_protocol::NpcObjectId::from_instance(requested) else {
             continue;
         };
         let Some(runtime) = script.get_loaded_state().npc_instances.get(&key) else {
@@ -533,11 +533,7 @@ fn handle_debug_command(
                 return;
             };
             let equipped = script.npc_state(npc).map(|state| state.equipment.armor);
-            if equipped
-                == Some(crate::script::symbol_id::ItemObjectId::from_instance(
-                    item_id,
-                ))
-            {
+            if equipped == Some(zengin_protocol::ItemObjectId::from_instance(item_id)) {
                 script.unequip_armor(npc);
                 return;
             }

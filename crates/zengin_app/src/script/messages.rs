@@ -1,10 +1,10 @@
-//! Bridge-only change messages that carry sim handles.
+//! Bridge-only change messages the script bridge drains into the ECS.
 
 use bevy::prelude::{Entity, Message};
 
 use zengin_protocol::InstanceId;
 
-use zengin_sim::{ItemHandle, NpcHandle};
+use zengin_sim::{ItemHandle, JournalAction, NpcHandle};
 
 /// Signal that an item's shared data changed.
 #[derive(Debug, Message, Clone)]
@@ -53,4 +53,12 @@ pub struct NpcEntitiesChanged {
     /// Equipped item handles resolved with the change.
     pub equipment: EquipmentHandles,
     pub entities: Vec<Entity>,
+}
+
+/// A journal change produced by the script, drained to the ECS by the script
+/// bridge for the game log. Topic and entry texts are already resolved.
+#[derive(Debug, Message)]
+pub struct JournalChange {
+    pub topic: String,
+    pub action: JournalAction,
 }
