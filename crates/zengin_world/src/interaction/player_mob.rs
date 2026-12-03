@@ -21,7 +21,7 @@ use crate::npc_routines::{
     AnimationFiles, NpcOverlay, has_animation, queue_named_animation, queue_stand_animation,
 };
 use crate::resources::CachedAssetHandles;
-use crate::script::worker::ScriptCallWorker;
+use crate::sim_port::{SimPort, SimRequest};
 use crate::{AnimationController, AnimationEnds, AutoAnimSequencer, animation_name_from_path};
 use crate::{GameMob, GameNpc, MobPose, NpcMobUse};
 use dev_util::perf_debug;
@@ -134,7 +134,7 @@ pub fn close_looted_chest(
     files: Option<Res<AnimationFiles>>,
     mut handles: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
-    worker: Res<ScriptCallWorker>,
+    worker: Res<SimPort>,
     mut mobs: Query<(Option<&GameMob>, &mut MobPose)>,
     mut players: Query<
         (
@@ -272,7 +272,7 @@ pub fn stand_up_player_from_mob(
     asset_server: Res<AssetServer>,
     pending: Query<Entity, (With<PlayerCharacter>, With<UseMobAction>)>,
     mut mobs: Query<(Option<&GameMob>, &mut MobPose)>,
-    worker: Res<ScriptCallWorker>,
+    worker: Res<SimPort>,
     mut players: Query<
         (
             Entity,
@@ -409,7 +409,7 @@ pub fn advance_player_mob_release(
     files: Res<AnimationFiles>,
     mut handles: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
-    worker: Res<ScriptCallWorker>,
+    worker: Res<SimPort>,
     mut mobs: Query<(Option<&GameMob>, &mut MobPose)>,
     mut players: Query<(
         Entity,
@@ -493,7 +493,7 @@ fn finish_player_mob_release(
     controller: &mut AnimationController,
     sequencer: &mut AutoAnimSequencer,
     mobs: &mut Query<(Option<&GameMob>, &mut MobPose)>,
-    worker: &ScriptCallWorker,
+    worker: &SimPort,
 ) {
     // Switch-like mobs keep the state their use applied; only regular pose mobs
     // return to state 0 and report the release to `onStateFunc`.
@@ -516,7 +516,11 @@ fn finish_player_mob_release(
     commands.entity(entity).remove::<PlayerMobRelease>();
     if let Some(on_state_func) = on_state_func {
         let instance = npc.instance_id();
-        worker.run(move |script| script.call_mob_state_hook(instance, &on_state_func, 0));
+        worker.send(SimRequest::CallMobStateHook {
+            instance,
+            function: on_state_func,
+            state: 0,
+        });
     }
 }
 

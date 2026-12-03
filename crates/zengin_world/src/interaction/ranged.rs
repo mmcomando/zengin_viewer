@@ -9,9 +9,9 @@ use super::selection::{HitColliderOwner, Selection};
 use crate::GameNpc;
 use crate::npc_routines::NpcEquippedWeapon;
 use crate::resources::{ARROW, NPC_BODY, NamedModels, ZenGinModelComponent};
-use crate::script::async_runtime::ScriptFlowRuntime;
 use crate::script::manager::AttackKind;
 use crate::script::symbol_id::InstanceId;
+use crate::sim_port::{SimPort, SimRequest};
 use crate::world_entity::Arrow;
 use avian3d::prelude::*;
 
@@ -210,13 +210,10 @@ fn arrow_hits(
     arrows: Query<(&Arrow, &GlobalTransform)>,
     hit_colliders: Query<&HitColliderOwner>,
     mut npcs: Query<NpcHitQueryData>,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<SimPort>,
     mut commands: Commands,
 ) {
     let _perf = perf_debug!();
-    let Some(runtime) = runtime else {
-        return;
-    };
     for contact in contacts.read() {
         let (arrow_entity, hit_entity) = if arrows.contains(contact.collider1) {
             (contact.collider1, contact.collider2)
@@ -240,13 +237,13 @@ fn arrow_hits(
         if arrow_tr.translation().distance(arrow.spawn_origin) < ARROW_MIN_HIT_DISTANCE {
             continue;
         }
-        runtime.forward_damage_event(HitEvent {
+        port.send(SimRequest::ForwardDamage(HitEvent {
             target: npc.instance_id(),
             shooter: arrow.shooter,
             attack: AttackKind::Ranged(arrow.weapon),
             is_player,
             position: global_tr.translation(),
-        });
+        }));
         commands.entity(arrow_entity).despawn();
     }
 }

@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 bevy = { workspace = true }
+input_core = { path = "../input_core" }
 zengin_world = { path = "../zengin_world" }
 zengin_sim = { path = "../zengin_sim" }
 zengin_protocol = { path = "../zengin_protocol" }

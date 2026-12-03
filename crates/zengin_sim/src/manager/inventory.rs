@@ -1,4 +1,4 @@
-use tracing::warn;
+use tracing::{debug, info, trace, warn};
 
 use crate::state::{ITEM_MAINFLAG_ARMOR, WeaponKind, WeaponMode};
 use crate::symbol_id::{InstanceId, ItemObjectId};
@@ -93,6 +93,29 @@ impl super::ScriptManager {
             return;
         }
         self.npc_state_mut(npc).equipment.set_weapon_mode(mode);
+    }
+
+    /// Draws the melee weapon when the npc has one and it is not drawn yet.
+    pub fn draw_melee_weapon_if_armed(&mut self, npc: InstanceId) {
+        let (has_melee, mode) = self.npc_state(npc).map_or((false, None), |npc| {
+            (npc.equipment.melee.is_some(), npc.equipment.weapon_mode)
+        });
+        if !has_melee {
+            debug!(
+                "npc({}) has no melee weapon, attacking unarmed",
+                npc.value()
+            );
+            return;
+        }
+        if mode == Some(WeaponMode::Melee) {
+            trace!("npc({}) melee weapon already drawn", npc.value());
+            return;
+        }
+        info!(
+            "npc({}) drawing its melee weapon for the attack",
+            npc.value()
+        );
+        self.draw_weapon(npc, false);
     }
 
     /// Sheathes the drawn weapon back to its stowed position

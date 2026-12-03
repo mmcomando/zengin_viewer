@@ -136,6 +136,7 @@ mod npc_visual_spawn;
 mod resources;
 mod save;
 mod script;
+mod sim_port;
 mod statistics;
 mod visual;
 mod waypoint_graph;
@@ -175,6 +176,7 @@ pub use crate::script::async_runtime::{
     ScriptRuntimeContext, ScriptTaskId,
 };
 pub use crate::script::component::{ScriptResource, ScriptSymbolName};
+pub use crate::script::journal::RefreshJournalTopics;
 pub use crate::script::manager::ScriptManager;
 pub use crate::script::protocol_bridge::{SimConnection, SimEffects};
 pub use crate::script::state::ScriptSound;
@@ -189,6 +191,9 @@ pub use crate::script::symbol_id::{
 };
 pub use crate::script::worker::{
     CallFuture, CallScriptFunctMessage, ScriptCallError, ScriptCallWorker, ScriptWorkerHandle,
+};
+pub use crate::sim_port::{
+    DialogPortEvent, NpcPortEvent, SimPort, SimRequest, sim_port_channel, sim_port_ready,
 };
 pub use crate::statistics::StatisticsZengin;
 pub use crate::waypoint_graph::WaypointGraph;
@@ -285,6 +290,7 @@ pub struct ZenginWorldPlugin;
 impl Plugin for ZenginWorldPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(crate::audio::ZenginAudioPlugin);
+        app.init_resource::<crate::sim_port::SimPort>();
         app.add_plugins(crate::world_plugin::ZenGinWorldPlugin);
         app.add_plugins(crate::mobs::MobsPlugin);
         app.add_plugins(crate::movers::MoversPlugin);

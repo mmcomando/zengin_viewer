@@ -20,7 +20,7 @@ use crate::resources::CachedAssetHandles;
 use crate::script::state::BS_ITEMINTERACT;
 use crate::script::string_value::StringCanon;
 use crate::script::symbol_id::InstanceId;
-use crate::script::worker::ScriptCallWorker;
+use crate::sim_port::{SimPort, SimRequest};
 use crate::{
     AnimationController, AnimationEnds, AnimationGraph, AutoAnimSequencer, animation_name_from_path,
 };
@@ -502,15 +502,12 @@ pub fn advance_item_use_animations(
 
 /// Mirrors the item pose onto the body state reported to the scripts.
 pub fn sync_npc_item_body_state(
-    worker: Option<Res<ScriptCallWorker>>,
+    port: Res<SimPort>,
     added: Query<(&GameNpc, &NpcItemUse), Added<NpcItemUse>>,
     mut removed: RemovedComponents<NpcItemUse>,
     npcs: Query<(&GameNpc, Option<&NpcMobUse>)>,
 ) {
     let _perf = perf_debug!();
-    let Some(worker) = worker else {
-        return;
-    };
     for entity in removed.read() {
         let Ok((npc, mob_use)) = npcs.get(entity) else {
             continue;
@@ -519,16 +516,18 @@ pub fn sync_npc_item_body_state(
         if mob_use.is_some() {
             continue;
         }
-        let instance = npc.instance_id();
-        worker.run(move |script| script.set_npc_body_state(instance, None));
+        port.send(SimRequest::SetNpcBodyState {
+            instance: npc.instance_id(),
+            state: None,
+        });
     }
     for (npc, _) in &added {
         let instance = npc.instance_id();
-        worker.run(move |script| script.set_npc_body_state(instance, Some(BS_ITEMINTERACT)));
-        debug!(
-            "npc({}) body state({BS_ITEMINTERACT}) for item use",
-            npc.instance_id()
-        );
+        port.send(SimRequest::SetNpcBodyState {
+            instance,
+            state: Some(BS_ITEMINTERACT),
+        });
+        debug!("npc({instance}) body state({BS_ITEMINTERACT}) for item use");
     }
 }
 

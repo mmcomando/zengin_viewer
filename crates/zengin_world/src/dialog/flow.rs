@@ -11,11 +11,11 @@ use crate::gameplay::camera::{CameraResource, CurrentCamera};
 use crate::instance_index::InstanceIndex;
 use crate::interaction::selection::{Selection, SelectionKind};
 use crate::npc_routines::NpcWeaponMode;
-use crate::script::async_runtime::{ScriptDialogEvent, ScriptFlowRuntime};
 use crate::script::component::DialogTexts;
 use crate::script::protocol_bridge::SimEffects;
 use crate::script::state::{DialogChoice, DialogClose, ProcessInfosChange, WeaponMode};
 use crate::script::symbol_id::InstanceId;
+use crate::sim_port::{DialogPortEvent, SimPort, SimRequest};
 use bevy::log::{info, warn};
 use bevy::prelude::*;
 use dev_util::perf_debug;
@@ -117,14 +117,8 @@ pub fn show_requested_npc_dialog(
 }
 
 /// Forwards dialog UI requests to the dialog flow.
-pub fn forward_dialog_requests(
-    mut requests: MessageReader<DialogRequest>,
-    runtime: Option<Res<ScriptFlowRuntime>>,
-) {
+pub fn forward_dialog_requests(mut requests: MessageReader<DialogRequest>, port: Res<SimPort>) {
     let _perf = perf_debug!();
-    let Some(runtime) = runtime else {
-        return;
-    };
     for request in requests.read() {
         let event = match request {
             DialogRequest::Talk {
@@ -132,7 +126,7 @@ pub fn forward_dialog_requests(
                 npc_talk_to,
                 npc_name,
                 ..
-            } => ScriptDialogEvent::Talk {
+            } => DialogPortEvent::Talk {
                 npc_from: *npc_from,
                 npc_talk_to: *npc_talk_to,
                 npc_name: npc_name.clone(),
@@ -142,7 +136,7 @@ pub fn forward_dialog_requests(
                 npc_talk_to,
                 npc_name,
                 ..
-            } => ScriptDialogEvent::Open {
+            } => DialogPortEvent::Open {
                 npc_from: *npc_from,
                 npc_talk_to: *npc_talk_to,
                 npc_name: npc_name.clone(),
@@ -150,7 +144,7 @@ pub fn forward_dialog_requests(
             DialogRequest::RefreshRoots {
                 npc_from,
                 npc_talk_to,
-            } => ScriptDialogEvent::RefreshRoots {
+            } => DialogPortEvent::RefreshRoots {
                 npc_from: *npc_from,
                 npc_talk_to: *npc_talk_to,
             },
@@ -161,7 +155,7 @@ pub fn forward_dialog_requests(
                 info_instance_id,
                 from_sub_choices,
                 trade,
-            } => ScriptDialogEvent::ChooseOption {
+            } => DialogPortEvent::ChooseOption {
                 npc_from: *npc_from,
                 npc_talk_to: *npc_talk_to,
                 sequence_function_id: *sequence_function_id,
@@ -170,7 +164,7 @@ pub fn forward_dialog_requests(
                 trade: *trade,
             },
         };
-        runtime.forward_dialog_event(event);
+        port.send(SimRequest::ForwardDialog(event));
     }
 }
 
@@ -178,15 +172,12 @@ pub fn forward_dialog_requests(
 /// choices and accepts a new conversation.
 pub fn forward_dialog_closed(
     dialog_ui: Res<DialogUiState>,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<SimPort>,
     mut was_open: Local<bool>,
 ) {
     let open = dialog_ui.is_open();
-    if *was_open
-        && !open
-        && let Some(runtime) = runtime
-    {
-        runtime.forward_dialog_event(ScriptDialogEvent::Closed);
+    if *was_open && !open {
+        port.send(SimRequest::ForwardDialog(DialogPortEvent::Closed));
     }
     *was_open = open;
 }

@@ -2,7 +2,6 @@ pub(crate) mod camera;
 pub(crate) mod flow;
 pub(crate) mod input;
 pub(crate) mod playback;
-pub(crate) mod script_flow;
 pub(crate) mod sounds;
 pub(crate) mod state;
 pub(crate) mod ui;
@@ -16,7 +15,6 @@ pub use state::DialogVoice;
 use crate::AppState;
 use crate::gameplay::camera::EditorMode;
 use crate::script::bridge::ScriptChangesApplied;
-use crate::script::worker::ScriptCallWorker;
 use bevy::prelude::*;
 use dev_util::perf_debug;
 use input_core::InputMode;
@@ -31,10 +29,6 @@ impl Plugin for GameDialogPlugin {
         app.add_message::<DialogVoice>();
         app.add_systems(Startup, ui::override_default_font);
         app.add_systems(Startup, ui::spawn_dialog_ui);
-        app.add_systems(
-            Update,
-            script_flow::seed_dialog_flow.run_if(in_state(AppState::InGame)),
-        );
         // The UI systems emit requests, `forward_dialog_requests` sends them to
         // the dialog flow; the flow publishes its results as external messages
         // that the `apply_dialog_*` systems consume below.
@@ -55,8 +49,7 @@ impl Plugin for GameDialogPlugin {
             Update,
             sync_script_dialog_state
                 .in_set(ScriptChangesApplied)
-                .run_if(in_state(AppState::InGame))
-                .run_if(resource_exists::<ScriptCallWorker>),
+                .run_if(in_state(AppState::InGame)),
         );
         app.add_systems(
             Update,
@@ -83,7 +76,7 @@ impl Plugin for GameDialogPlugin {
 /// Exposes the dialog session to the script (`InfoManager_HasFinished`).
 fn sync_script_dialog_state(
     dialog_ui: Res<DialogUiState>,
-    worker: Res<ScriptCallWorker>,
+    port: Res<crate::sim_port::SimPort>,
     mut last: Local<Option<bool>>,
 ) {
     let _perf = perf_debug!();
@@ -92,7 +85,7 @@ fn sync_script_dialog_state(
         return;
     }
     *last = Some(open);
-    worker.run(move |script| script.set_dialog_active(open));
+    port.send(crate::sim_port::SimRequest::SetDialogActive { active: open });
 }
 
 /// While editor mode is active in game the input mode is editor, while a

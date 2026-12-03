@@ -1,17 +1,14 @@
 use super::*;
-use crate::script::worker::ScriptCallWorker;
+use crate::sim_port::{SimPort, SimRequest};
 
 /// Mirrors the used mob onto the npc body state reported to the scripts.
 pub(super) fn sync_npc_body_state(
-    worker: Option<Res<ScriptCallWorker>>,
+    port: Res<SimPort>,
     added: Query<(&GameNpc, &NpcMobUse), Added<NpcMobUse>>,
     mut removed: RemovedComponents<NpcMobUse>,
     npcs: Query<(&GameNpc, Option<&NpcMobUse>, Option<&NpcItemUse>)>,
 ) {
     let perf = perf_debug!();
-    let Some(worker) = worker else {
-        return;
-    };
     for entity in removed.read() {
         perf.increment_tag("removed", 1);
         // Despawned npcs keep no script state, and a switched mob still has its
@@ -28,23 +25,28 @@ pub(super) fn sync_npc_body_state(
         // An item pose keeps its body state; only a plain npc returns to stand.
         if item_use.is_some() {
             perf.increment_tag("removed_item_use", 1);
-            worker.run(move |script| script.set_npc_body_state(instance, Some(BS_ITEMINTERACT)));
+            port.send(SimRequest::SetNpcBodyState {
+                instance,
+                state: Some(BS_ITEMINTERACT),
+            });
             continue;
         }
         debug!("npc({instance}) body state cleared");
-        worker.run(move |script| script.set_npc_body_state(instance, None));
+        port.send(SimRequest::SetNpcBodyState {
+            instance,
+            state: None,
+        });
     }
     for (npc, mob_use) in &added {
         perf.increment_tag("added", 1);
         let instance = npc.instance_id();
-        let scheme = mob_use.scheme.clone();
-        worker.run(move |script| {
-            let body_state = script.scheme_body_state(scheme.as_str());
-            debug!(
-                "npc({instance}) body state({body_state}) for mob({})",
-                scheme.as_str()
-            );
-            script.set_npc_body_state(instance, Some(body_state));
+        debug!(
+            "npc({instance}) body state for mob({})",
+            mob_use.scheme.as_str()
+        );
+        port.send(SimRequest::SetNpcMobBodyState {
+            instance,
+            scheme: mob_use.scheme.clone(),
         });
     }
 }

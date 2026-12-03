@@ -13,9 +13,8 @@ use rand_mt::Mt;
 use crate::common::horizontal_offset;
 use crate::npc_actions::action::ExecutingActionMarker;
 use crate::npc_routines::{NpcHealth, queue_root_motion_animation, queue_stand_animation};
-use crate::script::state::WeaponMode;
 use crate::script::symbol_id::InstanceId;
-use crate::script::worker::ScriptCallWorker;
+use crate::sim_port::{SimPort, SimRequest};
 use crate::{
     AnimationController, AnimationEnds, AutoAnimSequencer, DesiredAnimation, MeleeAttackKind,
     SetDesiredAnimation, is_melee_attack_animation,
@@ -55,7 +54,7 @@ impl AttackAction {
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn start_attack_action(
     mut commands: Commands,
-    worker: Res<ScriptCallWorker>,
+    port: Res<SimPort>,
     fight_ai: Res<FightAiResource>,
     targets: Query<(&GlobalTransform, Option<&NpcHealth>)>,
     mut npcs: Query<
@@ -76,7 +75,9 @@ pub fn start_attack_action(
             commands.entity(entity).remove::<ExecutingActionMarker>();
             continue;
         }
-        draw_melee_weapon(&worker, npc.instance_id());
+        port.send(SimRequest::DrawMeleeWeapon {
+            npc: npc.instance_id(),
+        });
         let fai_move = begin_attack_move(
             &mut action,
             npc.instance_id(),
@@ -332,24 +333,6 @@ fn random_side(rng: &mut Mt) -> MeleeAttackKind {
 
 /// Draws the melee weapon of an npc when it has one sheathed, unarmed npcs keep
 /// their fists.
-fn draw_melee_weapon(worker: &ScriptCallWorker, npc: InstanceId) {
-    worker.run(move |script| {
-        let (has_melee, mode) = script.npc_state(npc).map_or((false, None), |npc| {
-            (npc.equipment.melee.is_some(), npc.equipment.weapon_mode)
-        });
-        if !has_melee {
-            debug!("npc({npc}) has no melee weapon, attacking unarmed");
-            return;
-        }
-        if mode == Some(WeaponMode::Melee) {
-            trace!("npc({npc}) melee weapon already drawn");
-            return;
-        }
-        info!("npc({npc}) drawing its melee weapon for the attack");
-        script.draw_weapon(npc, false);
-    });
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

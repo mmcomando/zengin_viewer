@@ -16,7 +16,7 @@ use crate::npc_routines::{
 use crate::resources::{CachedAssetHandles, ZenGinModelComponent};
 use crate::script::state::{BS_LIE, BS_SIT, UseMobChange};
 use crate::script::string_value::StringCanon;
-use crate::script::worker::ScriptCallWorker;
+use crate::sim_port::{SimPort, SimRequest};
 use crate::{
     AnimationController, AnimationEnds, AutoAnimSequencer, DesiredAnimation, SetDesiredAnimation,
     animation_name_from_path,
@@ -228,7 +228,7 @@ pub fn start_use_mob_action(
 pub fn run_use_mob_action(
     mut commands: Commands,
     mob_body_states: Res<MobBodyStates>,
-    worker: Res<ScriptCallWorker>,
+    port: Res<SimPort>,
     files: Res<AnimationFiles>,
     mut handles: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
@@ -437,8 +437,10 @@ pub fn run_use_mob_action(
         }
         let instance = npc.instance_id();
         let on_state_func = choice.on_state_func.clone();
-        worker.run(move |script| {
-            script.call_mob_state_hook(instance, &on_state_func, use_state);
+        port.send(SimRequest::CallMobStateHook {
+            instance,
+            function: on_state_func,
+            state: use_state,
         });
         commands.entity(entity).remove::<ExecutingActionMarker>();
     }

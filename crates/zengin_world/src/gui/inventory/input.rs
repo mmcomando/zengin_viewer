@@ -8,8 +8,8 @@ use crate::gui::GameLog;
 use crate::gui::JournalUiState;
 use crate::gui::StatsUiState;
 use crate::script::async_runtime::ScriptFlowRuntime;
-use crate::script::worker::send_picklock;
-use crate::{GameChest, GameNpc, MobBase, ScriptCallWorker};
+use crate::sim_port::{SimPort, SimRequest};
+use crate::{GameChest, GameNpc, MobBase};
 use dev_util::perf_debug;
 use input_core::{GuiAction, GuiInputMarker, SharedAction, SharedInputMarker};
 
@@ -134,7 +134,7 @@ pub fn handle_lockpick_input(
     action_state: Single<&ActionState<GuiAction>, With<GuiInputMarker>>,
     player_npc: Single<&GameNpc, With<PlayerCharacter>>,
     mut state: ResMut<InventoryUiState>,
-    worker: Res<ScriptCallWorker>,
+    port: Res<SimPort>,
     mut opened: MessageWriter<LockpickOpened>,
 ) {
     let _perf = perf_debug!();
@@ -158,17 +158,17 @@ pub fn handle_lockpick_input(
     let expected = session.sequence.get(session.progress).copied();
     if expected != Some(step) {
         session.progress = 0;
-        send_picklock(&worker, player, false, false);
+        port.send(SimRequest::PicklockResult { player, success: false, broken: false });
         return;
     }
     session.progress += 1;
     let chest = session.chest;
     if session.progress < session.sequence.len() {
-        send_picklock(&worker, player, true, false);
+        port.send(SimRequest::PicklockResult { player, success: true, broken: false });
         return;
     }
     state.lockpick = None;
-    send_picklock(&worker, player, true, true);
+    port.send(SimRequest::PicklockResult { player, success: true, broken: true });
     opened.write(LockpickOpened { chest });
 }
 

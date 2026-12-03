@@ -9402,6 +9402,7 @@ name = "zengin_app"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "input_core",
  "zengin_protocol",
  "zengin_sim",
  "zengin_world",

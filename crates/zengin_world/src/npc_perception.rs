@@ -18,11 +18,10 @@ use crate::NpcScriptStats;
 use crate::STATIC_OBJECT;
 use crate::common::{DEFAULT_SIGHT_RANGE_METERS, to_world_units};
 use crate::instance_index::InstanceIndexUpdated;
-use crate::script::async_runtime::{ScriptFlowRuntime, ScriptRuntimeContext, ScriptTaskId};
+
 use crate::script::bridge::ScriptChangesApplied;
 use crate::script::state::PassivePerception;
 use crate::script::symbol_id::{InstanceId, NpcObjectId};
-use crate::script::worker::{ScriptCallError, ScriptCallWorker};
 use dev_util::perf_debug;
 use zengin_protocol::{PerceptionFacts, Tick};
 
@@ -52,7 +51,7 @@ impl Plugin for NpcPerceptionPlugin {
                 .chain()
                 .after(ScriptChangesApplied)
                 .after(InstanceIndexUpdated)
-                .run_if(resource_exists::<ScriptFlowRuntime>),
+                .run_if(crate::sim_port::sim_port_ready),
         );
     }
 }
@@ -71,23 +70,7 @@ pub struct NpcAutoTalkOptions {
 
 /// Runtime task running the perception loop of an npc.
 #[derive(Component)]
-struct PerceptionFlowMarker(ScriptTaskId);
-
-/// First scan happens a moment after the visual appears, so the routine state
-/// start hook had time to register its perception callbacks.
-const INITIAL_PERCEPTION_DELAY_SECS: f64 = 1.0;
-/// Lower bound of the scan cadence, protects against a zero `Npc_SetPercTime`.
-const MIN_PERCEPTION_INTERVAL_SECS: f32 = 0.1;
-
-/// Deterministic fraction of [`INITIAL_PERCEPTION_DELAY_SECS`] that shifts an
-/// npc's first scan. Npcs given a visual in the same frame would otherwise run
-/// `b_assessplayer` together on every interval tick, and the whole burst would
-/// serialize on the script lock, stalling the ECS bridge systems.
-fn perception_phase(instance: InstanceId) -> f64 {
-    // Odd constant spreads sequential instance ids across the delay.
-    let hash = (instance.value() as u32).wrapping_mul(0x9E37_79B9);
-    f64::from(hash % 1_000) / 1_000.0 * INITIAL_PERCEPTION_DELAY_SECS
-}
+struct PerceptionFlowMarker;
 
 /// Height of the observer eye above the npc root (feet), in meters.
 const NPC_EYE_HEIGHT: f32 = 1.6;
@@ -142,7 +125,7 @@ type SightObserverQuery<'w, 's> = Query<
 /// Publishes a staggered sight-cache update to the sim.
 fn publish_perception_facts(
     spatial_query: SpatialQuery,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<crate::sim_port::SimPort>,
     time: Res<Time>,
     mut cache: ResMut<PerceptionFactsCache>,
     mut cursor: Local<usize>,
@@ -156,9 +139,6 @@ fn publish_perception_facts(
         return;
     }
     *publish_in = 0.0;
-    let Some(runtime) = runtime else {
-        return;
-    };
     let entities: Vec<Entity> = observers.iter().map(|(entity, ..)| entity).collect();
     if entities.is_empty() {
         return;
@@ -176,7 +156,9 @@ fn publish_perception_facts(
     }
     *cursor = (*cursor + budget) % entities.len();
     cache.0.tick = next_tick(cache.0.tick);
-    runtime.publish_perception_facts(cache.0.clone());
+    port.send(crate::sim_port::SimRequest::PublishPerception(
+        cache.0.clone(),
+    ));
 }
 
 /// Rebuilds every active observer's sight set immediately when an event can
@@ -185,7 +167,7 @@ fn refresh_perception_on_events(
     mut requests: MessageReader<VisibilityRefresh>,
     mut broadcasts: MessageReader<PassivePerception>,
     spatial_query: SpatialQuery,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<crate::sim_port::SimPort>,
     mut cache: ResMut<PerceptionFactsCache>,
     observers: SightObserverQuery,
     npcs: SightNpcQuery,
@@ -196,14 +178,13 @@ fn refresh_perception_on_events(
     if !invalidated && !broadcast {
         return;
     }
-    let Some(runtime) = runtime else {
-        return;
-    };
     for (entity, ..) in &observers {
         update_perception_cache(&mut cache.0, entity, &observers, &npcs, &spatial_query);
     }
     cache.0.tick = next_tick(cache.0.tick);
-    runtime.publish_perception_facts(cache.0.clone());
+    port.send(crate::sim_port::SimRequest::PublishPerception(
+        cache.0.clone(),
+    ));
 }
 
 fn update_perception_cache(
@@ -266,7 +247,7 @@ fn compute_seen(
 #[allow(clippy::type_complexity)]
 fn seed_npc_perception_flows(
     mut commands: Commands,
-    worker: Option<Res<ScriptFlowRuntime>>,
+    port: Res<crate::sim_port::SimPort>,
     npcs: Query<
         (Entity, &GameNpc),
         (
@@ -276,29 +257,32 @@ fn seed_npc_perception_flows(
         ),
     >,
 ) {
-    let Some(worker) = worker else {
-        return;
-    };
     for (entity, npc) in &npcs {
-        let id = worker.spawn_task(perception_flow(worker.context(), npc.instance_id()));
-        commands.entity(entity).insert(PerceptionFlowMarker(id));
+        commands.entity(entity).insert(PerceptionFlowMarker);
+        port.send(crate::sim_port::SimRequest::StartPerceptionFlow {
+            instance: npc.instance_id(),
+        });
     }
 }
 
 fn cancel_stale_perception_flows(
     mut removed: RemovedComponents<AnimationController>,
     flows: Query<&PerceptionFlowMarker>,
-    worker: Option<Res<ScriptFlowRuntime>>,
+    npcs: Query<&GameNpc>,
+    port: Res<crate::sim_port::SimPort>,
     mut commands: Commands,
 ) {
-    let Some(worker) = worker else {
-        return;
-    };
     for entity in removed.read() {
-        let Ok(flow) = flows.get(entity) else {
+        if flows.get(entity).is_err() {
+            continue;
+        }
+        let Ok(npc) = npcs.get(entity) else {
+            commands.entity(entity).remove::<PerceptionFlowMarker>();
             continue;
         };
-        worker.cancel_task(flow.0);
+        port.send(crate::sim_port::SimRequest::CancelPerceptionFlow {
+            instance: npc.instance_id(),
+        });
         commands.entity(entity).remove::<PerceptionFlowMarker>();
     }
 }
@@ -308,7 +292,7 @@ fn cancel_stale_perception_flows(
 /// npcs receive broadcasts, matching the engine process policy.
 fn dispatch_passive_perceptions(
     mut changes: MessageReader<PassivePerception>,
-    worker: Res<ScriptCallWorker>,
+    port: Res<crate::sim_port::SimPort>,
     npcs: Query<&GameNpc, (With<AnimationController>, Without<ChildOf>)>,
 ) {
     let _perf = perf_debug!();
@@ -316,61 +300,14 @@ fn dispatch_passive_perceptions(
         return;
     }
     let receivers: Vec<InstanceId> = npcs.iter().map(GameNpc::instance_id).collect();
-    let changes: Vec<PassivePerception> = changes.read().copied().collect();
-    worker.run(move |script| {
-        for change in changes {
-            for receiver in &receivers {
-                if *receiver == change.source {
-                    continue;
-                }
-                script.run_passive_perception(
-                    *receiver,
-                    change.source,
-                    change.other,
-                    change.victim,
-                    change.perception,
-                );
-            }
-        }
-    });
-}
-
-async fn perception_flow(
-    context: ScriptRuntimeContext,
-    instance: InstanceId,
-) -> Result<(), ScriptCallError> {
-    context
-        .sleep_real(INITIAL_PERCEPTION_DELAY_SECS + perception_phase(instance))
-        .await;
-    loop {
-        if !context.is_perceiving(instance) {
-            return Ok(());
-        }
-        let Some(seen) = context.perception_seen(instance) else {
-            context
-                .sleep_real(f64::from(MIN_PERCEPTION_INTERVAL_SECS))
-                .await;
-            continue;
-        };
-        context
-            .worker()
-            .submit(move |script| script.set_perception_seen(instance, seen))
-            .await?;
-        if !context.is_perceiving(instance) {
-            return Ok(());
-        }
-        let interval = context
-            .worker()
-            .submit(move |script| script.perception_interval(instance))
-            .await?;
-        let auto_talk = context.auto_talk();
-        context
-            .worker()
-            .submit(move |script| script.run_perception(instance, auto_talk))
-            .await?;
-        context
-            .sleep_real(f64::from(interval.max(MIN_PERCEPTION_INTERVAL_SECS)))
-            .await;
+    for change in changes.read() {
+        port.send(crate::sim_port::SimRequest::PassivePerception {
+            receivers: receivers.clone(),
+            source: change.source,
+            other: change.other,
+            victim: change.victim,
+            perception: change.perception,
+        });
     }
 }
 

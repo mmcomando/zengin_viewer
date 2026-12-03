@@ -2,11 +2,11 @@ use bevy::log::{info, warn};
 use bevy::prelude::*;
 use leafwing_input_manager::prelude::ActionState;
 
+use crate::DialogUiState;
 use crate::gui::InventoryUiState;
 use crate::gui::StatsUiState;
 use crate::script::journal::RefreshJournalTopics;
-use crate::script::worker::ScriptCallWorker;
-use crate::{DialogUiState, ScriptMessages};
+use crate::sim_port::{SimPort, SimRequest};
 use input_core::{GuiAction, GuiInputMarker, SharedAction, SharedInputMarker};
 
 use super::data::JournalMenuData;
@@ -26,8 +26,7 @@ pub fn toggle_journal(
     mut state: ResMut<JournalUiState>,
     mut pending: ResMut<JournalTopicsPending>,
     menu_data: Res<JournalMenuData>,
-    worker: Option<Res<ScriptCallWorker>>,
-    messages: Res<ScriptMessages>,
+    port: Res<SimPort>,
 ) {
     let _perf = perf_debug!();
     if !action_state.just_pressed(&SharedAction::Journal) {
@@ -48,16 +47,8 @@ pub fn toggle_journal(
         warn!("Journal menu data is unavailable");
         return;
     }
-    let Some(worker) = worker else {
-        return;
-    };
 
-    let sender = messages.refresh_journal_topics.clone();
-    worker.run(move |script| {
-        sender.send(RefreshJournalTopics {
-            topics: script.journal_topics(),
-        });
-    });
+    port.send(SimRequest::RequestJournalTopics);
     pending.0 = true;
 }
 

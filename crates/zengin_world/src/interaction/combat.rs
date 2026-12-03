@@ -21,13 +21,13 @@ use crate::npc_routines::{
 };
 use crate::resources::CachedAssetHandles;
 use crate::save::format::SavedObjectBuilder;
-use crate::script::async_runtime::{NpcEvent, ScriptFlowRuntime};
 use crate::script::manager::AttackKind;
 use crate::script::protocol_bridge::{SimConnection, SimEffects};
 use crate::script::state::ScriptNpcDeath;
 use crate::script::state::WeaponMode;
 use crate::script::symbol_id::InstanceId;
-use crate::script::worker::ScriptCallWorker;
+
+use crate::sim_port::{NpcPortEvent, SimPort, SimRequest};
 use crate::{GameNpc, NpcCorpseMarker, VisibilityRefresh};
 use crate::{NpcHitReaction, play_hit_reaction};
 use dev_util::perf_debug;
@@ -86,12 +86,9 @@ pub fn melee_swing_hit(
     selection: Res<Selection>,
     mut npcs: Query<NpcHitQueryData, Without<PlayerCharacter>>,
     player_npc: Query<&GameNpc, With<PlayerCharacter>>,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<SimPort>,
 ) {
     let _perf = perf_debug!();
-    let Some(runtime) = runtime else {
-        return;
-    };
     for hit in hits.read() {
         // Npc swings are handled by `npc_melee_swing_hit`.
         if !player_npc.contains(hit.shooter) {
@@ -109,13 +106,13 @@ pub fn melee_swing_hit(
         let Ok(player_npc) = player_npc.single() else {
             continue;
         };
-        runtime.forward_damage_event(HitEvent {
+        port.send(SimRequest::ForwardDamage(HitEvent {
             target: npc.instance_id(),
             shooter: player_npc.instance_id(),
             attack: AttackKind::Melee,
             is_player,
             position: global_tr.translation(),
-        });
+        }));
     }
 }
 
@@ -127,12 +124,9 @@ pub fn npc_melee_swing_hit(
     shooters: Query<(&GameNpc, &GlobalTransform, &AttackAction), Without<PlayerCharacter>>,
     mut targets: Query<NpcHitQueryData>,
     transforms: Query<&GlobalTransform>,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<SimPort>,
 ) {
     let _perf = perf_debug!();
-    let Some(runtime) = runtime else {
-        return;
-    };
     for hit in hits.read() {
         let Ok((npc, npc_tr, attack)) = shooters.get(hit.shooter) else {
             // Player swings are handled by `melee_swing_hit`.
@@ -165,13 +159,13 @@ pub fn npc_melee_swing_hit(
             );
             continue;
         };
-        runtime.forward_damage_event(HitEvent {
+        port.send(SimRequest::ForwardDamage(HitEvent {
             target: target_npc.instance_id(),
             shooter: attacker_id,
             attack: AttackKind::Melee,
             is_player,
             position: target_gt.translation(),
-        });
+        }));
     }
 }
 
@@ -303,7 +297,7 @@ pub struct NpcDeathResolved {
 /// Forwards script driven deaths (`Npc_ChangeAttribute` reaching zero hitpoints)
 /// into the regular death flow.
 pub fn script_npc_deaths(
-    worker: Res<ScriptCallWorker>,
+    port: Res<SimPort>,
     index: Res<InstanceIndex>,
     mut deaths_in: MessageReader<ScriptNpcDeath>,
     transforms: Query<&GlobalTransform>,
@@ -314,7 +308,10 @@ pub fn script_npc_deaths(
         let instance_id = death.instance_id;
         let killer = death.killer;
         let Some(&entity) = index.npcs(instance_id).first() else {
-            run_death_state_without_flow(&worker, instance_id, killer);
+            port.send(SimRequest::FinishDeath {
+                instance: instance_id,
+                killer,
+            });
             info!("Npc({}) died without an entity", instance_id.value());
             continue;
         };
@@ -335,8 +332,7 @@ pub fn handle_npc_death(
     mut resolved: MessageWriter<NpcDeathResolved>,
     mut visibility: MessageWriter<VisibilityRefresh>,
     mut selection: ResMut<Selection>,
-    worker: Res<ScriptCallWorker>,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<SimPort>,
     flows: Option<Res<NpcFlowRegistry>>,
     mut commands: Commands,
     mut handled: Local<HashSet<InstanceId>>,
@@ -361,13 +357,17 @@ pub fn handle_npc_death(
         // Run the script death state while the npc still has a position, then
         // clear it: script liveness checks read both flags.
         let killer = death.killer;
-        if flows.as_ref().is_some_and(|flows| flows.contains(npc_id))
-            && let Some(runtime) = runtime.as_deref()
-        {
-            runtime.send_npc_event(npc_id, NpcEvent::Died { killer });
+        if flows.as_ref().is_some_and(|flows| flows.contains(npc_id)) {
+            port.send(SimRequest::SendNpcEvent {
+                instance: npc_id,
+                event: NpcPortEvent::Died { killer },
+            });
         } else {
             // No active visual to own the flow, run the state directly.
-            run_death_state_without_flow(&worker, npc_id, killer);
+            port.send(SimRequest::FinishDeath {
+                instance: npc_id,
+                killer,
+            });
         }
         visibility.write(VisibilityRefresh);
         let position = death.position;
@@ -411,19 +411,6 @@ pub fn handle_npc_death(
             selection.name.clear();
         }
     }
-}
-
-/// Runs the `zs_dead` state on the worker and clears the position and equipped
-/// weapons afterwards, in one operation so liveness checks never observe a
-/// half-dead npc. Used when no npc flow owns the instance.
-fn run_death_state_without_flow(
-    worker: &ScriptCallWorker,
-    npc_id: InstanceId,
-    killer: Option<InstanceId>,
-) {
-    worker.run(move |script| {
-        script.finish_death(npc_id, killer);
-    });
 }
 
 /// Drops the drawn weapon of a dead npc on the ground.

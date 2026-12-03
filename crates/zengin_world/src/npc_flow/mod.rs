@@ -1,8 +1,6 @@
 //! Bridges the per-instance npc flows with the ECS: spawns/cancels flows,
 //! forwards script enqueues and routine state, and executes the flow's actions.
 
-mod flow;
-
 use std::collections::{HashMap, VecDeque};
 
 use bevy::prelude::*;
@@ -13,7 +11,7 @@ use crate::npc_actions::{
     UseItemStateAction, UseMobAction, WaitAction,
 };
 use crate::npc_routines::RoutineEntry;
-use crate::script::async_runtime::{ActionCommand, NpcEvent, ScriptFlowRuntime};
+use crate::script::async_runtime::ActionCommand;
 use crate::script::bridge::ScriptOutputFlush;
 use crate::script::state::{
     AlignToWpChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange, GotoNpcChange,
@@ -22,9 +20,9 @@ use crate::script::state::{
 };
 use crate::script::string_value::StringCanon;
 use crate::script::symbol_id::{FunctionId, InstanceId};
+use crate::sim_port::{NpcPortEvent, SimPort, SimRequest};
 use crate::{AnimationController, DialogUiState, GameNpc, NpcCorpseMarker, PlayerCharacter};
 use dev_util::perf_debug;
-use flow::npc_flow;
 
 /// Upper bound of commands buffered while an instance has no flow.
 const MAX_PENDING_COMMANDS: usize = 8;
@@ -61,9 +59,12 @@ impl NpcFlowRegistry {
     }
 
     /// Delivers a command to the instance's flow, buffering it until one exists.
-    fn route(&mut self, runtime: &ScriptFlowRuntime, instance: InstanceId, command: ActionCommand) {
+    fn route(&mut self, port: &SimPort, instance: InstanceId, command: ActionCommand) {
         if self.flows.contains_key(&instance) {
-            runtime.send_npc_event(instance, NpcEvent::Command(command));
+            port.send(SimRequest::SendNpcEvent {
+                instance,
+                event: NpcPortEvent::Command(command),
+            });
             return;
         }
         let pending = self.pending.entry(instance).or_default();
@@ -90,10 +91,13 @@ pub fn enqueue_npc_goto(world: &mut World, instance: InstanceId, waypoint: Strin
     if !registry.contains(instance) {
         return;
     }
-    let Some(runtime) = world.get_resource::<ScriptFlowRuntime>() else {
+    let Some(port) = world.get_resource::<SimPort>() else {
         return;
     };
-    runtime.send_npc_event(instance, NpcEvent::Command(ActionCommand::Goto(waypoint)));
+    port.send(SimRequest::SendNpcEvent {
+        instance,
+        event: NpcPortEvent::Command(ActionCommand::Goto(waypoint)),
+    });
 }
 
 impl Plugin for NpcFlowPlugin {
@@ -115,7 +119,7 @@ impl Plugin for NpcFlowPlugin {
                 drop_flow_states_on_corpse,
             )
                 .run_if(in_state(crate::AppState::InGame))
-                .run_if(resource_exists::<ScriptFlowRuntime>)
+                .run_if(crate::sim_port::sim_port_ready)
                 .after(crate::script::bridge::ScriptChangesApplied),
         );
     }
@@ -124,7 +128,7 @@ impl Plugin for NpcFlowPlugin {
 #[allow(clippy::type_complexity)]
 fn spawn_npc_flows(
     mut registry: ResMut<NpcFlowRegistry>,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<SimPort>,
     npcs: Query<
         (Entity, &GameNpc, Option<&RoutineEntry>),
         (
@@ -136,18 +140,16 @@ fn spawn_npc_flows(
     >,
 ) {
     let _perf = perf_debug!();
-    let Some(runtime) = runtime else {
-        return;
-    };
     for (entity, npc, entry) in &npcs {
         let instance = npc.instance_id();
         if registry.flows.contains_key(&instance) {
             continue;
         }
-        runtime.spawn_npc_flow(
+        port.send(SimRequest::StartNpcFlow {
             instance,
-            npc_flow(runtime.context(), instance, entity.to_bits()),
-        );
+            entity: entity.to_bits(),
+            entry: entry.map(|entry| entry.0.clone()),
+        });
         registry.flows.insert(
             instance,
             FlowEntry {
@@ -155,16 +157,12 @@ fn spawn_npc_flows(
                 talking: false,
             },
         );
-        runtime.send_npc_event(
-            instance,
-            NpcEvent::Activated {
-                entity: entity.to_bits(),
-                entry: entry.map(|entry| entry.0.clone()),
-            },
-        );
         if let Some(pending) = registry.pending.remove(&instance) {
             for command in pending {
-                runtime.send_npc_event(instance, NpcEvent::Command(command));
+                port.send(SimRequest::SendNpcEvent {
+                    instance,
+                    event: NpcPortEvent::Command(command),
+                });
             }
         }
     }
@@ -172,14 +170,11 @@ fn spawn_npc_flows(
 
 fn cancel_npc_flows(
     mut registry: ResMut<NpcFlowRegistry>,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<SimPort>,
     mut lost_controllers: RemovedComponents<AnimationController>,
     mut despawned: RemovedComponents<GameNpc>,
 ) {
     let _perf = perf_debug!();
-    let Some(runtime) = runtime else {
-        return;
-    };
     // A visual that goes far keeps its instance alive: let the flow run the
     // state's end hook and stop itself.
     for entity in lost_controllers.read() {
@@ -189,7 +184,10 @@ fn cancel_npc_flows(
             .find(|(_, flow)| flow.entity == entity)
             .map(|(instance, _)| *instance);
         if let Some(instance) = instance {
-            runtime.send_npc_event(instance, NpcEvent::Deactivated(entity.to_bits()));
+            port.send(SimRequest::SendNpcEvent {
+                instance,
+                event: NpcPortEvent::Deactivated(entity.to_bits()),
+            });
         }
     }
     // Despawned entities cannot run their end hook, cancel immediately.
@@ -206,25 +204,25 @@ fn cancel_npc_flows(
     for instance in cancelled {
         registry.flows.remove(&instance);
         registry.pending.remove(&instance);
-        runtime.cancel_npc_flow(instance);
+        port.send(SimRequest::CancelNpcFlow { instance });
     }
 }
 
 fn forward_routine_entries(
     registry: Res<NpcFlowRegistry>,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<SimPort>,
     changed: Query<(Entity, &GameNpc, &RoutineEntry), Changed<RoutineEntry>>,
     mut removed: RemovedComponents<RoutineEntry>,
     npcs: Query<&GameNpc>,
 ) {
     let _perf = perf_debug!();
-    let Some(runtime) = runtime else {
-        return;
-    };
     for (entity, npc, entry) in &changed {
         let instance = npc.instance_id();
         if registry.entity(instance) == Some(entity) {
-            runtime.send_npc_event(instance, NpcEvent::RoutineEntry(Some(entry.0.clone())));
+            port.send(SimRequest::SendNpcEvent {
+                instance,
+                event: NpcPortEvent::RoutineEntry(Some(entry.0.clone())),
+            });
         }
     }
     for entity in removed.read() {
@@ -233,7 +231,10 @@ fn forward_routine_entries(
         };
         let instance = npc.instance_id();
         if registry.entity(instance) == Some(entity) {
-            runtime.send_npc_event(instance, NpcEvent::RoutineEntry(None));
+            port.send(SimRequest::SendNpcEvent {
+                instance,
+                event: NpcPortEvent::RoutineEntry(None),
+            });
         }
     }
 }
@@ -241,13 +242,10 @@ fn forward_routine_entries(
 fn forward_talk(
     mut registry: ResMut<NpcFlowRegistry>,
     dialog: Res<DialogUiState>,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<SimPort>,
     entries: Query<&RoutineEntry>,
 ) {
     let _perf = perf_debug!();
-    let Some(runtime) = runtime else {
-        return;
-    };
     let talking = dialog.talking_npc();
     for (instance, entry) in &mut registry.flows {
         let talking_npc = talking == Some(*instance);
@@ -259,18 +257,27 @@ fn forward_talk(
             // The schedule may have moved on while the npc was talking; the
             // entry arrives before the resume so the flow reconciles once.
             let entry = entries.get(entry.entity).ok().map(|entry| entry.0.clone());
-            runtime.send_npc_event(*instance, NpcEvent::RoutineEntry(entry));
-            runtime.send_npc_event(*instance, NpcEvent::Talk(false));
+            port.send(SimRequest::SendNpcEvent {
+                instance: *instance,
+                event: NpcPortEvent::RoutineEntry(entry),
+            });
+            port.send(SimRequest::SendNpcEvent {
+                instance: *instance,
+                event: NpcPortEvent::Talk(false),
+            });
             continue;
         }
-        runtime.send_npc_event(*instance, NpcEvent::Talk(true));
+        port.send(SimRequest::SendNpcEvent {
+            instance: *instance,
+            event: NpcPortEvent::Talk(true),
+        });
     }
 }
 
 #[allow(clippy::too_many_arguments)]
 fn forward_ai_commands(
     mut registry: ResMut<NpcFlowRegistry>,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<SimPort>,
     mut goto: MessageReader<GotoChange>,
     mut goto_fp: MessageReader<GotoFpChange>,
     mut goto_npc: MessageReader<GotoNpcChange>,
@@ -284,17 +291,14 @@ fn forward_ai_commands(
     mut clear: MessageReader<ClearAiQueueChange>,
 ) {
     let _perf = perf_debug!();
-    let Some(runtime) = runtime else {
-        return;
-    };
     // Keep the engine order: a clear drops everything before the enqueues of
     // the same batch are queued.
     for change in clear.read() {
-        registry.route(&runtime, change.instance_id, ActionCommand::ClearQueue);
+        registry.route(&port, change.instance_id, ActionCommand::ClearQueue);
     }
     for change in start_state.read() {
         registry.route(
-            &runtime,
+            &port,
             change.instance_id,
             ActionCommand::StartState {
                 state: change.state,
@@ -303,42 +307,42 @@ fn forward_ai_commands(
         );
     }
     for change in stand_up.read() {
-        registry.route(&runtime, change.instance_id, ActionCommand::StandUp);
+        registry.route(&port, change.instance_id, ActionCommand::StandUp);
     }
     for change in goto.read() {
         registry.route(
-            &runtime,
+            &port,
             change.instance_id,
             ActionCommand::GotoRaw(change.waypoint),
         );
     }
     for change in goto_fp.read() {
         registry.route(
-            &runtime,
+            &port,
             change.instance_id,
             ActionCommand::Goto(change.point_name.clone()),
         );
     }
     for change in goto_npc.read() {
         registry.route(
-            &runtime,
+            &port,
             change.instance_id,
             ActionCommand::GotoNpc(change.target),
         );
     }
     for change in align.read() {
-        registry.route(&runtime, change.instance_id, ActionCommand::AlignToWp);
+        registry.route(&port, change.instance_id, ActionCommand::AlignToWp);
     }
     for change in attack.read() {
         registry.route(
-            &runtime,
+            &port,
             change.instance_id,
             ActionCommand::Attack(change.target),
         );
     }
     for change in use_mob.read() {
         registry.route(
-            &runtime,
+            &port,
             change.instance_id,
             ActionCommand::UseMob {
                 scheme: change.mob_name.clone(),
@@ -348,7 +352,7 @@ fn forward_ai_commands(
     }
     for change in use_item.read() {
         registry.route(
-            &runtime,
+            &port,
             change.instance_id,
             ActionCommand::UseItemState {
                 item: change.item,
@@ -359,7 +363,7 @@ fn forward_ai_commands(
     }
     for change in wait.read() {
         registry.route(
-            &runtime,
+            &port,
             change.instance_id,
             ActionCommand::Wait {
                 milliseconds: change.milliseconds,
@@ -374,12 +378,9 @@ fn handle_npc_flow_commands(
     mut registry: ResMut<NpcFlowRegistry>,
     mut tracker: ResMut<NpcFlowActionTracker>,
     index: Res<InstanceIndex>,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<SimPort>,
 ) {
     let _perf = perf_debug!();
-    let Some(runtime) = runtime else {
-        return;
-    };
     for message in received.read() {
         match &message.0 {
             NpcFlowCommand::StateStarted {
@@ -403,7 +404,10 @@ fn handle_npc_flow_commands(
                 registry.flows.remove(instance);
             }
             NpcFlowCommand::FlushActions { instance, request } => {
-                runtime.send_npc_event(*instance, NpcEvent::ActionsFlushed { request: *request });
+                port.send(SimRequest::SendNpcEvent {
+                    instance: *instance,
+                    event: NpcPortEvent::ActionsFlushed { request: *request },
+                });
             }
             NpcFlowCommand::BeginAction {
                 instance,
@@ -415,7 +419,7 @@ fn handle_npc_flow_commands(
                     &mut tracker,
                     &registry,
                     &index,
-                    &runtime,
+                    &port,
                     *instance,
                     *seq,
                     action,
@@ -436,13 +440,16 @@ fn begin_action(
     tracker: &mut NpcFlowActionTracker,
     registry: &NpcFlowRegistry,
     index: &InstanceIndex,
-    runtime: &ScriptFlowRuntime,
+    port: &SimPort,
     instance: InstanceId,
     seq: u64,
     action: &ActionCommand,
 ) {
     let Some(entity) = registry.entity(instance) else {
-        runtime.send_npc_event(instance, NpcEvent::ActionFinished { seq });
+        port.send(SimRequest::SendNpcEvent {
+            instance,
+            event: NpcPortEvent::ActionFinished { seq },
+        });
         return;
     };
     match action {
@@ -456,7 +463,10 @@ fn begin_action(
         }
         ActionCommand::GotoNpc(target) => {
             let Some(&target) = index.npcs(*target).first() else {
-                runtime.send_npc_event(instance, NpcEvent::ActionFinished { seq });
+                port.send(SimRequest::SendNpcEvent {
+                    instance,
+                    event: NpcPortEvent::ActionFinished { seq },
+                });
                 return;
             };
             commands
@@ -465,7 +475,10 @@ fn begin_action(
         }
         ActionCommand::Attack(target) => {
             let Some(&target) = index.npcs(*target).first() else {
-                runtime.send_npc_event(instance, NpcEvent::ActionFinished { seq });
+                port.send(SimRequest::SendNpcEvent {
+                    instance,
+                    event: NpcPortEvent::ActionFinished { seq },
+                });
                 return;
             };
             commands
@@ -510,7 +523,10 @@ fn begin_action(
         | ActionCommand::StartState { .. }
         | ActionCommand::ClearQueue => {
             warn!("npc flow sent a non-executable action: {action:?}");
-            runtime.send_npc_event(instance, NpcEvent::ActionFinished { seq });
+            port.send(SimRequest::SendNpcEvent {
+                instance,
+                event: NpcPortEvent::ActionFinished { seq },
+            });
             return;
         }
     }
@@ -520,17 +536,17 @@ fn begin_action(
 fn forward_action_finished(
     mut removed: RemovedComponents<ExecutingActionMarker>,
     mut tracker: ResMut<NpcFlowActionTracker>,
-    runtime: Option<Res<ScriptFlowRuntime>>,
+    port: Res<SimPort>,
 ) {
     let _perf = perf_debug!();
-    let Some(runtime) = runtime else {
-        return;
-    };
     for entity in removed.read() {
         let Some((instance, seq)) = tracker.actions.remove(&entity) else {
             continue;
         };
-        runtime.send_npc_event(instance, NpcEvent::ActionFinished { seq });
+        port.send(SimRequest::SendNpcEvent {
+            instance,
+            event: NpcPortEvent::ActionFinished { seq },
+        });
     }
 }
 
