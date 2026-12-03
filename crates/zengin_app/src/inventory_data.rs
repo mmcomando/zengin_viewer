@@ -1,3 +1,6 @@
+//! Inventory window snapshots projected from the script vm, and the chest
+//! stack helpers the loot flow uses.
+
 use zengin_protocol::{InstanceId, ItemObjectId, ItemSymbolId};
 use zengin_world::{InventoryEntry, InventoryOwner, InventoryWindowState};
 
@@ -36,7 +39,7 @@ fn inventory_entry(
 }
 
 /// Snapshots one npc inventory into a window.
-pub fn npc_inventory_window(
+pub(crate) fn npc_inventory_window(
     script: &mut ScriptManager,
     npc: InstanceId,
     title: String,
@@ -81,7 +84,7 @@ pub fn npc_inventory_window(
     )
 }
 
-pub fn chest_inventory_window(
+pub(crate) fn chest_inventory_window(
     script: &mut ScriptManager,
     title: String,
     items: &[(ItemSymbolId, i32)],
@@ -95,7 +98,7 @@ pub fn chest_inventory_window(
 
 /// Corpse contents have no equipped marker: a dead npc's equipment references
 /// no longer mean it wears or wields them.
-pub fn corpse_inventory_window(
+pub(crate) fn corpse_inventory_window(
     script: &mut ScriptManager,
     npc: InstanceId,
     title: String,
@@ -171,7 +174,7 @@ fn sort_inventory_items(items: &mut [InventoryEntry]) {
 
 /// Gold item used for payments: the known currency instance, falling back to
 /// an inventory stack whose symbol name looks like gold.
-pub fn resolve_gold_item(
+pub(crate) fn resolve_gold_item(
     script: &mut ScriptManager,
     player: InstanceId,
     trader: InstanceId,
@@ -194,7 +197,7 @@ pub fn resolve_gold_item(
     None
 }
 
-pub fn chest_remove_item(
+pub(crate) fn chest_remove_item(
     items: &mut Vec<(ItemSymbolId, i32)>,
     item: ItemSymbolId,
     count: i32,
@@ -210,7 +213,7 @@ pub fn chest_remove_item(
     removed
 }
 
-pub fn chest_add_item(items: &mut Vec<(ItemSymbolId, i32)>, item: ItemSymbolId, count: i32) {
+pub(crate) fn chest_add_item(items: &mut Vec<(ItemSymbolId, i32)>, item: ItemSymbolId, count: i32) {
     if let Some(entry) = items.iter_mut().find(|(entry, _)| *entry == item) {
         entry.1 += count;
         return;

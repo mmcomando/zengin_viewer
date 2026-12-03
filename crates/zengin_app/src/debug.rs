@@ -5,7 +5,7 @@ use zengin_protocol::{InstanceId, JournalSection, JournalStatus};
 
 use crate::script::manager::{ScriptManager, TALENT_PICKLOCK};
 
-/// Hardcoded test items granted by [`give_test_items`]: one weapon of each
+/// Hardcoded test items granted by [`grant_test_items`]: one weapon of each
 /// kind, ammo, gold and a few extras worth testing with.
 const TEST_ITEMS: &[(&str, i32)] = &[
     ("ITMW_1H_MIL_SWORD", 1),
@@ -76,7 +76,7 @@ const TEST_JOURNAL: &[(&str, JournalSection, JournalStatus, &[&str])] = &[
 /// Seeds [`TEST_JOURNAL`] into the journal, returning the number of topics it
 /// contains. Topics that already exist are left untouched, so seeding again
 /// does not duplicate their entries.
-pub fn seed_test_journal(script: &mut ScriptManager) -> usize {
+pub(crate) fn seed_test_journal(script: &mut ScriptManager) -> usize {
     let journal = script.journal_mut();
     for (name, section, status, entries) in TEST_JOURNAL {
         if !journal.create_topic((*name).to_string(), *section) {
@@ -93,7 +93,7 @@ pub fn seed_test_journal(script: &mut ScriptManager) -> usize {
 /// Grants the hardcoded [`TEST_ITEMS`] to the player, for testing combat and the
 /// inventory UI without having to pick things up first. Returns one log line per
 /// granted stack.
-pub fn grant_test_items(script: &mut ScriptManager, player_id: InstanceId) -> Vec<String> {
+pub(crate) fn grant_test_items(script: &mut ScriptManager, player_id: InstanceId) -> Vec<String> {
     let mut lines: Vec<String> = Vec::new();
     for (item_name, count) in TEST_ITEMS {
         let Some(item) = grant_test_item(script, player_id, item_name, *count) else {
