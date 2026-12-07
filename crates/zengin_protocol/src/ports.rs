@@ -1,13 +1,12 @@
 //! Typed channel endpoints.
 //!
 //! Direction is enforced by the type: an `EffectSender` can only send
-//! `SimEffect`, an `EventSender` can only send `SimEvent`, and a
-//! `ControlSender` can only send `SimControl`. The inner sender is private so
-//! callers cannot bypass the wrapper.
+//! `SimEffect`, and a `ControlSender` can only send `SimControl`. The inner
+//! sender is private so callers cannot bypass the wrapper.
 
 use std::sync::mpsc::{self, Receiver, SendError, Sender, TryRecvError};
 
-use crate::{SimControl, SimEffect, SimEvent};
+use crate::{SimControl, SimEffect};
 
 /// Sending half of the sim -> world effect stream.
 #[derive(Clone)]
@@ -40,39 +39,6 @@ impl EffectReceiver {
 pub fn effect_channel() -> (EffectSender, EffectReceiver) {
     let (sender, receiver) = mpsc::channel();
     (EffectSender(sender), EffectReceiver(receiver))
-}
-
-/// Sending half of the world -> sim event stream.
-#[derive(Clone)]
-pub struct EventSender(Sender<SimEvent>);
-
-impl EventSender {
-    /// Queues one event.
-    pub fn send(&self, event: SimEvent) -> Result<(), SendError<SimEvent>> {
-        self.0.send(event)
-    }
-}
-
-/// Receiving half of the world -> sim event stream.
-pub struct EventReceiver(Receiver<SimEvent>);
-
-impl EventReceiver {
-    /// Receives one event without blocking, `Empty` when none is queued.
-    pub fn try_recv(&self) -> Result<SimEvent, TryRecvError> {
-        self.0.try_recv()
-    }
-
-    /// Blocks until an event is available or the sender is dropped.
-    pub fn recv(&self) -> Result<SimEvent, mpsc::RecvError> {
-        self.0.recv()
-    }
-}
-
-/// Creates the event stream.
-#[must_use]
-pub fn event_channel() -> (EventSender, EventReceiver) {
-    let (sender, receiver) = mpsc::channel();
-    (EventSender(sender), EventReceiver(receiver))
 }
 
 /// Sending half of the app -> sim control stream.
@@ -129,20 +95,20 @@ mod tests {
     }
 
     #[test]
-    fn event_and_control_channels_are_separate() {
-        let (events, event_receiver) = event_channel();
+    fn effect_and_control_channels_are_separate() {
+        let (effect, effect_receiver) = effect_channel();
         let (control, control_receiver) = control_channel();
-        events
-            .send(SimEvent::WorldRestart {
-                epoch: crate::Epoch::next(crate::Epoch::FIRST),
+        effect
+            .send(SimEffect::CloseDialog {
+                npc: InstanceId::first(),
             })
-            .expect("send event");
+            .expect("send effect");
         control
             .send(SimControl::RestartWorld)
             .expect("send control");
         assert!(matches!(
-            event_receiver.try_recv(),
-            Ok(SimEvent::WorldRestart { .. })
+            effect_receiver.try_recv(),
+            Ok(SimEffect::CloseDialog { .. })
         ));
         assert!(matches!(
             control_receiver.try_recv(),

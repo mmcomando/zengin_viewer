@@ -731,7 +731,7 @@ fn debug_snapshot(script: &mut ScriptManager, instance: InstanceId) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use zengin_protocol::{control_channel, effect_channel, event_channel};
+    use zengin_protocol::{control_channel, effect_channel};
 
     #[derive(Resource, Default)]
     struct SeenTimes(Vec<SetGameTime>);
@@ -746,9 +746,8 @@ mod tests {
         app.init_resource::<SeenTimes>();
         app.insert_resource(ScriptControlInbox::new(receiver));
         let (effects_out, effects_in) = effect_channel();
-        let (events, _events_in) = event_channel();
         let (control, _control_in) = control_channel();
-        app.insert_resource(SimConnection::new(effects_out, effects_in, events, control));
+        app.insert_resource(SimConnection::new(effects_out, effects_in, control));
         app
     }
 

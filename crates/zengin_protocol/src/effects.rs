@@ -286,7 +286,7 @@ pub struct MobSnapshot {
 
 /// Privileged/bulk commands from the app to the sim.
 ///
-/// Gameplay uses `SimEvent` and `SimEffect`; load, save, restart and debug
+/// Gameplay uses `SimEffect`; load, save, restart and debug
 /// operations use this control stream.
 #[derive(Debug, Clone)]
 pub enum SimControl {

@@ -181,8 +181,7 @@ pub use crate::npc_routines::{
 };
 pub use crate::resources::{DYNAMIC_OBJECT, STATIC_OBJECT, ZenGinModelComponentLoaded};
 pub use crate::sim_bridge::{
-    ScriptChangesApplied, ScriptOutputFlush, SimConnection, SimEffects, SimEvents,
-    forward_sim_events, pump_sim_effects,
+    ScriptChangesApplied, ScriptOutputFlush, SimConnection, SimEffects, pump_sim_effects,
 };
 pub use crate::sim_port::{
     ChestAccess, ChestAccessChannel, ChestAccessRequest, ChestAccessResult, DialogPortEvent,

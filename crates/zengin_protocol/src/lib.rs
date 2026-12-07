@@ -2,9 +2,9 @@
 #![warn(missing_docs)]
 //! Shared contract between the simulation layer and the ECS world.
 //!
-//! This crate is data only: IDs, time, world facts, events, effects, read
-//! models and typed channel endpoints. It must not depend on Bevy, wasmtime or
-//! either side of the boundary.
+//! This crate is data only: IDs, time, world facts, effects, read models and
+//! typed channel endpoints. It must not depend on Bevy, wasmtime or either
+//! side of the boundary.
 //!
 //! Modules are private; every public item is re-exported at the crate root, so
 //! each symbol has exactly one public path (`zengin_protocol::SimEffect`, not
@@ -39,19 +39,16 @@ pub use effects::{
     DamageOutcome, ItemSpawnFacts, ItemVisual, MobBodyState, MobRoutine, MobSnapshot,
     MobUseOutcome, NpcSpawnFacts, NpcSpawnRoutine, PlayerSpawnFacts, SimControl, SimEffect,
 };
-pub use events::{ActionResult, DialogEvent, HitEvent, SimEvent};
-pub use facts::{
-    GameTimeFacts, InteractionFacts, NpcFacts, PerceptionFacts, PlayerFacts, WorldFacts,
-};
+pub use events::HitEvent;
+pub use facts::PerceptionFacts;
 pub use input::ScriptInputAction;
 pub use items::ItemDisplayData;
 pub use journal::{JournalAction, JournalSection, JournalStatus, JournalTopic};
 pub use models::{DialogModel, DialogOption};
 pub use ports::{
-    ControlReceiver, ControlSender, EffectReceiver, EffectSender, EventReceiver, EventSender,
-    control_channel, effect_channel, event_channel,
+    ControlReceiver, ControlSender, EffectReceiver, EffectSender, control_channel, effect_channel,
 };
 pub use routine::{RoutineEntry, TALENTS_MAX};
 pub use text::{ShowString, StringCanon};
-pub use time::{ActionSeq, Epoch, Tick};
+pub use time::{ActionSeq, Tick};
 pub use weapons::{WeaponClass, WeaponKind, WeaponMode};

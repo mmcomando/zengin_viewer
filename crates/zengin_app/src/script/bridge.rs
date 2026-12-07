@@ -55,9 +55,8 @@ impl Plugin for ScriptBridgePlugin {
         // `add_external_message` would orphan this sender.
         let spawn_objects = app.world().resource::<WorldSpawnMessages>().objects.clone();
         let (effects_out, effects_in) = zengin_protocol::effect_channel();
-        let (events, _events_in) = zengin_protocol::event_channel();
         let (control, control_in) = zengin_protocol::control_channel();
-        app.insert_resource(SimConnection::new(effects_out, effects_in, events, control));
+        app.insert_resource(SimConnection::new(effects_out, effects_in, control));
         app.insert_resource(ScriptControlInbox::new(control_in));
         app.add_systems(First, handle_sim_control);
         app.add_message::<SimEffects>();
