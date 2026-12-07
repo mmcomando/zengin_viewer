@@ -18,7 +18,6 @@ mod dialog;
 mod effects;
 mod events;
 mod facts;
-mod ids;
 mod input;
 mod items;
 mod journal;
@@ -34,6 +33,10 @@ pub use body::{
     BS_FLAG_FREEHANDS, BS_FLAG_INTERRUPTABLE, BS_ITEMINTERACT, BS_LIE, BS_SIT, BS_STAND,
 };
 pub use combat::AttackKind;
+pub use daedalus_typed::ids::{
+    FunctionId, InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, NpcSymbolId, StringId,
+    SymbolId,
+};
 pub use debug::DebugCommand;
 pub use dialog::{DialogChoice, DialogExecuted, DialogLine, DialogRoot};
 pub use effects::{
@@ -43,10 +46,6 @@ pub use effects::{
 pub use events::{ActionResult, DialogEvent, HitEvent, SimEvent};
 pub use facts::{
     GameTimeFacts, InteractionFacts, NpcFacts, PerceptionFacts, PlayerFacts, WorldFacts,
-};
-pub use ids::{
-    FunctionId, InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, NpcSymbolId, StringId,
-    SymbolId,
 };
 pub use input::ScriptInputAction;
 pub use items::ItemDisplayData;

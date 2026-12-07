@@ -1,5 +1,5 @@
 use super::*;
-use crate::symbol_id::ItemSymbolId;
+use crate::ItemSymbolId;
 
 impl mmcomando::zengine_scripts::mob_scripts::Host for ImportCallState {
     fake_impl!(mob_createitems(_0, _1, _2));

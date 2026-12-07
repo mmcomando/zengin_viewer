@@ -15,7 +15,6 @@ pub struct ScriptSignals {
     close_dialog: Arc<AtomicBool>,
 }
 
-#[allow(missing_docs, reason = "the accessors name their flag")]
 impl ScriptSignals {
     pub fn mark_npc_changed(&self) {
         self.npc_changed.store(true, Ordering::Release);

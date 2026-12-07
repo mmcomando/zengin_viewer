@@ -1,5 +1,5 @@
 use super::*;
-use crate::symbol_id::{ItemObjectId, NpcObjectId};
+use crate::{ItemObjectId, NpcObjectId};
 
 impl crate::manager::ScriptManager {
     pub fn npc_data(&self, instance: u32) -> Option<Npc> {

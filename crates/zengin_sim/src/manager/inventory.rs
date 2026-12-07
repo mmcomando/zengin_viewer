@@ -1,7 +1,7 @@
 use tracing::{debug, info, trace, warn};
 
 use crate::state::{ITEM_MAINFLAG_ARMOR, WeaponKind, WeaponMode};
-use crate::symbol_id::{InstanceId, ItemObjectId};
+use crate::{InstanceId, ItemObjectId};
 
 impl super::ScriptManager {
     pub fn add_inventory(&mut self, npc: InstanceId, item: InstanceId, count: i32) {

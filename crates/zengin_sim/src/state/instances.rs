@@ -7,7 +7,7 @@ pub use zengin_protocol::{DialogChoice, DialogRoot};
 
 use super::weapons::WeaponMode;
 use crate::inventory::Inventory;
-use crate::symbol_id::{FunctionId, InstanceId, ItemObjectId, StringId};
+use crate::{FunctionId, InstanceId, ItemObjectId, StringId};
 /// One routine window of an npc.
 pub use zengin_protocol::RoutineEntry;
 

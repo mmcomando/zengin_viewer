@@ -13,11 +13,11 @@ use tracing::info;
 use crate::snapshot::{SavedBinding, SavedGuildAttitude, SavedValues, ScriptSnapshot};
 use crate::{ItemHandle, NpcHandle};
 
+use crate::InstanceId;
 use crate::journal::JournalManager;
 use crate::state::{
     CombatRandom, ItemRuntime, LoadedState, NpcRuntime, PendingChanges, ScriptRandom,
 };
-use crate::symbol_id::InstanceId;
 
 impl super::ScriptManager {
     /// Snapshot of every piece of script state that is persisted across a save.
@@ -348,7 +348,7 @@ impl super::ScriptManager {
     fn restore_npc_runtimes(&mut self, saved: &[(InstanceId, NpcRuntime)]) {
         let data = self.store.data_mut();
         for (instance, saved) in saved {
-            let Some(instance) = crate::symbol_id::NpcObjectId::from_instance(*instance) else {
+            let Some(instance) = crate::NpcObjectId::from_instance(*instance) else {
                 continue;
             };
             let runtime = data

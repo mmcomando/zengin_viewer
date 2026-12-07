@@ -1,5 +1,5 @@
 use super::*;
-use crate::symbol_id::ItemSymbolId;
+use crate::ItemSymbolId;
 
 impl ImportCallState {
     /// Nearest free mob with `scheme` within [`MOB_SEARCH_RADIUS`] of the npc,

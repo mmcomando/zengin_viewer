@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::symbol_id::ItemObjectId;
+use crate::ItemObjectId;
 
 /// Items owned by one npc, keyed by the item type object.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]

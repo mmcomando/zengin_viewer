@@ -1,5 +1,5 @@
 use super::*;
-use crate::symbol_id::ItemObjectId;
+use crate::ItemObjectId;
 
 impl crate::manager::ScriptManager {
     /// Display name of an npc from its `C_NPC` `name` member, `None` when the

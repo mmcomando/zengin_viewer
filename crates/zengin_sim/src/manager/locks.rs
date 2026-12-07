@@ -3,7 +3,7 @@
 use tracing::warn;
 
 use super::ScriptManager;
-use crate::symbol_id::InstanceId;
+use crate::InstanceId;
 
 /// Talent slot `NPC_TALENT_PICKLOCK` of the Gothic 2 script constants.
 pub const TALENT_PICKLOCK: i32 = 5;

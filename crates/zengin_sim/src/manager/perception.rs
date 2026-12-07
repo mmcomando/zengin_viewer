@@ -6,9 +6,9 @@ use std::collections::HashSet;
 use tracing::warn;
 
 use super::ScriptManager;
-use crate::units::to_world_units;
 use crate::state::{NpcCheckInfo, PERC_ASSESSDAMAGE, PERC_ASSESSENEMY, PERC_ASSESSPLAYER};
-use crate::symbol_id::{FunctionId, InstanceId};
+use crate::units::to_world_units;
+use crate::{FunctionId, InstanceId};
 
 /// Scan cadence before a state calls `Npc_SetPercTime`, matching the engine
 /// constructor default of five seconds.

@@ -18,15 +18,14 @@ use zengin_protocol::{
 
 use crate::debug::{grant_debug_equipment, grant_test_items, seed_test_journal};
 use crate::script::async_runtime::{ActionCommand, NpcEvent, ScriptFlowRuntime};
+use crate::script::bevy_messages::ScriptMessages;
 use crate::script::component::ScriptResource;
-use crate::script::state::{
-    PrintLine, RoutineEntry, ScriptFreePoint, ScriptMessages, ScriptMob, SetGameTime, UseMobChange,
-    WeaponKind,
-};
 use zengin_protocol::InstanceId;
 use zengin_sim::ScriptSnapshot;
 use zengin_sim::StringCanon;
 use zengin_sim::manager::ScriptManager;
+use zengin_sim::state::{RoutineEntry, ScriptFreePoint, ScriptMob, WeaponKind};
+use zengin_world::messages::{PrintLine, SetGameTime, UseMobChange};
 use zengin_world::{NpcFlowRegistry, SavedObjectBuilder, SimConnection, SpawnFromSavedObject};
 
 /// Receiving half of the app -> sim control stream.

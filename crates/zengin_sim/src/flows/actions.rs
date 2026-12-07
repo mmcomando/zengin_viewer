@@ -2,8 +2,8 @@
 
 use std::collections::VecDeque;
 
-use crate::string_value::StringCanon;
-use crate::symbol_id::{FunctionId, InstanceId};
+use crate::StringCanon;
+use crate::{FunctionId, InstanceId};
 
 /// Upper bound of queued actions, including the action at the front.
 const MAX_QUEUED_ACTIONS: usize = 8;
@@ -124,11 +124,7 @@ impl ActionQueue {
     }
 
     /// A repeated `AI_StartState` for the same state is a no-op.
-    pub fn push_start_state(
-        &mut self,
-        state: FunctionId,
-        other: Option<InstanceId>,
-    ) -> bool {
+    pub fn push_start_state(&mut self, state: FunctionId, other: Option<InstanceId>) -> bool {
         if self.actions.iter().any(
             |action| matches!(action, QueuedAction::StartState { state: queued, .. } if *queued == state),
         ) {

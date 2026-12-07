@@ -3,7 +3,7 @@ use std::sync::PoisonError;
 use daedalus_typed::{TypedInstance, TypedRegistry};
 
 use super::ImportCallState;
-use crate::symbol_id::{InstanceId, ItemObjectId};
+use crate::{InstanceId, ItemObjectId};
 
 impl ImportCallState {
     /// Equips `armor` on the npc, adding its `C_Item.protection` to the npc's

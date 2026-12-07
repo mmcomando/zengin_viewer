@@ -1,8 +1,8 @@
 //! Script-side mirror of the way-net freepoints and their occupancy.
 
 use super::ScriptManager;
+use crate::InstanceId;
 use crate::state::ScriptFreePoint;
-use crate::symbol_id::InstanceId;
 
 impl ScriptManager {
     /// Replaces the freepoint table.

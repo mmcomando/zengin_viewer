@@ -1,8 +1,8 @@
 //! Perception flow: periodically feeds the seen set into the script runtime and
 //! runs the npc perception callback.
 
+use crate::InstanceId;
 use crate::async_runtime::ScriptRuntimeContext;
-use crate::symbol_id::InstanceId;
 use crate::worker::ScriptCallError;
 
 /// First scan happens a moment after the visual appears, so the routine state

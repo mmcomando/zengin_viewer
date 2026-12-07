@@ -22,11 +22,11 @@ mod script;
 
 use flows::{PerceptionFlows, apply_sim_request};
 use script::async_runtime::ScriptFlowRuntime;
+use script::bevy_messages::ScriptMessages;
 use script::bridge::ScriptBridgePlugin;
 use script::component::GothicScriptsPlugin;
 use script::menu::MenuScriptResource;
 use script::runtime_systems::ScriptRuntimePlugin;
-use script::state::ScriptMessages;
 use script::worker::ScriptCallWorker;
 
 pub use script::component::ScriptSymbolName;

@@ -6,10 +6,10 @@ use glam::Vec3;
 use crate::journal::{JournalManager, JournalTopic};
 use crate::output::ScriptOutputHandle;
 use crate::state::{
-    PendingChapterIntro, DialogLine, ItemRuntime, LoadedState, NpcRuntime, PendingChanges,
+    DialogLine, ItemRuntime, LoadedState, NpcRuntime, PendingChanges, PendingChapterIntro,
     RoutineExchange, ScriptClock,
 };
-use crate::symbol_id::{InstanceId, NpcObjectId};
+use crate::{InstanceId, NpcObjectId};
 
 impl super::ScriptManager {
     pub fn get_loaded_state(&self) -> &LoadedState {

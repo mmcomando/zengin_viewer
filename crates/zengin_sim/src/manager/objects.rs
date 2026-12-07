@@ -1,7 +1,7 @@
 use tracing::warn;
 
 use super::*;
-use crate::symbol_id::{FunctionId, InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, SymbolId};
+use crate::{FunctionId, InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, SymbolId};
 
 impl ScriptManager {
     /// Source instance symbol of an object, or the symbol itself when the

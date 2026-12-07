@@ -1,5 +1,5 @@
 use crate::state::RoutineEntry;
-use crate::symbol_id::{FunctionId, InstanceId};
+use crate::{FunctionId, InstanceId};
 
 /// Opaque entity token carried by flow events; the world maps it to its own
 /// entity type.

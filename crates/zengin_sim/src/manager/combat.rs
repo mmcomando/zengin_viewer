@@ -6,7 +6,7 @@ use daedalus_typed::{
 };
 
 use crate::state::WeaponMode;
-use crate::symbol_id::{InstanceId, ItemObjectId};
+use crate::{InstanceId, ItemObjectId};
 
 use super::ScriptManager;
 

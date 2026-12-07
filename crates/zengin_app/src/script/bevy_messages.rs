@@ -11,19 +11,18 @@ use dev_util::external_messages::ExternalMessageSender;
 use zengin_sim::ScriptSignals;
 
 use super::messages::JournalChange;
-use zengin_world::messages::RefreshJournalTopics;
-
-use super::state::{
+use zengin_world::SpawnFromSavedObject;
+use zengin_world::messages::{
     AlignToWpChange, AnimationChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange,
     GotoNpcChange, InventoryGain, NpcFlowMessage, OverlayChange, PassivePerception, PrintLine,
-    ProcessInfosChange, ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange,
-    StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
+    ProcessInfosChange, RefreshJournalTopics, ScreenMessage, ScriptNpcDeath, ScriptSound,
+    SetGameTime, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange,
+    UseMobChange, WaitChange,
 };
-use zengin_world::SpawnFromSavedObject;
 
-/// Queues of the changes the script produces for the ECS. They live outside
-/// [`PendingChanges`](super::state::PendingChanges) because a world restart
-/// resets that wholesale while the sends must keep working.
+/// Queues of the changes the script produces for the ECS. They live alongside
+/// the sim state rather than inside it, because a world restart resets that
+/// state wholesale while the sends must keep working.
 #[derive(Clone, Default, Resource)]
 pub struct ScriptMessages {
     /// `AI_AlignToWP` requests produced by the script.

@@ -4,15 +4,14 @@
 //! It never touches the ECS; it submits script calls to the worker, exchanges
 //! events with the bridge and asks the ECS to execute one action at a time.
 
-
 use tracing::{debug, warn};
 
+use crate::NpcFlowCommand;
+use crate::StringCanon;
 use crate::async_runtime::{ActionCommand, NpcEvent, NpcWake, ScriptRuntimeContext};
 use crate::state::{RoutineEntry, RoutineFunctions};
-use crate::NpcFlowCommand;
-use crate::string_value::StringCanon;
-use crate::symbol_id::{FunctionId, InstanceId, StringId};
 use crate::worker::ScriptCallError;
+use crate::{FunctionId, InstanceId, StringId};
 
 use super::actions::{ActionQueue, QueuedAction};
 
@@ -244,13 +243,11 @@ impl NpcFlow {
         };
         let seq = self.next_seq;
         self.next_seq += 1;
-        context.send_output(crate::ScriptOutput::NpcFlow(
-            NpcFlowCommand::BeginAction {
-                instance: self.instance,
-                seq,
-                action: command,
-            },
-        ));
+        context.send_output(crate::ScriptOutput::NpcFlow(NpcFlowCommand::BeginAction {
+            instance: self.instance,
+            seq,
+            action: command,
+        }));
         self.executing = Some((seq, action));
         Ok(())
     }
@@ -376,12 +373,10 @@ impl NpcFlow {
         let Some((seq, _)) = self.executing.take() else {
             return;
         };
-        context.send_output(crate::ScriptOutput::NpcFlow(
-            NpcFlowCommand::CancelAction {
-                instance: self.instance,
-                seq,
-            },
-        ));
+        context.send_output(crate::ScriptOutput::NpcFlow(NpcFlowCommand::CancelAction {
+            instance: self.instance,
+            seq,
+        }));
     }
 
     async fn reconcile_entry(
@@ -630,21 +625,19 @@ impl NpcFlow {
             })
             .await?;
         self.running = None;
-        context.send_output(crate::ScriptOutput::NpcFlow(
-            NpcFlowCommand::StateEnded { instance },
-        ));
-        context.send_output(crate::ScriptOutput::NpcFlow(
-            NpcFlowCommand::FlowStopped { instance },
-        ));
+        context.send_output(crate::ScriptOutput::NpcFlow(NpcFlowCommand::StateEnded {
+            instance,
+        }));
+        context.send_output(crate::ScriptOutput::NpcFlow(NpcFlowCommand::FlowStopped {
+            instance,
+        }));
         Ok(())
     }
 
     fn send_state_ended(&self, context: &ScriptRuntimeContext) {
-        context.send_output(crate::ScriptOutput::NpcFlow(
-            NpcFlowCommand::StateEnded {
-                instance: self.instance,
-            },
-        ));
+        context.send_output(crate::ScriptOutput::NpcFlow(NpcFlowCommand::StateEnded {
+            instance: self.instance,
+        }));
     }
 
     /// Asks the ECS to forward the requests produced by the last script call and
@@ -653,12 +646,10 @@ impl NpcFlow {
         self.next_flush += 1;
         let request = self.next_flush;
         self.awaiting_flush = Some(request);
-        context.send_output(crate::ScriptOutput::NpcFlow(
-            NpcFlowCommand::FlushActions {
-                instance: self.instance,
-                request,
-            },
-        ));
+        context.send_output(crate::ScriptOutput::NpcFlow(NpcFlowCommand::FlushActions {
+            instance: self.instance,
+            request,
+        }));
     }
 
     fn after_start(&mut self, context: &ScriptRuntimeContext) {
@@ -667,13 +658,11 @@ impl NpcFlow {
         };
         let ai_state = running.ai_state;
         let state = running.functions.start;
-        context.send_output(crate::ScriptOutput::NpcFlow(
-            NpcFlowCommand::StateStarted {
-                instance: self.instance,
-                ai_state,
-                state,
-            },
-        ));
+        context.send_output(crate::ScriptOutput::NpcFlow(NpcFlowCommand::StateStarted {
+            instance: self.instance,
+            ai_state,
+            state,
+        }));
         self.flush_actions(context);
     }
 }

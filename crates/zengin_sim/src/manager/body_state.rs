@@ -1,8 +1,8 @@
 //! Body state queries and overrides driven by mob interaction.
 
 use super::ScriptManager;
+use crate::InstanceId;
 use crate::state::{MobSchemeLists, body_state_for_scheme};
-use crate::symbol_id::InstanceId;
 
 impl ScriptManager {
     /// Body-state scheme lists of the loaded scripts, falling back to the engine

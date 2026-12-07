@@ -1,8 +1,8 @@
 //! Per-frame debug statistics of host-initiated script function calls.
 
+use super::FunctionId;
 #[cfg(feature = "debug_perf")]
 use super::state::SymbolTable;
-use super::symbol_id::FunctionId;
 #[cfg(feature = "debug_perf")]
 use std::collections::HashMap;
 #[cfg(feature = "debug_perf")]

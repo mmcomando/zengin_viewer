@@ -10,5 +10,4 @@ pub(crate) mod menu;
 pub(crate) mod messages;
 pub(crate) mod output;
 pub(crate) mod runtime_systems;
-pub(crate) mod state;
 pub(crate) mod worker;

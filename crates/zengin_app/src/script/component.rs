@@ -1,7 +1,6 @@
 use crate::fight_ai::load_fight_ai_tables;
 use crate::script::async_runtime::ScriptFlowRuntime;
 use crate::script::output::{ScriptOutputHandle, ScriptOutputResource};
-use crate::script::state::ScriptClock;
 use crate::script::worker::ScriptCallWorker;
 use bevy::ecs::resource::Resource;
 use bevy::log::info;
@@ -10,6 +9,7 @@ use dev_util::perf_debug;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use zengin_sim::NpcHandle;
 use zengin_sim::manager::{ScriptManager, wasm_cache_path};
+use zengin_sim::state::ScriptClock;
 use zengin_world::{AppState, SimConnection};
 use zengin_world::{
     GameNpc, GameScriptLoaded, GameScriptReadyMarker, VisibilityRefresh, gothic_dat_path,

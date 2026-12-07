@@ -17,7 +17,7 @@ use std::thread::{self, JoinHandle};
 use tracing::{error, warn};
 
 use crate::manager::ScriptManager;
-use crate::symbol_id::{FunctionId, InstanceId};
+use crate::{FunctionId, InstanceId};
 
 /// A script function to run on the worker thread.
 #[derive(Debug, Clone)]

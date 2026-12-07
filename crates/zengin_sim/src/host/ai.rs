@@ -1,5 +1,5 @@
 use super::*;
-use crate::symbol_id::ItemObjectId;
+use crate::ItemObjectId;
 
 impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
     fn ai_playani(&mut self, npc_index: i32, ani_id: i32) {

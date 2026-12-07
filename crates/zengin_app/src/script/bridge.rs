@@ -7,26 +7,30 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 
+use crate::script::bevy_messages::ScriptMessages;
 use crate::script::component::{ScriptResource, ScriptSymbolName};
 use crate::script::control::{ScriptControlInbox, handle_sim_control};
-use crate::script::messages::JournalChange;
-use crate::script::output::{BevyScriptOutput, ScriptOutputHandle, ScriptOutputResource};
-use crate::script::state::{
-    AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
-    EquipmentHandles, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, ItemChanged,
-    ItemEntitiesChanged, NpcChanged, NpcEntitiesChanged, NpcFlowMessage, OverlayChange,
-    OverlayRequest, PassivePerception, PrintLine, ProcessInfosChange, ScreenMessage,
-    ScriptMessages, ScriptNpcDeath, ScriptSignals, ScriptSound, SetGameTime, StandUpChange,
-    StartStateChange, SvmLine, TALENTS_MAX, TurnToNpcChange, UseItemStateChange, UseMobChange,
-    WaitChange, WeaponClass, WeaponKind, WeaponMode,
+use crate::script::messages::{
+    EquipmentHandles, ItemChanged, ItemEntitiesChanged, JournalChange, NpcChanged,
+    NpcEntitiesChanged,
 };
+use crate::script::output::{BevyScriptOutput, ScriptOutputHandle, ScriptOutputResource};
 use crate::script::worker::ScriptCallWorker;
 use dev_util::external_messages::{ExternalMessageAppExt, pump_external_messages};
 use dev_util::perf_debug;
 use dev_util::warn_once;
 use zengin_protocol::InstanceId;
+use zengin_sim::state::{
+    OverlayRequest, ScriptSignals, TALENTS_MAX, WeaponClass, WeaponKind, WeaponMode,
+};
 use zengin_sim::{ItemHandle, JournalAction, JournalSection, JournalStatus, NpcHandle};
-use zengin_world::messages::RefreshJournalTopics;
+use zengin_world::messages::{
+    AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
+    GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, NpcFlowMessage, OverlayChange,
+    PassivePerception, PrintLine, ProcessInfosChange, RefreshJournalTopics, ScreenMessage,
+    ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange, StartStateChange, SvmLine,
+    TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
+};
 use zengin_world::{
     AppState, GameItem, GameLogEntry, GameNpc, ItemData, ItemObjectId, NpcScriptStats, NpcStats,
     PlayerCharacter, WorldSpawnMessages,
@@ -651,14 +655,14 @@ fn sync_item_data(
     }
 }
 
-fn item_data(runtime: &std::sync::RwLock<crate::script::state::ItemRuntime>) -> ItemData {
+fn item_data(runtime: &std::sync::RwLock<zengin_sim::state::ItemRuntime>) -> ItemData {
     let runtime = runtime
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     item_data_from_runtime(&runtime)
 }
 
-fn item_data_from_runtime(runtime: &crate::script::state::ItemRuntime) -> ItemData {
+fn item_data_from_runtime(runtime: &zengin_sim::state::ItemRuntime) -> ItemData {
     ItemData {
         name: runtime.name.clone(),
         visual: runtime.visual.clone(),
@@ -1063,8 +1067,8 @@ mod tests {
     use daedalus_typed::Item;
 
     use super::*;
-    use crate::script::state::ItemRuntime;
     use zengin_protocol::InstanceId;
+    use zengin_sim::state::ItemRuntime;
 
     #[derive(Resource)]
     struct TestGain(ItemObjectId);

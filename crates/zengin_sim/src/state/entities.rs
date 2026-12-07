@@ -1,5 +1,5 @@
 use super::*;
-use crate::symbol_id::{ItemObjectId, NpcObjectId};
+use crate::{ItemObjectId, NpcObjectId};
 
 impl ImportCallState {
     /// Runtime object key of a script npc handle. Object ids pass through, a

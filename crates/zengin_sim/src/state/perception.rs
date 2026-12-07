@@ -116,7 +116,7 @@ impl ImportCallState {
     /// Writes the visibility cache without recording the npc as changed, it is
     /// scratch data the ECS side mirrors nothing from.
     fn store_seen(&mut self, npc: InstanceId, seen: HashSet<InstanceId>) {
-        let Some(key) = crate::symbol_id::NpcObjectId::from_instance(npc) else {
+        let Some(key) = crate::NpcObjectId::from_instance(npc) else {
             return;
         };
         let Some(runtime) = self.loaded_state.npc_instances.get(&key) else {

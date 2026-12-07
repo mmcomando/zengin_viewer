@@ -4,7 +4,7 @@ use tracing::{debug, warn};
 
 use super::ScriptManager;
 use crate::state::ScriptMob;
-use crate::symbol_id::{FunctionId, InstanceId, ItemObjectId, ItemSymbolId};
+use crate::{FunctionId, InstanceId, ItemObjectId, ItemSymbolId};
 
 impl ScriptManager {
     /// Replaces the mob table. Keys must be lowercased schemes.

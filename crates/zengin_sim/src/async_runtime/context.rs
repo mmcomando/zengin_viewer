@@ -11,8 +11,8 @@ use super::shared::RuntimeShared;
 use super::types::{NpcEvent, ScriptDialogEvent, ScriptInputAction};
 use crate::ScriptOutput;
 use crate::output::ScriptOutputHandle;
-use crate::symbol_id::{InstanceId, NpcObjectId};
 use crate::worker::ScriptWorkerHandle;
+use crate::{InstanceId, NpcObjectId};
 use zengin_protocol::{EffectSender, HitEvent, SimEffect};
 
 /// Cloneable runtime handle captured by spawned flows.

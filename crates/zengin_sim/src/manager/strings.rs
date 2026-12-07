@@ -8,8 +8,8 @@ use crate::bindings::exports::mmcomando::zengine_scripts::manage::{
     SymbolInfo, SymbolKind as ScriptSymbolKind,
 };
 use crate::state::{SymbolTable, WellKnownSymbols};
-use crate::string_value::{ShowString, StringCanon};
-use crate::symbol_id::{FunctionId, InstanceId, StringId, SymbolId};
+use crate::{FunctionId, InstanceId, StringId, SymbolId};
+use crate::{ShowString, StringCanon};
 
 impl super::ScriptManager {
     pub fn call_get_name(&mut self, symbol_id: SymbolId) -> String {

@@ -71,7 +71,7 @@ impl crate::manager::ScriptManager {
     /// spawn path reads. Called for every npc after its instance body ran, so
     /// later spawns (dialog inserts, replay spawns) get a complete visual too.
     pub fn refresh_npc_object(&mut self, index: InstanceId) {
-        let Some(key) = crate::symbol_id::NpcObjectId::from_instance(index) else {
+        let Some(key) = crate::NpcObjectId::from_instance(index) else {
             return;
         };
         let Some(raw) = self.npc_instances().get(&key).map(|npc| {

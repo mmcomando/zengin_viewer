@@ -1,11 +1,11 @@
 use std::collections::HashMap;
 
+use crate::ShowString;
 use crate::bindings::exports::mmcomando::zengine_scripts::manage::SymbolKind;
 use crate::state::{DialogChoice, DialogRoot, NpcCheckInfo};
-use crate::string_value::ShowString;
-use crate::symbol_id::{FunctionId, InstanceId, NpcObjectId, NpcSymbolId, SymbolId};
-use tracing::warn;
+use crate::{FunctionId, InstanceId, NpcObjectId, NpcSymbolId, SymbolId};
 use daedalus_typed::Info;
+use tracing::warn;
 
 impl super::ScriptManager {
     /// Key of an info's `Info_AddChoice` list: the info source symbol, so a

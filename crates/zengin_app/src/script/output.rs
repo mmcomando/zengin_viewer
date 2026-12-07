@@ -7,11 +7,12 @@ use bevy::prelude::*;
 pub use zengin_sim::ScriptOutputHandle;
 use zengin_sim::{NpcFlowCommand, ScriptOutput, ScriptOutputPort, ScriptSignals, SpawnRequest};
 
-use super::state::{
+use super::bevy_messages::ScriptMessages;
+use zengin_world::messages::{
     AnimationChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange, GotoNpcChange,
     InventoryGain, NpcFlowMessage, OverlayChange, PassivePerception, PrintLine, ProcessInfosChange,
-    ScreenMessage, ScriptMessages, ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange,
-    StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
+    ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange, StartStateChange,
+    SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
 };
 use zengin_world::{SavedObjectBuilder, SpawnFromSavedObject};
 
@@ -159,7 +160,7 @@ impl ScriptOutputPort for BevyScriptOutput {
             ScriptOutput::AlignToWaypoint { instance_id } => {
                 self.messages
                     .align_to_wp
-                    .send(super::state::AlignToWpChange { instance_id });
+                    .send(zengin_world::messages::AlignToWpChange { instance_id });
             }
             ScriptOutput::TurnToNpc {
                 instance_id,

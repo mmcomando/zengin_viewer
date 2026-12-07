@@ -28,11 +28,11 @@ use wasmtime::{Engine, Store};
 
 use crate::hash::fnv1a_64;
 
+use super::FunctionId;
 use super::ScriptCallStats;
 use super::bindings::MmWorld;
 use super::output::ScriptOutputHandle;
 use super::state::{ImportCallState, RoutineFunctions};
-use super::symbol_id::FunctionId;
 pub use combat::AttackKind;
 pub use locks::TALENT_PICKLOCK;
 

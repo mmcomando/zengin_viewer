@@ -11,7 +11,7 @@ use crate::flows::chest_access::chest_access_flow;
 use crate::flows::inventory::inventory_flow;
 use crate::flows::mob_use::mob_use_flow;
 use crate::script::async_runtime::{NpcEvent, ScriptDialogEvent, ScriptFlowRuntime, ScriptTaskId};
-use crate::script::state::ScriptMessages;
+use crate::script::bevy_messages::ScriptMessages;
 use crate::script::worker::ScriptCallWorker;
 
 /// Running perception flows by npc instance.

@@ -10,8 +10,8 @@ use super::context::ScriptRuntimeContext;
 use super::executor::{RuntimeCommand, run_runtime};
 use super::shared::RuntimeShared;
 use super::types::{NpcEvent, ScriptDialogEvent, ScriptInputAction, ScriptTaskId};
+use crate::InstanceId;
 use crate::output::ScriptOutputHandle;
-use crate::symbol_id::InstanceId;
 use crate::worker::{ScriptCallError, ScriptWorkerHandle};
 use zengin_protocol::{EffectSender, HitEvent, PerceptionFacts};
 

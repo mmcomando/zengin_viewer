@@ -13,7 +13,7 @@ impl mmcomando::zengine_scripts::info_scripts::Host for ImportCallState {
         };
         let description = self
             .get_show_string(description_text_id)
-            .map_or_default(crate::string_value::ShowString::into_string);
+            .map_or_default(crate::ShowString::into_string);
         let Some(key) = self.info_choice_key(dialog_id) else {
             return;
         };

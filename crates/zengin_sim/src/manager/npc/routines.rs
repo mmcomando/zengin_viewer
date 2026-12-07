@@ -203,7 +203,7 @@ impl crate::manager::ScriptManager {
     /// Mutable routine runtime state written without marking the instance as
     /// changed, the loop and state-time systems touch it every frame.
     fn routine_state_mut(&mut self, npc: InstanceId) -> RwLockWriteGuard<'_, NpcRuntime> {
-        let key = crate::symbol_id::NpcObjectId::from_instance(npc)
+        let key = crate::NpcObjectId::from_instance(npc)
             .expect("npc runtime state is keyed by a runtime object id");
         self.store
             .data_mut()

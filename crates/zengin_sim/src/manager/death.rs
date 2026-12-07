@@ -3,7 +3,7 @@
 
 use tracing::warn;
 
-use crate::symbol_id::InstanceId;
+use crate::InstanceId;
 
 impl super::ScriptManager {
     /// Runs the `ZS_DEAD` state for a dying npc. The previous state's end hook
