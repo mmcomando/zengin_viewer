@@ -4,7 +4,8 @@ use regex::Regex;
 use ron::Options as RonOptions;
 use ron::extensions::Extensions;
 
-use super::{CameraCurveKeyframe, RecordedAction, ReplayCommand};
+use super::command::CameraCurveKeyframe;
+use super::{RecordedAction, ReplayCommand};
 use input_core::GameplayAction;
 
 use super::log_check::matching_log_line;
