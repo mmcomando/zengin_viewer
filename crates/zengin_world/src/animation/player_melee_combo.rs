@@ -154,7 +154,6 @@ pub fn player_melee_combo(
             DesiredAnimation::MeleeAttack(MeleeAttackKind::Combo),
         ) {
             face_target(&mut sequencer, player_tr, &selection, &transforms);
-            debug!("Player melee combo started");
         }
         return;
     };
@@ -175,7 +174,6 @@ pub fn player_melee_combo(
         ComboStep::Chain { frame, next_len } => {
             seek_frame(state, frame);
             combo.combo_len = next_len;
-            debug!("Player melee combo chained to segment {next_len}");
         }
         ComboStep::End => {
             let desired = sequencer.desired.unwrap_or(DesiredAnimation::Stand);

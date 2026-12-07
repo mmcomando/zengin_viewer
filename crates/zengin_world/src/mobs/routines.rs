@@ -31,7 +31,6 @@ pub(super) fn sync_npc_body_state(
             });
             continue;
         }
-        debug!("npc({instance}) body state cleared");
         port.send(SimRequest::SetNpcBodyState {
             instance,
             state: None,

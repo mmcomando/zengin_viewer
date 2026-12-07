@@ -464,7 +464,6 @@ fn switch_animation(
     data: &mut AnimationState,
     switches: &mut Vec<(Entity, Arc<AnimationData>)>,
 ) {
-    let current_path = controller.current().path();
     let next_path = Handle::path(&next);
     if next_data.frames_num == 0 {
         warn!(
@@ -473,7 +472,6 @@ fn switch_animation(
         );
         return;
     }
-    debug!("Animation switch on entity({entity}): {current_path:?} -> {next_path:?}",);
     data.fps = next_data.fps;
     data.frames_num = next_data.frames_num as usize;
     data.movement = next_data.root_movement(data.base_pos_node_index);

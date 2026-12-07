@@ -243,7 +243,6 @@ fn send_npc_changes(
     if changed_ids.is_empty() {
         return;
     }
-    debug!("Npc data changed: {} instance(s)", changed_ids.len());
     let drained: Vec<NpcChanged> = changed_ids
         .into_iter()
         .filter_map(|instance_id| {
@@ -333,7 +332,6 @@ fn send_item_changes(
     if changed_ids.is_empty() {
         return;
     }
-    debug!("Item data changed: {} instance(s)", changed_ids.len());
     for instance_id in changed_ids {
         // Resolve the typed members into the runtime strings the consumers read.
         script.refresh_item_runtime(instance_id);

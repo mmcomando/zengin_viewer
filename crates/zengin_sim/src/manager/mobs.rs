@@ -1,6 +1,6 @@
 //! Script-side mirror of the interactive mobs and their state hooks.
 
-use tracing::{debug, warn};
+use tracing::warn;
 
 use super::ScriptManager;
 use crate::state::ScriptMob;
@@ -42,7 +42,6 @@ impl ScriptManager {
             warn!("mob state function({name}) failed: {err:?}");
             return;
         }
-        debug!("npc({npc}) ran mob state function({name})");
     }
 
     /// Checks a mob's `useWithItem` against the npc's inventory and runs the

@@ -22,8 +22,8 @@ use crate::{
     AnimationController, AnimationEnds, AnimationGraph, AutoAnimSequencer, animation_name_from_path,
 };
 use crate::{GameNpc, NpcMobUse};
-use dev_util::perf_debug;
 use daedalus_typed::BS_ITEMINTERACT;
+use dev_util::perf_debug;
 use zengin_protocol::InstanceId;
 use zengin_protocol::StringCanon;
 
@@ -234,7 +234,6 @@ fn start_animation(
         );
         return Some(pose);
     }
-    debug!("AI_UseItemToState scheme({scheme}) has no start or state-0 animation");
     None
 }
 
@@ -275,7 +274,6 @@ fn resolve_scheme(
         if has_animation(model, overlay, files, &start_animation_name(&alias))
             || has_animation(model, overlay, files, &pose_animation_name(&alias, 0))
         {
-            debug!("AI_UseItemToState scheme({scheme}) resolved to alias scheme({alias})");
             return Some(alias);
         }
     }
@@ -527,7 +525,6 @@ pub fn sync_npc_item_body_state(
             instance,
             state: Some(BS_ITEMINTERACT),
         });
-        debug!("npc({instance}) body state({BS_ITEMINTERACT}) for item use");
     }
 }
 

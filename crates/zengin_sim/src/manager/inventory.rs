@@ -1,4 +1,4 @@
-use tracing::{debug, info, trace, warn};
+use tracing::{debug, info, warn};
 
 use crate::state::{ITEM_MAINFLAG_ARMOR, WeaponKind, WeaponMode};
 use crate::{InstanceId, ItemObjectId};
@@ -108,7 +108,6 @@ impl super::ScriptManager {
             return;
         }
         if mode == Some(WeaponMode::Melee) {
-            trace!("npc({}) melee weapon already drawn", npc.value());
             return;
         }
         info!(

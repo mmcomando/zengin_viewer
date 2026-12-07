@@ -31,14 +31,12 @@ impl ImportCallState {
             .map(|(point, _)| point)
     }
 
-
     /// Marks a freepoint as used by the npc, releasing its previous one.
     pub fn assign_freepoint(&mut self, npc: InstanceId, point_name: &str) {
         self.release_freepoint(npc);
         self.freepoint_users.insert(point_name.to_string(), npc);
         self.npc_freepoint.insert(npc, point_name.to_string());
     }
-
 
     /// Frees the freepoint held by the npc.
     pub fn release_freepoint(&mut self, npc: InstanceId) {
@@ -47,7 +45,6 @@ impl ImportCallState {
         };
         self.freepoint_users.remove(&point_name);
     }
-
 
     /// Resolves a freepoint for `AI_GotoFP`/`AI_GotoNextFP`, holds it for the
     /// npc and queues the walk.
@@ -62,23 +59,19 @@ impl ImportCallState {
             .available_freepoint(npc_id, query.as_str(), next)
             .map(|point| point.name.clone())
         else {
-            tracing::debug!("AI_GotoFP npc({npc}) has no free freepoint({query})");
             return;
         };
         self.assign_freepoint(npc_id, &point_name);
-        tracing::debug!("npc({npc}) AI_GotoFP freepoint({point_name})");
         self.output.send(ScriptOutput::GotoFreepoint {
             instance_id: npc_id,
             point_name: StringCanon::new(point_name),
         });
     }
 
-
     /// Freepoint the npc is heading to or standing on.
     pub fn npc_freepoint(&self, npc: InstanceId) -> Option<&str> {
         self.npc_freepoint.get(&npc).map(String::as_str)
     }
-
 
     /// `Wld_IsFPAvailable` / `Wld_IsNextFPAvailable` as a script return value.
     pub fn freepoint_available(&self, npc: i32, fp_name: i32, next: bool) -> i32 {
@@ -93,7 +86,6 @@ impl ImportCallState {
                 .is_some(),
         )
     }
-
 
     /// Whether the npc stands on a freepoint whose name contains `query`.
     pub fn npc_is_on_freepoint(&self, npc: InstanceId, query: &str) -> bool {
@@ -114,5 +106,4 @@ impl ImportCallState {
             .and_then(|npc| npc.live.position)
             .is_some_and(|position| point.position.distance(position) <= MAX_AI_USE_DISTANCE)
     }
-
 }

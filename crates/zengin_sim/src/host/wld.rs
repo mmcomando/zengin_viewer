@@ -167,7 +167,6 @@ impl mmcomando::zengine_scripts::wld_scripts::Host for ImportCallState {
             warn_unimplemented!("wld_setmobroutine with empty mob name");
             return;
         };
-        tracing::debug!("Wld_SetMobRoutine {hour}:{minute:02} {mob_name} -> state({state})");
         self.loaded_state.mob_routines.push(MobRoutineEntry {
             hour,
             minute,

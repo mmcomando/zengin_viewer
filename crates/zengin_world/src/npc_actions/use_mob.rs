@@ -23,9 +23,9 @@ use crate::{
 use crate::{
     GameMob, GameNpc, MobBase, MobHiddenModel, MobOccupant, MobPose, MobRegistry, NpcMobUse,
 };
+use daedalus_typed::{BS_LIE, BS_SIT};
 use dev_util::perf_debug;
 use zengin_protocol::StringCanon;
-use daedalus_typed::{BS_LIE, BS_SIT};
 
 const MOB_USE_DISTANCE: f32 = MAX_AI_USE_DISTANCE;
 
@@ -480,7 +480,6 @@ pub fn release_mob_use(
     let Some(mob_use) = mob_use else {
         return;
     };
-    debug!("npc({npc_entity}) released mob({})", mob_use.mob);
     commands.entity(mob_use.mob).remove::<MobOccupant>();
     commands.entity(npc_entity).remove::<NpcMobUse>();
     controller.set_root_motion(false);
@@ -496,7 +495,6 @@ fn release_mob_occupancy(
     let Some(mob_use) = mob_use else {
         return;
     };
-    debug!("npc({npc_entity}) released mob({})", mob_use.mob);
     commands.entity(mob_use.mob).remove::<MobOccupant>();
     commands.entity(npc_entity).remove::<NpcMobUse>();
     if let Ok(mut pose) = mobs.get_mut(mob_use.mob) {

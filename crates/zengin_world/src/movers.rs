@@ -173,7 +173,6 @@ fn apply_vob_triggers(mut triggers: MessageReader<VobTrigger>, mut movers: Query
             .any(|target| mover.name.eq_ignore_ascii_case(target))
         {
             mover.trigger();
-            info!(mover = %mover.name, target = mover.target, "mover triggered");
         }
     }
 }
@@ -186,7 +185,6 @@ fn fire_world_start_triggers(
 ) {
     let _perf = perf_debug!();
     for target in pending.0.drain(..) {
-        info!(target = %target, "world start trigger");
         triggers.write(VobTrigger { target });
     }
 }

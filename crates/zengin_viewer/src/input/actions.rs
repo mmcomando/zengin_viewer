@@ -119,7 +119,6 @@ fn skip_dialog_line(
     voices: &mut MessageWriter<DialogVoice>,
 ) {
     dialog_ui.stop_current_line(voices, requests);
-    info!("Skipped the playing dialog line");
 }
 
 fn spawn_input_maps(mut commands: Commands) {

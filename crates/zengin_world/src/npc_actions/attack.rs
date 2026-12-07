@@ -164,10 +164,7 @@ pub fn run_attack_action(
             }
             _ => DesiredAnimation::Run,
         };
-        trace!(
-            "npc({}) attack desires {animation:?} at {distance:.2}m",
-            npc.instance_id()
-        );
+
         queue_root_motion_animation(&mut desired, entity, &mut controller, animation, direction);
     }
 }
@@ -222,7 +219,7 @@ pub fn advance_npc_attack_swings(
         action.steps.pop_front();
         if action.steps.is_empty() {
             let allow_jump_back = action.jump_back_allowed;
-            let Some(fai_move) = begin_attack_move(
+            let Some(_fai_move) = begin_attack_move(
                 &mut action,
                 npc.instance_id(),
                 entity,
@@ -232,7 +229,6 @@ pub fn advance_npc_attack_swings(
             ) else {
                 continue;
             };
-            debug!("npc({}) next attack move({fai_move:?})", npc.instance_id());
         }
 
         let Some(step) = action.steps.front().copied() else {

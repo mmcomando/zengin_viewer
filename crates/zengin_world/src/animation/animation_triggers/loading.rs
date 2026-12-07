@@ -59,22 +59,6 @@ pub(super) fn load_human_animation_data(mut commands: Commands, vfs: Res<ZenginV
     info!(
         "Loaded animation triggers({animations}, {trigger_count}) and sounds({sound_count}) from {source}"
     );
-    for (scheme, animations) in &triggers.scheme_animations {
-        for (animation, animation_triggers) in animations {
-            if animation_triggers.is_empty() {
-                continue;
-            }
-            debug!("Triggers({scheme}-{animation}): {animation_triggers:?}");
-        }
-    }
-    for (scheme, sounds) in &triggers.scheme_sounds {
-        for (animation, animation_sounds) in sounds {
-            if animation_sounds.is_empty() {
-                continue;
-            }
-            debug!("Sounds({scheme}-{animation}): {animation_sounds:?}");
-        }
-    }
 
     commands.insert_resource(triggers);
 }

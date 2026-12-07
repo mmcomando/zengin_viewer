@@ -23,7 +23,6 @@ pub fn run_wait_action(
         if action.remaining > 0.0 {
             continue;
         }
-        debug!("npc({entity}) finished action wait");
         commands.entity(entity).remove::<ExecutingActionMarker>();
     }
 }

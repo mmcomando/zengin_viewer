@@ -199,7 +199,6 @@ fn reconcile_npc_armor(
         return;
     }
     if let Some(child) = armor_child {
-        debug!("armor removed from npc entity({entity:?})");
         commands.entity(child).try_despawn();
     }
 

@@ -66,7 +66,6 @@ pub fn run_goto_action(
         if let Some(waypoint_tr) = way_points.points.get(action.waypoint.as_str()) {
             transform.rotation = waypoint_tr.rotation;
         }
-        debug!("npc({entity}) finished action goto({})", action.waypoint);
         commands.entity(entity).remove::<ExecutingActionMarker>();
     }
 }
@@ -117,7 +116,6 @@ fn start_goto(
     let target_position = waypoint_tr.translation + Vec3::Y * NPC_BODY_Y_OFFSET;
     if transform.translation.distance(target_position) <= ARRIVE_DISTANCE {
         transform.rotation = waypoint_tr.rotation;
-        debug!("npc({entity}) finished action goto({waypoint}) without walking");
         commands.entity(entity).remove::<ExecutingActionMarker>();
         return;
     }
@@ -143,7 +141,6 @@ fn start_goto(
         return;
     };
 
-    debug!("npc({entity}) starting action goto({waypoint})");
     commands.entity(entity).insert(NpcPath::new(path));
 }
 
@@ -165,7 +162,6 @@ fn start_goto_spot(
         commands.entity(entity).remove::<ExecutingActionMarker>();
         return;
     };
-    debug!("npc({entity}) starting action goto spot({waypoint})");
     commands
         .entity(entity)
         .insert(NpcPath::with_target(path, target_position));

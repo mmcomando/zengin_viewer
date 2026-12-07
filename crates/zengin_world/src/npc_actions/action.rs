@@ -36,7 +36,6 @@ pub fn drop_item_pose_for_action(
 ) {
     let _perf = perf_debug!();
     for entity in &npcs {
-        debug!("entity({entity}) action replaces the item pose");
         commands.entity(entity).remove::<NpcItemUse>();
     }
 }

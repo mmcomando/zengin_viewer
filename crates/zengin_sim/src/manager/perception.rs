@@ -200,49 +200,12 @@ impl ScriptManager {
     /// Dispatches `PERC_ASSESSENEMY` when the npc senses an enemy.
     fn run_enemy_perception(&mut self, npc: InstanceId) {
         let Some(callback) = self.perception_callback(npc, PERC_ASSESSENEMY) else {
-            tracing::trace!(
-                "perception skip npc({}) no PERC_ASSESSENEMY callback, start_aistate({:?})",
-                npc.value(),
-                self.store
-                    .data()
-                    .typed
-                    .npc(npc.value() as u32)
-                    .and_then(|npc| npc.start_aistate)
-                    .map(|state| state.value()),
-            );
             return;
         };
         let Some(enemy) = self.store.data().nearest_enemy(npc) else {
-            let data = self.store.data();
-            let position = data.npc_state(npc).and_then(|npc| npc.live.position);
-            let player_position = data
-                .player_instance
-                .and_then(|player| data.npc_state(player))
-                .and_then(|player| player.live.position);
-            tracing::trace!(
-                "perception npc({}) sees no enemy, position({position:?}) player_position({player_position:?})",
-                npc.value(),
-            );
             return;
         };
-        let attitude = self.store.data().npc_attitude(npc, enemy, true);
-        let guilds = (
-            self.store
-                .data()
-                .typed
-                .npc(npc.value() as u32)
-                .map(|npc| npc.guild),
-            self.store
-                .data()
-                .typed
-                .npc(enemy.value() as u32)
-                .map(|npc| npc.guild),
-        );
-        tracing::debug!(
-            "perception npc({}) sees enemy({}) attitude({attitude}) guilds({guilds:?})",
-            npc.value(),
-            enemy.value(),
-        );
+
         self.call_perception(npc, enemy, None, callback);
     }
 

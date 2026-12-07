@@ -433,7 +433,6 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
             warn!("Npc_ClearAIQueue with invalid npc instance({npc})");
             return;
         };
-        tracing::debug!("Npc_ClearAIQueue npc({})", npc.value());
         self.output
             .send(ScriptOutput::ClearAiQueue { instance_id: npc });
     }

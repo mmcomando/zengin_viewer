@@ -107,7 +107,6 @@ pub fn sync_script_freepoints(
         .iter()
         .map(|(name, tr)| (name.clone(), tr.translation))
         .collect();
-    debug!("published {} freepoints", points.len());
     if connection
         .send_control(SimControl::SetFreepoints { points })
         .is_err()

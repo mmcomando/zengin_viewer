@@ -266,17 +266,9 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
             return 0;
         };
         let Some(item) = self.best_melee_weapon(npc) else {
-            tracing::debug!(
-                "AI_EquipBestMeleeWeapon npc({}) has no melee weapon in its inventory",
-                npc.value()
-            );
             return 0;
         };
-        tracing::info!(
-            "AI_EquipBestMeleeWeapon npc({}) equips item({})",
-            npc.value(),
-            item.value()
-        );
+
         self.npc_state_mut(npc).equipment.melee = Some(item);
         0
     }

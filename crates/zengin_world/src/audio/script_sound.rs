@@ -20,7 +20,6 @@ pub fn handle_script_sounds(
             continue;
         };
         if file.is_empty() {
-            debug!("Sound definition({}) has no file", sound.name);
             continue;
         }
         play_sound.write(PlaySound {

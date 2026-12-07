@@ -268,7 +268,6 @@ pub(super) fn detach_attachment(
     if let Some(child) = attachment.entity.take()
         && entities.contains(child)
     {
-        debug!("attachment item({:?}) detached", attachment.item);
         commands.entity(child).try_despawn();
     }
     attachment.item = None;
