@@ -25,7 +25,7 @@ use crate::{
 };
 use dev_util::perf_debug;
 use zengin_protocol::StringCanon;
-use zengin_protocol::{BS_LIE, BS_SIT};
+use daedalus_typed::{BS_LIE, BS_SIT};
 
 const MOB_USE_DISTANCE: f32 = MAX_AI_USE_DISTANCE;
 

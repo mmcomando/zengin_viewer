@@ -11,7 +11,6 @@
 //! also `zengin_protocol::effects::SimEffect`).
 
 mod actions;
-mod body;
 mod combat;
 mod debug;
 mod dialog;
@@ -29,9 +28,6 @@ mod time;
 mod weapons;
 
 pub use actions::{ActionCommand, NpcFlowCommand, OverlayRequest};
-pub use body::{
-    BS_FLAG_FREEHANDS, BS_FLAG_INTERRUPTABLE, BS_ITEMINTERACT, BS_LIE, BS_SIT, BS_STAND,
-};
 pub use combat::AttackKind;
 pub use daedalus_typed::ids::{
     FunctionId, InstanceId, ItemObjectId, ItemSymbolId, NpcObjectId, NpcSymbolId, StringId,

@@ -19,7 +19,7 @@ use crate::npc_routines::AnimationFiles;
 use crate::resources::CachedAssetHandles;
 use crate::resources::{SELECTABLE, ZenGinModelComponent, ZenGinModelComponentLoaded};
 use crate::sim_bridge::SimConnection;
-use zengin_protocol::BS_ITEMINTERACT;
+use daedalus_typed::BS_ITEMINTERACT;
 
 use crate::visual::model::ZenGinModel;
 use crate::{AnimationController, AnimationData, AnimationEnds, animation_name_from_path};

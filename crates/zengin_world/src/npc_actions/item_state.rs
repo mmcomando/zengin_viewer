@@ -23,7 +23,7 @@ use crate::{
 };
 use crate::{GameNpc, NpcMobUse};
 use dev_util::perf_debug;
-use zengin_protocol::BS_ITEMINTERACT;
+use daedalus_typed::BS_ITEMINTERACT;
 use zengin_protocol::InstanceId;
 use zengin_protocol::StringCanon;
 

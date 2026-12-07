@@ -15,8 +15,7 @@ pub(crate) mod strings;
 pub(crate) mod weapons;
 
 pub use body_state::{
-    BS_ITEMINTERACT, BS_LIE, BS_SIT, BS_STAND, MobSchemeLists, body_state_for_scheme,
-    current_body_state, has_body_flag,
+    MobSchemeLists, body_state_for_scheme, current_body_state, has_body_flag,
 };
 pub use instances::{
     DialogChoice, DialogRoot, ItemRuntime, NpcCheckInfo, NpcRuntime, RoutineEntry,

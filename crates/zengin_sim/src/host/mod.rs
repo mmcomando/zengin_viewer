@@ -3,7 +3,7 @@ use super::StringCanon;
 use super::bindings::mmcomando;
 use super::journal::{JournalAction, JournalSection, JournalStatus};
 use super::state::{
-    BS_STAND, DialogChoice, DialogLine, ITEM_MAINFLAG_ARMOR, ImportCallState, MobRoutineEntry,
+    DialogChoice, DialogLine, ITEM_MAINFLAG_ARMOR, ImportCallState, MobRoutineEntry,
     OverlayRequest, RoutineEntry, RoutineExchange, WeaponKind, WeaponMode, current_body_state,
     has_body_flag,
 };

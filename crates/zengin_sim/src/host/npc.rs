@@ -1,5 +1,5 @@
 use crate::warn_once;
-use daedalus_typed::ATR_HITPOINTS;
+use daedalus_typed::{ATR_HITPOINTS, BS_STAND};
 
 use super::*;
 

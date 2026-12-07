@@ -11,6 +11,7 @@
 //! silently read and write the wrong fields.
 
 mod access;
+mod body;
 mod damage;
 mod fight_ai;
 mod generic;
@@ -24,6 +25,11 @@ mod registry;
 mod symbol;
 
 pub use access::{ScriptConversion, ScriptVmAccess};
+pub use body::{
+    BS_CLIMB, BS_DEAD, BS_FLAG_FREEHANDS, BS_FLAG_INTERRUPTABLE, BS_ITEMINTERACT, BS_LIE,
+    BS_MOBINTERACT, BS_MOBINTERACT_INTERRUPT, BS_MOD_BURNING, BS_MOD_CONTROLLED, BS_MOD_DRUNK,
+    BS_MOD_HIDDEN, BS_MOD_NUTS, BS_SIT, BS_STAND,
+};
 pub use damage::{
     DAM_BARRIER, DAM_BLUNT, DAM_EDGE, DAM_FALL, DAM_FIRE, DAM_FLY, DAM_INDEX_BARRIER,
     DAM_INDEX_BLUNT, DAM_INDEX_EDGE, DAM_INDEX_FALL, DAM_INDEX_FIRE, DAM_INDEX_FLY,

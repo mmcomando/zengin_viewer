@@ -1,5 +1,9 @@
-//! Body state bits of the daedalus `BS_*` constants and the mob scheme to body
-//! state mapping.
+//! Mob scheme to body state mapping and the body flag check.
+
+use daedalus_typed::{
+    BS_CLIMB, BS_DEAD, BS_FLAG_INTERRUPTABLE, BS_LIE, BS_MOBINTERACT, BS_MOBINTERACT_INTERRUPT,
+    BS_MOD_BURNING, BS_MOD_CONTROLLED, BS_MOD_DRUNK, BS_MOD_HIDDEN, BS_MOD_NUTS, BS_SIT, BS_STAND,
+};
 
 use super::instances::NpcLiveState;
 
@@ -24,21 +28,6 @@ impl Default for MobSchemeLists {
         }
     }
 }
-
-/// `BS_STAND`: interruptable with free hands, the state of an idle npc.
-pub use zengin_protocol::{BS_ITEMINTERACT, BS_LIE, BS_SIT, BS_STAND};
-
-const BS_DEAD: i32 = 23;
-const BS_CLIMB: i32 = 0b1001 | BS_FLAG_INTERRUPTABLE;
-const BS_MOBINTERACT: i32 = 15;
-const BS_MOBINTERACT_INTERRUPT: i32 = 0b1_0000 | BS_FLAG_INTERRUPTABLE;
-
-const BS_FLAG_INTERRUPTABLE: i32 = 1 << 15;
-const BS_MOD_HIDDEN: i32 = 1 << 7;
-const BS_MOD_DRUNK: i32 = 1 << 8;
-const BS_MOD_NUTS: i32 = 1 << 9;
-const BS_MOD_BURNING: i32 = 1 << 10;
-const BS_MOD_CONTROLLED: i32 = 1 << 11;
 
 /// Body state an npc has while attached to a mob with `scheme`. Schemes missing
 /// from every list produce `BS_MOBINTERACT_INTERRUPT`, the engine default.
