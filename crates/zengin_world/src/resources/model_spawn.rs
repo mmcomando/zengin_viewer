@@ -12,6 +12,7 @@ use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
 use bevy::prelude::*;
 
 use crate::resources::handles::CachedAssetHandles;
+use crate::rooms::RoomName;
 use crate::visual::model::ZenGinModel;
 use crate::{
     AnimatedJoint, AnimationController, AnimationData, AnimationState, BoneAnimationData,
@@ -188,6 +189,9 @@ pub fn convert_zengin_model_to_entities(
                     ColliderConstructor::TrimeshFromMesh,
                     CollisionLayers::from_bits(STATIC_OBJECT, DYNAMIC_OBJECT),
                 ));
+                if let Some(room) = &sub_mesh.room {
+                    sub_entity.insert(RoomName(Arc::from(room.as_str())));
+                }
             }
 
             if sub_mesh.is_skinned

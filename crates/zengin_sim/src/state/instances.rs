@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
 
 use glam::Vec3;
 
@@ -205,6 +206,10 @@ pub struct NpcLiveState {
     /// update, so not saved.
     #[serde(skip)]
     pub facing: Option<Vec3>,
+    /// Current room (world-mesh sector name), rebuilt from the entity position
+    /// every update, so not saved. `None` outdoors or before the first probe.
+    #[serde(skip)]
+    pub room: Option<Arc<str>>,
 }
 
 impl NpcRuntime {

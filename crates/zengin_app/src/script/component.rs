@@ -12,7 +12,7 @@ use zengin_sim::manager::{ScriptManager, wasm_cache_path};
 use zengin_sim::state::ScriptClock;
 use zengin_world::{AppState, SimConnection};
 use zengin_world::{
-    GameNpc, GameScriptLoaded, GameScriptReadyMarker, VisibilityRefresh, gothic_dat_path,
+    GameNpc, GameScriptLoaded, GameScriptReadyMarker, NpcRoom, VisibilityRefresh, gothic_dat_path,
 };
 use zengin_world::{ItemSymbolIds, WorldMenuText};
 
@@ -91,20 +91,20 @@ const VISIBILITY_JUMP_DISTANCE: f32 = 2.0;
 #[allow(clippy::type_complexity)]
 fn update_script_npc_state(
     changed_npcs: Query<
-        (&GameNpc, &GlobalTransform),
-        Or<(Changed<GlobalTransform>, Changed<GameNpc>)>,
+        (&GameNpc, &GlobalTransform, Option<&NpcRoom>),
+        Or<(Changed<GlobalTransform>, Changed<GameNpc>, Changed<NpcRoom>)>,
     >,
     scripts: Res<ScriptResource>,
     mut visibility: MessageWriter<VisibilityRefresh>,
 ) {
     let _perf = perf_debug!();
     let mut script = scripts.lock_script();
-    for (npc, transform) in &changed_npcs {
+    for (npc, transform, room) in &changed_npcs {
         let Some(handle) = script.npc_handle(npc.instance_id()) else {
             continue;
         };
         let facing = transform.rotation() * Vec3::Z;
-        if set_npc_script_position(&handle, Some(transform.translation()), Some(facing)) {
+        if set_npc_script_position(&handle, Some(transform.translation()), Some(facing), room) {
             // A teleport invalidates every observer that saw the npc.
             visibility.write(VisibilityRefresh);
         }
@@ -117,6 +117,7 @@ fn set_npc_script_position(
     handle: &NpcHandle,
     position: Option<Vec3>,
     facing: Option<Vec3>,
+    room: Option<&NpcRoom>,
 ) -> bool {
     let mut runtime = handle
         .runtime()
@@ -132,6 +133,7 @@ fn set_npc_script_position(
         _ => false,
     };
     runtime.live.position = position;
+    runtime.live.room = room.and_then(|room| room.0.clone());
     runtime.live.facing =
         facing.and_then(|facing| Vec3::new(facing.x, 0.0, facing.z).try_normalize());
     jumped

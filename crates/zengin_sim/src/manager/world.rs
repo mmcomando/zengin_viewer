@@ -25,6 +25,7 @@ impl ScriptManager {
             data.player_instance = None;
             data.journal = JournalManager::default();
             data.guild_attitudes.clear();
+            data.room_guilds.clear();
             data.perc_ranges.clear();
             data.clear_script_objects();
             data.check_info.clear();
@@ -91,6 +92,7 @@ impl ScriptManager {
         let data = self.store.data_mut();
         data.loaded_state.mob_routines.clear();
         data.guild_attitudes.clear();
+        data.room_guilds.clear();
         data.perc_ranges.clear();
         data.clear_script_objects();
         data.check_info.clear();

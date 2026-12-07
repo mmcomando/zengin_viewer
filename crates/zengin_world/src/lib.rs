@@ -134,6 +134,7 @@ mod npc_perception;
 mod npc_routines;
 mod npc_visual_spawn;
 mod resources;
+mod rooms;
 mod save;
 mod sim_bridge;
 mod sim_port;
@@ -180,6 +181,7 @@ pub use crate::npc_routines::{
     NpcWalkMode, RoutineEntry, overlay_scheme, talent_overlay,
 };
 pub use crate::resources::{DYNAMIC_OBJECT, STATIC_OBJECT, ZenGinModelComponentLoaded};
+pub use crate::rooms::NpcRoom;
 pub use crate::sim_bridge::{
     ScriptChangesApplied, ScriptOutputFlush, SimConnection, SimEffects, pump_sim_effects,
 };
@@ -286,6 +288,7 @@ impl Plugin for ZenginWorldPlugin {
         app.add_plugins(crate::audio::ZenginAudioPlugin);
         app.init_resource::<crate::sim_port::SimPort>();
         app.add_plugins(crate::world_plugin::ZenGinWorldPlugin);
+        app.add_plugins(crate::rooms::RoomsPlugin);
         app.add_plugins(crate::mobs::MobsPlugin);
         app.add_plugins(crate::movers::MoversPlugin);
         app.add_plugins(crate::change_level::ChangeLevelPlugin);

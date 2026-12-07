@@ -12,8 +12,18 @@ use crate::{
     visual::{material::get_standard_material, model::*},
 };
 
+/// Room name encoded in a sector material name, `S:<ROOM>_<TEXTURE>`.
+fn sector_room(material_name: &str) -> Option<String> {
+    let rest = material_name.strip_prefix("S:")?;
+    let (room, _) = rest.split_once('_')?;
+    (!room.is_empty()).then(|| room.to_ascii_uppercase())
+}
+
 pub fn meshes_from_zengin_mesh(mesh: &zen_kit_rs::mesh::Mesh) -> ZenGinModel {
-    let mut meshes: HashMap<String, MeshData> = HashMap::new();
+    let mut meshes: HashMap<(String, Option<String>), MeshData> = HashMap::new();
+    let material_rooms: Vec<Option<String>> = (0..mesh.material_count())
+        .map(|index| sector_room(&mesh.material(index).name()))
+        .collect();
 
     let polygons_count = mesh.polygon_count();
     for polygon_index in 0..polygons_count {
@@ -63,7 +73,18 @@ pub fn meshes_from_zengin_mesh(mesh: &zen_kit_rs::mesh::Mesh) -> ZenGinModel {
             continue;
         }
 
-        let mesh_data = meshes.entry(texture_path.clone()).or_default();
+        let room = if polygon.is_sector() {
+            material_rooms
+                .get(material_index as usize)
+                .cloned()
+                .flatten()
+        } else {
+            None
+        };
+        let mesh_data = meshes
+            .entry((texture_path.clone(), room.clone()))
+            .or_default();
+        mesh_data.room = room;
 
         let material_color = Vec4::from_array([
             f32::from(material_color.x) / 255.0,
@@ -111,7 +132,7 @@ pub fn meshes_from_zengin_mesh(mesh: &zen_kit_rs::mesh::Mesh) -> ZenGinModel {
 
     let mut bevy_meshes: Vec<ZenGinSubMesh> = Vec::new();
 
-    for (texture_str, mesh_data) in meshes {
+    for ((texture_str, _), mesh_data) in meshes {
         let mesh = Mesh::new(
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
@@ -130,6 +151,7 @@ pub fn meshes_from_zengin_mesh(mesh: &zen_kit_rs::mesh::Mesh) -> ZenGinModel {
             transform: Transform::IDENTITY,
             name: String::new(),
             collides: mesh_data.collides,
+            room: mesh_data.room,
             is_skinned: false,
         });
     }
@@ -144,5 +166,21 @@ pub fn meshes_from_zengin_mesh(mesh: &zen_kit_rs::mesh::Mesh) -> ZenGinModel {
         animation_bone_index: vec![],
         root_translation: Vec3::ZERO,
         has_skinned_meshes: false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::sector_room;
+
+    #[test]
+    fn sector_room_parses_only_sector_materials() {
+        assert_eq!(
+            sector_room("S:FARM03_NW_CITY_WOOD_01").as_deref(),
+            Some("FARM03")
+        );
+        assert_eq!(sector_room("P:KLOSTER01_KLOSTER02"), None);
+        assert_eq!(sector_room("NW_NATURE_STEIN_07"), None);
+        assert_eq!(sector_room("S:_TEXTURE"), None);
     }
 }

@@ -11,12 +11,11 @@ pub(crate) mod output;
 pub(crate) mod perception;
 pub(crate) mod random;
 pub(crate) mod requests;
+pub(crate) mod rooms;
 pub(crate) mod strings;
 pub(crate) mod weapons;
 
-pub use body_state::{
-    MobSchemeLists, body_state_for_scheme, current_body_state, has_body_flag,
-};
+pub use body_state::{MobSchemeLists, body_state_for_scheme, current_body_state, has_body_flag};
 pub use instances::{
     DialogChoice, DialogRoot, ItemRuntime, NpcCheckInfo, NpcRuntime, RoutineEntry,
     RoutineFunctions, TALENTS_MAX,
@@ -324,6 +323,9 @@ pub struct ImportCallState {
     pub journal: JournalManager,
     /// Guild to guild attitude matrix (`Wld_SetGuildAttitude`).
     pub guild_attitudes: HashMap<(i32, i32), i32>,
+    /// Guild assigned to a room (`Wld_AssignRoomToGuild`), keyed by the
+    /// uppercase room name the world mesh materials carry.
+    pub room_guilds: HashMap<String, i32>,
     /// Perception ranges in engine units (`Perc_SetRange`), set once by the
     /// script `initperceptions` at world load.
     pub perc_ranges: HashMap<i32, i32>,
@@ -868,5 +870,39 @@ mod tests {
         assert_eq!(state.guild_attitudes.get(&(0, 1)), Some(&3));
         assert_eq!(state.guild_attitudes.get(&(1, 0)), Some(&2));
         assert_eq!(state.guild_attitudes.len(), 4);
+    }
+
+    #[test]
+    fn portal_guild_reads_room_guilds() {
+        let mut state = ImportCallState::default();
+        let player = insert_npc(&mut state, 1, Vec3::ZERO, false, None);
+        state.player_instance = Some(player);
+        state.assign_room_guild("farm03", 7);
+
+        state.npc_state_mut(player).live.room = Some(Arc::from("FARM03"));
+        assert_eq!(state.player_portal_guild(), 7);
+        assert_eq!(state.portal_guild(player), 7);
+
+        state.npc_state_mut(player).live.room = Some(Arc::from("OTHER"));
+        assert_eq!(state.player_portal_guild(), 0);
+
+        state.npc_state_mut(player).live.room = None;
+        assert_eq!(state.player_portal_guild(), -1);
+    }
+
+    #[test]
+    fn npc_is_in_players_room_compares_rooms() {
+        let mut state = ImportCallState::default();
+        let player = insert_npc(&mut state, 1, Vec3::ZERO, false, None);
+        let npc = insert_npc(&mut state, 2, Vec3::new(1.0, 0.0, 0.0), false, None);
+        state.player_instance = Some(player);
+
+        assert!(state.is_in_players_room(npc));
+
+        state.npc_state_mut(npc).live.room = Some(Arc::from("FARM03"));
+        assert!(!state.is_in_players_room(npc));
+
+        state.npc_state_mut(player).live.room = Some(Arc::from("FARM03"));
+        assert!(state.is_in_players_room(npc));
     }
 }

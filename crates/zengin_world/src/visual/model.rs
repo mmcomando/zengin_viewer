@@ -15,6 +15,9 @@ pub struct MeshData {
 
     pub material: StandardMaterial,
     pub collides: bool,
+    /// Room name encoded in the material (`S:<ROOM>_<TEXTURE>`), `None` for
+    /// non-sector polygons.
+    pub room: Option<String>,
 }
 
 /// One renderable sub mesh of a zengin model with its world placement.
@@ -26,6 +29,8 @@ pub struct ZenGinSubMesh {
     pub transform: Transform,
     pub name: String,
     pub collides: bool,
+    /// Room this sub mesh belongs to, see [`MeshData::room`].
+    pub room: Option<String>,
     pub is_skinned: bool,
 }
 

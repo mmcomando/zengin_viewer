@@ -24,6 +24,9 @@ pub struct ScriptSnapshot {
     pub journal: Vec<JournalTopic>,
     /// Guild to guild attitudes.
     pub guild_attitudes: Vec<SavedGuildAttitude>,
+    /// Room name to guild assignments (`Wld_AssignRoomToGuild`).
+    #[serde(default)]
+    pub room_guilds: Vec<(String, i32)>,
     /// Mob state schedules.
     pub mob_routines: Vec<MobRoutineEntry>,
 }

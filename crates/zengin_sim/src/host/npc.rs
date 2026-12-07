@@ -655,8 +655,20 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
     /// perceptions are delivered by the periodic scan, not by this call.
     fn npc_perceiveall(&mut self, _npc: i32) {}
     fake_impl!(npc_isplayerinmyroom(_0) -> i32);
-    fake_impl!(npc_isinplayersroom(_0) -> i32);
+    /// Whether the npc stands in the same room as the player.
+    fn npc_isinplayersroom(&mut self, npc: i32) -> i32 {
+        let Some(npc) = self.symbol_table.instance(npc) else {
+            return 0;
+        };
+        i32::from(self.is_in_players_room(npc))
+    }
     fake_impl!(npc_wasplayerinmyroom(_0) -> i32);
     fake_impl!(npc_getportalowner(_0) -> i32);
-    fake_impl!(npc_getportalguild(_0) -> i32);
+    /// Guild of the room the npc stands in, `-1` outdoors.
+    fn npc_getportalguild(&mut self, npc: i32) -> i32 {
+        let Some(npc) = self.symbol_table.instance(npc) else {
+            return 0;
+        };
+        self.portal_guild(npc)
+    }
 }

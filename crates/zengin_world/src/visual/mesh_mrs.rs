@@ -143,6 +143,7 @@ pub fn meshes_from_zengin_mrs_mesh(
             transform: Transform::IDENTITY,
             name: String::new(),
             collides: mesh_data.collides,
+            room: None,
             is_skinned: has_skin,
         });
     }

@@ -53,6 +53,7 @@ impl super::ScriptManager {
         self.call_death_state(npc, killer);
         let mut state = self.npc_state_mut(npc);
         state.live.position = None;
+        state.live.room = None;
         // The corpse keeps its armor visual, but no weapon stays in its hand:
         // the drawn one drops and the rest stays in the inventory.
         state.equipment.melee = None;

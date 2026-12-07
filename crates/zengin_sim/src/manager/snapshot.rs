@@ -151,6 +151,13 @@ impl super::ScriptManager {
             .collect();
         guild_attitudes.sort_by_key(|entry| (entry.guild_a, entry.guild_b));
 
+        let mut room_guilds: Vec<(String, i32)> = data
+            .room_guilds
+            .iter()
+            .map(|(room, guild)| (room.clone(), *guild))
+            .collect();
+        room_guilds.sort_by(|left, right| left.0.cmp(&right.0));
+
         ScriptSnapshot {
             globals,
             instances,
@@ -159,6 +166,7 @@ impl super::ScriptManager {
             item_runtimes,
             journal: data.journal.topics().to_vec(),
             guild_attitudes,
+            room_guilds,
             mob_routines: data.loaded_state.mob_routines.clone(),
         }
     }
@@ -182,6 +190,7 @@ impl super::ScriptManager {
             data.player_instance = None;
             data.journal = JournalManager::default();
             data.guild_attitudes.clear();
+            data.room_guilds.clear();
             data.perc_ranges.clear();
             data.clear_script_objects();
             data.check_info.clear();
@@ -218,6 +227,7 @@ impl super::ScriptManager {
         self.call_npc_routines();
         self.journal_mut().replace_topics(save.journal.clone());
         self.restore_guild_attitudes(&save.guild_attitudes);
+        self.restore_room_guilds(&save.room_guilds);
         self.store
             .data_mut()
             .loaded_state
@@ -383,6 +393,14 @@ impl super::ScriptManager {
         for entry in saved {
             data.guild_attitudes
                 .insert((entry.guild_a, entry.guild_b), entry.attitude);
+        }
+    }
+
+    fn restore_room_guilds(&mut self, saved: &[(String, i32)]) {
+        let data = self.store.data_mut();
+        data.room_guilds.clear();
+        for (room, guild) in saved {
+            data.room_guilds.insert(room.clone(), *guild);
         }
     }
 }

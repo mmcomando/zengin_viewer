@@ -168,6 +168,7 @@ pub(crate) fn handle_sim_control(
                         }
                         runtime.live.dead = true;
                         runtime.live.position = None;
+                        runtime.live.room = None;
                         runtime.live.look_at = None;
                         runtime.live.target = None;
                     }

@@ -177,10 +177,19 @@ impl mmcomando::zengine_scripts::wld_scripts::Host for ImportCallState {
     }
     fake_impl!(wld_sendtrigger(_0));
     fake_impl!(wld_senduntrigger(_0));
-    fake_impl!(wld_assignroomtoguild(_0, _1));
+    /// Assigns a guild to a named room, `Wld_AssignRoomToGuild`.
+    fn wld_assignroomtoguild(&mut self, room: i32, guild: i32) {
+        let Some(room) = self.canon_string_arg(room) else {
+            return;
+        };
+        self.assign_room_guild(room.as_str(), guild);
+    }
     fake_impl!(wld_assignroomtonpc(_0, _1));
     fake_impl!(wld_getplayerportalowner() -> i32);
-    fake_impl!(wld_getplayerportalguild() -> i32);
+    /// Guild of the room the player stands in, `-1` outdoors.
+    fn wld_getplayerportalguild(&mut self) -> i32 {
+        self.player_portal_guild()
+    }
     fake_impl!(wld_getformerplayerportalowner() -> i32);
     fake_impl!(wld_getformerplayerportalguild() -> i32);
 }
