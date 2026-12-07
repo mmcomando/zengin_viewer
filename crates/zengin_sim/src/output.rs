@@ -57,7 +57,7 @@ pub enum ScriptOutput {
         mob_name: StringCanon,
         state: i32,
     },
-    /// `AI_UseItemToState`.
+    /// `AI_UseItemToState`, `item` is the item type object.
     UseItemState {
         instance_id: InstanceId,
         item: InstanceId,

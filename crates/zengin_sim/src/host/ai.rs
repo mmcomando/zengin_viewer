@@ -377,7 +377,8 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
     fake_impl!(ai_dodge(_0));
     fake_impl!(ai_useitem(_0, _1));
     /// Requests an item-state animation on the npc. The item symbol resolves
-    /// the animation scheme (`scemename`), a negative state releases the pose.
+    /// the animation scheme (`scemename`) and is sent as its item type object,
+    /// a negative state releases the pose.
     fn ai_useitemtostate(&mut self, npc: i32, item: i32, state: i32) {
         let Some(npc) = self.symbol_table.instance(npc) else {
             warn!("AI_UseItemToState with invalid npc instance({npc})");
@@ -404,17 +405,19 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
             );
             return;
         };
+        // The pose is keyed by the item type object, the id the world layer
+        // resolves item visuals with.
+        let Some(object) = self.resolve_item(item.value()) else {
+            tracing::debug!(
+                "AI_UseItemToState npc({}) item({}) has no item type object",
+                npc.value(),
+                item.value()
+            );
+            return;
+        };
         // Entering a pose requires the item to be in the inventory; releasing an
         // already held one does not.
         if state >= 0 {
-            let Some(object) = self.resolve_item(item.value()) else {
-                tracing::debug!(
-                    "AI_UseItemToState npc({}) item({}) has no item type object",
-                    npc.value(),
-                    item.value()
-                );
-                return;
-            };
             let present = self
                 .npc_state(npc)
                 .is_some_and(|state| state.inventory.count(object) > 0);
@@ -429,7 +432,7 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
         }
         self.output.send(ScriptOutput::UseItemState {
             instance_id: npc,
-            item,
+            item: object.instance(),
             scheme: StringCanon::new(scheme.string()),
             state,
         });

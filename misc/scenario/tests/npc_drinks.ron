@@ -2,8 +2,8 @@
 
     // Setup
     SetCameraLocation(
-        translation: (-60, 7, 32),
-        rotation: (-20.0, -70.0, 0.0),
+        translation: (-57, 5, 29.2),
+        rotation: (-7, -110, -0),
     ),
     ZenginFilterNpcWithName(filters: ["ulf"]),
     ZenginSetDebugNpc(name: "ulf"),

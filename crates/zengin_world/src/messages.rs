@@ -53,7 +53,7 @@ pub struct UseMobChange {
 #[derive(Debug, Clone, Message)]
 pub struct UseItemStateChange {
     pub instance_id: InstanceId,
-    /// Item instance symbol used by the npc.
+    /// Item type object used by the npc.
     pub item: InstanceId,
     /// Item `scemename`, e.g. `LUTE` or `FOOD`, used as the animation scheme.
     pub scheme: StringCanon,

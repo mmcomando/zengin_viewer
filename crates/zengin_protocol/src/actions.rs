@@ -23,7 +23,7 @@ pub enum ActionCommand {
     },
     /// Use an item in a stateful pose.
     UseItemState {
-        /// Item instance.
+        /// Item type object.
         item: InstanceId,
         /// Pose scheme.
         scheme: StringCanon,

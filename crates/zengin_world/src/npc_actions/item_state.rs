@@ -30,7 +30,7 @@ use zengin_protocol::StringCanon;
 /// Item state currently held by an npc.
 #[derive(Component, Debug, Clone)]
 pub struct NpcItemUse {
-    /// Item instance the pose belongs to.
+    /// Item type object the pose belongs to.
     pub item: InstanceId,
     /// Animation scheme stem of the item (`scemename`), lowercase.
     pub scheme: StringCanon,
