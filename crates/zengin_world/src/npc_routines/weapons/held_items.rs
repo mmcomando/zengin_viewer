@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use super::*;
 
 use super::attachments::{NpcAttachment, detach_attachment, update_attachment};
@@ -47,7 +49,11 @@ pub fn update_npc_mob_use_items(
 ) {
     let _perf = perf_debug!();
     let removed = removed.read();
+    let mut processed = HashSet::new();
     for entity in candidates.iter().chain(removed) {
+        if !processed.insert(entity) {
+            continue;
+        }
         let Ok((slots, mob_use, tracked)) = npcs.get_mut(entity) else {
             continue;
         };
@@ -144,7 +150,11 @@ pub fn update_npc_item_use_items(
 ) {
     let _perf = perf_debug!();
     let removed = removed.read();
+    let mut processed = HashSet::new();
     for entity in candidates.iter().chain(removed) {
+        if !processed.insert(entity) {
+            continue;
+        }
         let Ok((slots, item_use, tracked)) = npcs.get_mut(entity) else {
             continue;
         };

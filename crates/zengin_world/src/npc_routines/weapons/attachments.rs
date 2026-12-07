@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use super::*;
 
 use crate::ItemObjectId;
@@ -76,7 +78,14 @@ pub fn update_npc_attachments(
 ) {
     let _perf = perf_debug!();
     let removed = removed_equipped.read().chain(removed_mode.read());
+    // Both removed readers and the changed query can report the same npc. A
+    // second pass would queue despawning the same attachment child again,
+    // because the first pass' `try_insert` applies only after this system.
+    let mut processed = HashSet::new();
     for entity in candidates.iter().chain(removed) {
+        if !processed.insert(entity) {
+            continue;
+        }
         let Ok((slots, equipped, mode, attachments)) = npcs.get_mut(entity) else {
             continue;
         };
@@ -200,7 +209,7 @@ pub(super) fn update_attachment(
     if !child_alive || item_changed {
         // Replace the stale/obsolete attachment child
         if let Some(child) = attachment.entity.filter(|child| entities.contains(*child)) {
-            commands.entity(child).despawn();
+            commands.entity(child).try_despawn();
         }
         let Some(target_slot) = target_slot else {
             // No slot available, only drop the stale child reference
@@ -260,7 +269,7 @@ pub(super) fn detach_attachment(
         && entities.contains(child)
     {
         debug!("attachment item({:?}) detached", attachment.item);
-        commands.entity(child).despawn();
+        commands.entity(child).try_despawn();
     }
     attachment.item = None;
     attachment.slot = None;
