@@ -37,3 +37,7 @@ cargo run
 - Weather
 - Combat
 - Everything else
+
+# Thanks
+- https://github.com/try/opengothic - Great Gothic re-implementation, good reference for how things work.
+- https://github.com/GothicKit/ZenKit - Loader for Gothic formats.

@@ -5,8 +5,7 @@ use bevy::prelude::*;
 /// units per meter.
 pub const DEFAULT_SIGHT_RANGE_METERS: f32 = 20.0;
 
-/// Radius within which an npc may pick or use a mob of a scheme, in world units
-/// (meters). `OpenGothic` `availableMob` uses 1000 engine units.
+/// Radius within which an npc may pick or use a mob of a scheme, in world units (meters).
 pub const MOB_SEARCH_RADIUS: f32 = 10.0;
 
 /// Distance within which an npc counts as using a mob or standing on a

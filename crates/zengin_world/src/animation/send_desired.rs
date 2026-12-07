@@ -110,9 +110,8 @@ pub fn send_desired_animations(
         return;
     }
 
-    // Sideways input wins over forward/backward (like OpenGothic): the model
-    // keeps facing the camera direction, like while running forward, and the
-    // strafe loop carries it to the side.
+    // Sideways input wins over forward/backward the model keeps facing the camera direction,
+    // like while running forward, and the strafe loop carries it to the side.
     if direction.x.abs() >= STRAFE_DEADZONE {
         set_strafe_animation(entity, direction.x, &camera, &mut writer);
         return;
