@@ -4,6 +4,7 @@ use bevy::prelude::*;
 
 use crate::common::{choose_animation_scheme, get_animation_path};
 use crate::gameplay::objects::NpcModel;
+use crate::move_back_candidates;
 use crate::npc_actions::action::ExecutingActionMarker;
 use crate::npc_routines::{
     AnimationFiles, NpcEquippedWeapon, NpcOverlay, NpcWalkMode, NpcWeaponMode, has_animation,
@@ -12,7 +13,7 @@ use crate::npc_routines::{
 use crate::resources::CachedAssetHandles;
 use crate::{AnimationController, AnimationData, AnimationEnds, AutoAnimSequencer};
 use dev_util::perf_debug;
-use zengin_protocol::{WeaponClass, WeaponKind, WeaponMode};
+use zengin_protocol::{WeaponClass, WeaponMode};
 
 /// Takes one step backwards.
 #[derive(Component, Default)]
@@ -22,6 +23,7 @@ pub struct DodgeAction {
     animation: Option<Handle<AnimationData>>,
 }
 
+#[allow(clippy::type_complexity)]
 pub fn start_dodge_action(
     mut commands: Commands,
     files: Res<AnimationFiles>,
@@ -49,12 +51,17 @@ pub fn start_dodge_action(
             commands.entity(entity).remove::<ExecutingActionMarker>();
             continue;
         };
-        let candidates = dodge_candidates(
-            weapon_mode.map_or(WeaponMode::Fists, |mode| mode.0),
-            equipped.and_then(NpcEquippedWeapon::melee_class),
-            equipped.and_then(|equipped| equipped.ranged_kind),
-            walk_mode.map_or(0, |mode| mode.0) == 2,
-        );
+        let weapon_mode = weapon_mode.map_or(WeaponMode::Fists, |mode| mode.0);
+        let melee_class = equipped.and_then(NpcEquippedWeapon::melee_class);
+        let candidates = if walk_mode.map_or(0, |mode| mode.0) == 2 {
+            sneak_candidates(weapon_mode, melee_class)
+        } else {
+            move_back_candidates(
+                weapon_mode,
+                melee_class,
+                equipped.and_then(|equipped| equipped.ranged_kind),
+            )
+        };
         let Some(animation) = candidates
             .iter()
             .copied()
@@ -113,67 +120,50 @@ pub fn end_dodge_action(
     }
 }
 
-/// Jump-back animation candidates, best match first. Mirrors the engine's
-/// move-back resolution: the drawn weapon variant, then the generic and fist
-/// fallbacks; sneak uses the upper-body backwards step.
-fn dodge_candidates(
+/// Sneak backwards-step candidates, best match first. The upper-body sneak
+/// variant has no plain `JUMPB` fallback.
+fn sneak_candidates(
     weapon_mode: WeaponMode,
     melee_class: Option<WeaponClass>,
-    ranged_kind: Option<WeaponKind>,
-    sneak: bool,
 ) -> &'static [&'static str] {
-    if sneak {
-        return match weapon_mode {
-            WeaponMode::Melee if melee_class == Some(WeaponClass::TwoHanded) => {
-                &["S_2HSNEAKBL", "S_SNEAKBL", "S_FISTSNEAKBL"]
-            }
-            WeaponMode::Melee => &["S_1HSNEAKBL", "S_SNEAKBL", "S_FISTSNEAKBL"],
-            WeaponMode::Ranged => &[
-                "S_BOWSNEAKBL",
-                "S_CBOWSNEAKBL",
-                "S_SNEAKBL",
-                "S_FISTSNEAKBL",
-            ],
-            WeaponMode::Fists => &["S_SNEAKBL", "S_FISTSNEAKBL"],
-        };
-    }
     match weapon_mode {
         WeaponMode::Melee if melee_class == Some(WeaponClass::TwoHanded) => {
-            &["T_2HJUMPB", "T_JUMPB", "T_FISTJUMPB"]
+            &["S_2HSNEAKBL", "S_SNEAKBL", "S_FISTSNEAKBL"]
         }
-        WeaponMode::Melee => &["T_1HJUMPB", "T_JUMPB", "T_FISTJUMPB"],
-        WeaponMode::Ranged if ranged_kind == Some(WeaponKind::Crossbow) => {
-            &["T_CBOWJUMPB", "T_BOWJUMPB", "T_JUMPB", "T_FISTJUMPB"]
-        }
-        WeaponMode::Ranged => &["T_BOWJUMPB", "T_CBOWJUMPB", "T_JUMPB", "T_FISTJUMPB"],
-        WeaponMode::Fists => &["T_JUMPB", "T_FISTJUMPB", "T_FISTPARADEJUMPB"],
+        WeaponMode::Melee => &["S_1HSNEAKBL", "S_SNEAKBL", "S_FISTSNEAKBL"],
+        WeaponMode::Ranged => &[
+            "S_BOWSNEAKBL",
+            "S_CBOWSNEAKBL",
+            "S_SNEAKBL",
+            "S_FISTSNEAKBL",
+        ],
+        WeaponMode::Fists => &["S_SNEAKBL", "S_FISTSNEAKBL"],
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use zengin_protocol::WeaponKind;
 
     #[test]
     fn two_handed_melee_prefers_the_2h_jump_back() {
         let candidates =
-            dodge_candidates(WeaponMode::Melee, Some(WeaponClass::TwoHanded), None, false);
+            move_back_candidates(WeaponMode::Melee, Some(WeaponClass::TwoHanded), None);
 
         assert_eq!(candidates[0], "T_2HJUMPB");
     }
 
     #[test]
     fn crossbow_uses_the_crossbow_jump_back() {
-        let candidates =
-            dodge_candidates(WeaponMode::Ranged, None, Some(WeaponKind::Crossbow), false);
+        let candidates = move_back_candidates(WeaponMode::Ranged, None, Some(WeaponKind::Crossbow));
 
         assert_eq!(candidates[0], "T_CBOWJUMPB");
     }
 
     #[test]
     fn sneak_uses_the_sneak_backwards_step() {
-        let candidates =
-            dodge_candidates(WeaponMode::Melee, Some(WeaponClass::OneHanded), None, true);
+        let candidates = sneak_candidates(WeaponMode::Melee, Some(WeaponClass::OneHanded));
 
         assert_eq!(candidates[0], "S_1HSNEAKBL");
     }

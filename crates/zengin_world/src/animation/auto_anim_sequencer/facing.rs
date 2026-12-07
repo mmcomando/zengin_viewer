@@ -62,6 +62,7 @@ fn model_turn_speed(seq: &AutoAnimSequencer, weapon_mode: Option<&NpcWeaponMode>
             DesiredAnimation::Run
             | DesiredAnimation::Walk
             | DesiredAnimation::Sneak
+            | DesiredAnimation::MoveBack
             | DesiredAnimation::Fire
             | DesiredAnimation::Dead
             | DesiredAnimation::MeleeAttack(_)

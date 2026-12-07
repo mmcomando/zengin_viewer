@@ -235,7 +235,8 @@ pub(crate) use crate::animation::{
     AnimationTriggers, AnimationTriggersPlugin, AutoAnimSequencer, AutoAnimSequencerSet,
     BoneAnimationData, DesiredAnimation, FrameState, MeleeAttackKind, NpcAnimations,
     NpcHitReaction, PlayerMeleeCombo, SetDesiredAnimation, animation_name_from_path,
-    is_melee_attack_animation, npc_hit_reaction_end, play_hit_reaction,
+    is_melee_attack_animation, is_move_back_animation, move_back_candidates, npc_hit_reaction_end,
+    play_hit_reaction,
 };
 pub(crate) use crate::audio::PendingMusic;
 pub(crate) use crate::common::MobPosition;

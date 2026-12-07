@@ -25,9 +25,10 @@ pub use animation_graph::{AnimationGraph, AnimationIndex};
 pub use animation_triggers::{
     AnimationTriggers, AnimationTriggersPlugin, animation_name_from_path, play_animation_sounds,
 };
+pub(crate) use auto_anim_sequencer::move_back_candidates;
 pub use auto_anim_sequencer::{
     AutoAnimSequencer, AutoAnimSequencerSet, DesiredAnimation, MeleeAttackKind,
-    SetDesiredAnimation, is_melee_attack_animation,
+    SetDesiredAnimation, is_melee_attack_animation, is_move_back_animation,
 };
 pub use components::{
     AnimatedJoint, AnimationEnds, AnimationSound, AnimationState, BoneAnimationData, FrameState,

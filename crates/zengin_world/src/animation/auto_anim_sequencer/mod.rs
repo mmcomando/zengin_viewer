@@ -39,8 +39,9 @@ mod selection;
 
 use facing::update_model_facing;
 use melee_hits::emit_melee_hits_on_optimal_frame;
-use selection::MELEE_ATTACK_ANIMATIONS;
+pub(crate) use selection::move_back_candidates;
 pub use selection::{DesiredAnimation, MeleeAttackKind, TurnDirection};
+use selection::{MELEE_ATTACK_ANIMATIONS, MOVE_BACK_ANIMATIONS};
 
 pub struct AutoAnimSequencerPlugin;
 
@@ -499,9 +500,14 @@ fn animation_name(handle: &Handle<AnimationData>) -> Option<&str> {
     animation_name_from_path(path.path())
 }
 
-/// Whether the animation handle is one of the melee attack animations.
+/// Whether the animation handle is a melee attack animation.
 pub fn is_melee_attack_animation(handle: &Handle<AnimationData>) -> bool {
     animation_name(handle).is_some_and(|name| MELEE_ATTACK_ANIMATIONS.contains(&name))
+}
+
+/// Whether the animation handle is one of the backwards jump-step animations.
+pub fn is_move_back_animation(handle: &Handle<AnimationData>) -> bool {
+    animation_name(handle).is_some_and(|name| MOVE_BACK_ANIMATIONS.contains(&name))
 }
 
 /// Whether the animation handle is the `T_GOTHIT` hit reaction one-shot.
@@ -1125,5 +1131,41 @@ mod tests {
         run_sequencer(&mut world);
 
         assert_eq!(queued_next(&world, model), Some(stand));
+    }
+
+    #[test]
+    fn move_back_cuts_to_the_fist_jump_back() {
+        let (mut world, model) = run_sequencer_world("S_RUN");
+        let jump = animation_handle(&mut world, "T_FISTPARADEJUMPB");
+
+        send_desired_force(&mut world, model, DesiredAnimation::MoveBack, true);
+        run_sequencer(&mut world);
+
+        assert_eq!(queued_next(&world, model), Some(jump));
+    }
+
+    #[test]
+    fn creature_move_back_uses_the_fist_jump_back() {
+        let (mut world, model) = run_sequencer_world_scheme("S_FISTRUN", "GIANT_RAT");
+        let jump = animation_handle_for(&mut world, "GIANT_RAT", "T_FISTJUMPB");
+
+        send_desired_force(&mut world, model, DesiredAnimation::MoveBack, true);
+        run_sequencer(&mut world);
+
+        assert_eq!(queued_next(&world, model), Some(jump));
+    }
+
+    #[test]
+    fn two_handed_move_back_uses_the_2h_jump_back() {
+        let (mut world, model) = run_sequencer_world("S_2H");
+        world
+            .entity_mut(model)
+            .insert((NpcWeaponMode(WeaponMode::Melee), two_handed_weapon()));
+        let jump = animation_handle(&mut world, "T_2HJUMPB");
+
+        send_desired_force(&mut world, model, DesiredAnimation::MoveBack, true);
+        run_sequencer(&mut world);
+
+        assert_eq!(queued_next(&world, model), Some(jump));
     }
 }

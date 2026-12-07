@@ -1,6 +1,6 @@
 use bevy::prelude::*;
 
-use zengin_protocol::{WeaponClass, WeaponMode};
+use zengin_protocol::{WeaponClass, WeaponKind, WeaponMode};
 
 /// The animations the sequencer can desire, resolved to graph nodes.
 #[derive(Message, Debug, Clone, Copy, PartialEq, Eq)]
@@ -13,6 +13,8 @@ pub enum DesiredAnimation {
     Walk,
     /// Sneak loop (`AI_SetWalkMode` with `NPC_SNEAK`).
     Sneak,
+    /// One backwards jump-step (the engine's `Anim::MoveBack`).
+    MoveBack,
     /// Bow fire: the reload loop, an arrow shot on every wrap.
     Fire,
     /// Melee attack: the scheme swing or combo animation; hits land on its
@@ -117,6 +119,7 @@ impl DesiredAnimation {
             DesiredAnimation::Run => &["S_RUNL", "S_FISTRUNL", "S_FISTRUN", "S_FISTWALK"],
             DesiredAnimation::Walk => walk_candidates(weapon_mode),
             DesiredAnimation::Sneak => sneak_candidates(weapon_mode),
+            DesiredAnimation::MoveBack => move_back_candidates(weapon_mode, melee_class, None),
             DesiredAnimation::Fire => &["T_BOWRELOAD"],
             DesiredAnimation::MeleeAttack(kind) => kind.candidates(weapon_mode, melee_class),
             DesiredAnimation::Turn(direction) => direction.candidates(),
@@ -124,6 +127,39 @@ impl DesiredAnimation {
             DesiredAnimation::StrafeLeft => strafe_candidates("L", weapon_mode),
             DesiredAnimation::StrafeRight => strafe_candidates("R", weapon_mode),
         }
+    }
+}
+
+/// Animation names of every jump-back step, for recognizing move-back
+/// animations.
+pub(super) const MOVE_BACK_ANIMATIONS: &[&str] = &[
+    "T_1HJUMPB",
+    "T_2HJUMPB",
+    "T_BOWJUMPB",
+    "T_CBOWJUMPB",
+    "T_JUMPB",
+    "T_FISTJUMPB",
+    "T_FISTPARADEJUMPB",
+];
+
+/// Backwards jump-step candidates, best match first, mirroring the engine's
+/// `Anim::MoveBack` resolution: the drawn weapon variant, then the generic and
+/// fist fallbacks. `ranged_kind` only orders the bow/crossbow pair.
+pub(crate) fn move_back_candidates(
+    weapon_mode: WeaponMode,
+    melee_class: Option<WeaponClass>,
+    ranged_kind: Option<WeaponKind>,
+) -> &'static [&'static str] {
+    let two_handed =
+        weapon_mode == WeaponMode::Melee && melee_class == Some(WeaponClass::TwoHanded);
+    match weapon_mode {
+        WeaponMode::Melee if two_handed => &["T_2HJUMPB", "T_JUMPB", "T_FISTJUMPB"],
+        WeaponMode::Melee => &["T_1HJUMPB", "T_JUMPB", "T_FISTJUMPB"],
+        WeaponMode::Ranged if ranged_kind == Some(WeaponKind::Crossbow) => {
+            &["T_CBOWJUMPB", "T_BOWJUMPB", "T_JUMPB", "T_FISTJUMPB"]
+        }
+        WeaponMode::Ranged => &["T_BOWJUMPB", "T_CBOWJUMPB", "T_JUMPB", "T_FISTJUMPB"],
+        WeaponMode::Fists => &["T_FISTPARADEJUMPB", "T_FISTJUMPB", "T_JUMPB"],
     }
 }
 
