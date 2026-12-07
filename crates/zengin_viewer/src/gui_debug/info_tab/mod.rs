@@ -9,14 +9,14 @@ use crate::gui_debug::toggle_visibility::{OptionsChanged, ShowOptions};
 use dev_util::statistics::{RefreshStatistics, Statistics};
 use zengin_world::AppState;
 use zengin_world::GameTime;
-use zengin_world::{NpcAutoTalkOptions, RestartWorld, StatisticsZengin};
+use zengin_world::{NpcAutoTalkOptions, RestartWorld, SimConnection, StatisticsZengin};
 use zengin_world::{QuickLoad, QuickSave};
 
 mod sections;
 
 use sections::{
-    debug_npc_section, gizmos_section, info_section, statistics_section, teleport_section,
-    visibility_section, world_section,
+    debug_npc_section, gizmos_section, info_section, spawn_section, statistics_section,
+    teleport_section, visibility_section, world_section,
 };
 use zengin_world::TeleportToLocation;
 
@@ -40,6 +40,8 @@ pub(crate) struct InfoParams<'w, 's> {
     next_app_state: ResMut<'w, NextState<AppState>>,
     debug_npc: ResMut<'w, DebugNpc>,
     debug_npc_text: Local<'s, String>,
+    connection: Res<'w, SimConnection>,
+    camera: Query<'w, 's, &'static GlobalTransform, With<Camera3d>>,
 }
 
 pub(crate) fn info_tab_ui(ui: &mut Ui, info: &mut InfoParams) {
@@ -61,6 +63,7 @@ pub(crate) fn info_tab_ui(ui: &mut Ui, info: &mut InfoParams) {
             options_changed |= visibility_section(ui, &mut info.show_options);
             gizmos_section(ui, &mut info.gizmos_options);
             debug_npc_section(ui, &mut info.debug_npc, &mut info.debug_npc_text);
+            spawn_section(ui, &info.connection, &info.camera);
             teleport_section(ui, &mut info.teleports);
             world_section(
                 ui,

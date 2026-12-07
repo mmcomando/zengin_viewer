@@ -6,9 +6,10 @@ use crate::graphics::RenderOptions;
 use crate::gui_debug::gizmos::GizmosOptions;
 use crate::gui_debug::toggle_visibility::ShowOptions;
 use dev_util::statistics::{RefreshStatistics, Statistics};
+use zengin_protocol::SimControl;
 use zengin_world::{
-    AppState, GameTime, NpcAutoTalkOptions, RestartWorld, StatisticsZengin, TELEPORT_LOCATIONS,
-    TeleportToLocation,
+    AppState, GameTime, NpcAutoTalkOptions, RestartWorld, SimConnection, StatisticsZengin,
+    TELEPORT_LOCATIONS, TeleportToLocation,
 };
 use zengin_world::{QuickLoad, QuickSave};
 
@@ -191,6 +192,35 @@ pub(super) fn debug_npc_section(ui: &mut Ui, debug_npc: &mut DebugNpc, text: &mu
                     debug_npc.set(text);
                 }
             });
+        });
+}
+
+pub(super) fn spawn_section(
+    ui: &mut Ui,
+    connection: &SimConnection,
+    camera: &Query<&GlobalTransform, With<Camera3d>>,
+) {
+    egui::CollapsingHeader::new("Spawn")
+        .default_open(true)
+        .show(ui, |ui| {
+            if !ui.button("Spawn Characterhelper").clicked() {
+                return;
+            }
+            let Ok(camera) = camera.single() else {
+                bevy::log::warn!("spawn characterhelper: no active camera");
+                return;
+            };
+            let position = camera.translation() + camera.forward() * 3.0;
+            if connection
+                .send_control(SimControl::SpawnNpc {
+                    name: "ch".to_string(),
+                    position: Some(position),
+                    rotation: None,
+                })
+                .is_err()
+            {
+                bevy::log::warn!("spawn characterhelper: the sim control stream is closed");
+            }
         });
 }
 
