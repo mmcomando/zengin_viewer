@@ -374,7 +374,14 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
         });
     }
     fake_impl!(ai_finishingmove(_0, _1));
-    fake_impl!(ai_dodge(_0));
+    /// Requests one backward step, applied by the ECS side.
+    fn ai_dodge(&mut self, npc: i32) {
+        let Some(npc) = self.symbol_table.instance(npc) else {
+            warn!("AI_Dodge with invalid npc instance({npc})");
+            return;
+        };
+        self.output.send(ScriptOutput::Dodge { instance_id: npc });
+    }
     fake_impl!(ai_useitem(_0, _1));
     /// Requests an item-state animation on the npc. The item symbol resolves
     /// the animation scheme (`scemename`) and is sent as its item type object,

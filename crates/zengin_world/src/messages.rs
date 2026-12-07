@@ -75,6 +75,13 @@ pub struct StandUpChange {
     pub instance_id: InstanceId,
 }
 
+/// Signal that a script requested `AI_Dodge`: the npc should take one step
+/// backwards.
+#[derive(Debug, Clone, Copy, Message)]
+pub struct DodgeChange {
+    pub instance_id: InstanceId,
+}
+
 /// Signal that a script started an AI state (`AI_StartState`). The state
 /// replaces the running routine state and is not replaced by routine entry
 /// changes while it runs.

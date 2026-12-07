@@ -2,6 +2,7 @@ use bevy::ecs::world::EntityWorldMut;
 use bevy::prelude::*;
 
 use crate::npc_actions::attack::AttackAction;
+use crate::npc_actions::dodge::DodgeAction;
 use crate::npc_actions::goto::GoToWaypointAction;
 use crate::npc_actions::goto_npc::GoToNpcAction;
 use crate::npc_actions::item_state::NpcItemUse;
@@ -23,7 +24,12 @@ pub fn drop_item_pose_for_action(
         Entity,
         (
             Added<ExecutingActionMarker>,
-            Or<(With<AttackAction>, With<UseMobAction>, With<StandUpAction>)>,
+            Or<(
+                With<AttackAction>,
+                With<UseMobAction>,
+                With<StandUpAction>,
+                With<DodgeAction>,
+            )>,
             With<NpcItemUse>,
         ),
     >,
@@ -52,6 +58,7 @@ pub fn remove_actions_on_marker_removed(
                 UseItemStateAction,
                 WaitAction,
                 StandUpAction,
+                DodgeAction,
             )>();
         });
 }
@@ -150,6 +157,7 @@ mod tests {
                     state: 1,
                 },
                 StandUpAction,
+                DodgeAction::default(),
                 NpcItemUse {
                     item,
                     scheme: StringCanon::new("LUTE"),
@@ -168,6 +176,7 @@ mod tests {
         assert!(world.get::<UseMobAction>(entity).is_none());
         assert!(world.get::<UseItemStateAction>(entity).is_none());
         assert!(world.get::<StandUpAction>(entity).is_none());
+        assert!(world.get::<DodgeAction>(entity).is_none());
         // Effect components are not actions and stay.
         assert!(world.get::<NpcItemUse>(entity).is_some());
     }

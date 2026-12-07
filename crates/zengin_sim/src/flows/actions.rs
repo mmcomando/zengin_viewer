@@ -26,6 +26,7 @@ pub enum QueuedAction {
         remaining: f32,
     },
     StandUp,
+    Dodge,
     StartState {
         state: FunctionId,
         other: Option<InstanceId>,
@@ -121,6 +122,19 @@ impl ActionQueue {
             return true;
         }
         self.push_back(QueuedAction::StandUp)
+    }
+
+    /// A repeated `AI_Dodge` is a no-op (the busy gate already prevents the
+    /// per-second loops from stacking steps).
+    pub fn push_dodge(&mut self) -> bool {
+        if self
+            .actions
+            .iter()
+            .any(|action| matches!(action, QueuedAction::Dodge))
+        {
+            return true;
+        }
+        self.push_back(QueuedAction::Dodge)
     }
 
     /// A repeated `AI_StartState` for the same state is a no-op.

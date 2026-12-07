@@ -9,10 +9,10 @@ use zengin_sim::{NpcFlowCommand, ScriptOutput, ScriptOutputPort, ScriptSignals, 
 
 use super::bevy_messages::ScriptMessages;
 use zengin_world::messages::{
-    AnimationChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange, GotoNpcChange,
-    InventoryGain, NpcFlowMessage, OverlayChange, PassivePerception, PrintLine, ProcessInfosChange,
-    ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange, StartStateChange,
-    SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
+    AnimationChange, AttackChange, ClearAiQueueChange, DodgeChange, GotoChange, GotoFpChange,
+    GotoNpcChange, InventoryGain, NpcFlowMessage, OverlayChange, PassivePerception, PrintLine,
+    ProcessInfosChange, ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange,
+    StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
 };
 use zengin_world::{SavedObjectBuilder, SpawnFromSavedObject};
 
@@ -109,6 +109,9 @@ impl ScriptOutputPort for BevyScriptOutput {
             }
             ScriptOutput::StandUp { instance_id } => {
                 self.messages.stand_up.send(StandUpChange { instance_id });
+            }
+            ScriptOutput::Dodge { instance_id } => {
+                self.messages.dodge.send(DodgeChange { instance_id });
             }
             ScriptOutput::StartState {
                 instance_id,

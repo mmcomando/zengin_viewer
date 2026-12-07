@@ -7,12 +7,13 @@ use bevy::prelude::*;
 
 use crate::instance_index::InstanceIndex;
 use crate::messages::{
-    AlignToWpChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange, GotoNpcChange,
-    NpcFlowMessage, StandUpChange, StartStateChange, UseItemStateChange, UseMobChange, WaitChange,
+    AlignToWpChange, AttackChange, ClearAiQueueChange, DodgeChange, GotoChange, GotoFpChange,
+    GotoNpcChange, NpcFlowMessage, StandUpChange, StartStateChange, UseItemStateChange,
+    UseMobChange, WaitChange,
 };
 use crate::npc_actions::{
-    AttackAction, ExecutingActionMarker, GoToNpcAction, GoToWaypointAction, StandUpAction,
-    UseItemStateAction, UseMobAction, WaitAction,
+    AttackAction, DodgeAction, ExecutingActionMarker, GoToNpcAction, GoToWaypointAction,
+    StandUpAction, UseItemStateAction, UseMobAction, WaitAction,
 };
 use crate::npc_routines::RoutineEntry;
 use crate::sim_bridge::ScriptOutputFlush;
@@ -286,6 +287,7 @@ fn forward_ai_commands(
     mut use_item: MessageReader<UseItemStateChange>,
     mut wait: MessageReader<WaitChange>,
     mut stand_up: MessageReader<StandUpChange>,
+    mut dodge: MessageReader<DodgeChange>,
     mut align: MessageReader<AlignToWpChange>,
     mut start_state: MessageReader<StartStateChange>,
     mut clear: MessageReader<ClearAiQueueChange>,
@@ -308,6 +310,9 @@ fn forward_ai_commands(
     }
     for change in stand_up.read() {
         registry.route(&port, change.instance_id, ActionCommand::StandUp);
+    }
+    for change in dodge.read() {
+        registry.route(&port, change.instance_id, ActionCommand::Dodge);
     }
     for change in goto.read() {
         registry.route(
@@ -517,6 +522,11 @@ fn begin_action(
             commands
                 .entity(entity)
                 .insert((StandUpAction, ExecutingActionMarker));
+        }
+        ActionCommand::Dodge => {
+            commands
+                .entity(entity)
+                .insert((DodgeAction::default(), ExecutingActionMarker));
         }
         ActionCommand::GotoRaw(_)
         | ActionCommand::AlignToWp

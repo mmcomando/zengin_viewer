@@ -26,10 +26,10 @@ use zengin_sim::state::{
 use zengin_sim::{ItemHandle, JournalAction, JournalSection, JournalStatus, NpcHandle};
 use zengin_world::messages::{
     AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
-    GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, NpcFlowMessage, OverlayChange,
-    PassivePerception, PrintLine, ProcessInfosChange, RefreshJournalTopics, ScreenMessage,
-    ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange, StartStateChange, SvmLine,
-    TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
+    DodgeChange, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, NpcFlowMessage,
+    OverlayChange, PassivePerception, PrintLine, ProcessInfosChange, RefreshJournalTopics,
+    ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange, StartStateChange,
+    SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
 };
 use zengin_world::{
     AppState, GameItem, GameLogEntry, GameNpc, ItemData, ItemObjectId, NpcScriptStats, NpcStats,
@@ -75,6 +75,7 @@ impl Plugin for ScriptBridgePlugin {
             use_item_state: app.add_external_message::<UseItemStateChange>(),
             wait: app.add_external_message::<WaitChange>(),
             stand_up: app.add_external_message::<StandUpChange>(),
+            dodge: app.add_external_message::<DodgeChange>(),
             clear_ai_queue: app.add_external_message::<ClearAiQueueChange>(),
             spawn_objects,
             inventory_gains: app.add_external_message::<InventoryGain>(),
@@ -116,6 +117,7 @@ impl Plugin for ScriptBridgePlugin {
                 pump_external_messages::<UseItemStateChange>,
                 pump_external_messages::<WaitChange>,
                 pump_external_messages::<StandUpChange>,
+                pump_external_messages::<DodgeChange>,
             )
                 .in_set(ScriptOutputFlush),
         );

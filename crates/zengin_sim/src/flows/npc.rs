@@ -314,6 +314,9 @@ impl NpcFlow {
             ActionCommand::StandUp => {
                 self.queue.push_stand_up();
             }
+            ActionCommand::Dodge => {
+                self.queue.push_dodge();
+            }
             ActionCommand::AlignToWp => {
                 let way_point = self.entry.as_ref().map(|entry| entry.way_point.clone());
                 if let Some(way_point) =
@@ -689,6 +692,7 @@ fn action_command(action: &QueuedAction) -> Option<ActionCommand> {
             milliseconds: (remaining * 1000.0) as i32,
         },
         QueuedAction::StandUp => ActionCommand::StandUp,
+        QueuedAction::Dodge => ActionCommand::Dodge,
         QueuedAction::StartState { .. } => return None,
     })
 }

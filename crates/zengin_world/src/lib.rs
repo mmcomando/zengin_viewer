@@ -167,8 +167,8 @@ pub use crate::loaders::vdf::{ZenginVfs, create_zengin_asset_loader, create_zeng
 pub use crate::mobs::NpcMobUse;
 pub use crate::movers::GameMover;
 pub use crate::npc_actions::{
-    AttackAction, FightAiResource, GoToNpcAction, GoToWaypointAction, MobUsePose, StandUpAction,
-    UseItemStateAction, UseMobAction,
+    AttackAction, DodgeAction, FightAiResource, GoToNpcAction, GoToWaypointAction, MobUsePose,
+    StandUpAction, UseItemStateAction, UseMobAction,
 };
 pub use crate::npc_flow::{NpcFlowRegistry, NpcFlowStateMarker, enqueue_npc_goto};
 pub use crate::npc_perception::NpcAutoTalkOptions;

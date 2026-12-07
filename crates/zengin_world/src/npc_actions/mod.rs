@@ -3,6 +3,7 @@
 
 pub(crate) mod action;
 pub(crate) mod attack;
+pub(crate) mod dodge;
 pub(crate) mod goto;
 pub(crate) mod goto_npc;
 pub(crate) mod item_state;
@@ -18,6 +19,7 @@ pub use attack::{
     AttackAction, FightAiResource, advance_npc_attack_swings, end_attack_action, run_attack_action,
     start_attack_action,
 };
+pub use dodge::{DodgeAction, advance_dodge_action, end_dodge_action, start_dodge_action};
 pub use goto::{GoToWaypointAction, end_goto_action, run_goto_action, start_goto_action};
 pub use goto_npc::{
     GoToNpcAction, end_goto_npc_action, run_goto_npc_action, start_goto_npc_action,

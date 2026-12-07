@@ -13,11 +13,11 @@ use zengin_sim::ScriptSignals;
 use super::messages::JournalChange;
 use zengin_world::SpawnFromSavedObject;
 use zengin_world::messages::{
-    AlignToWpChange, AnimationChange, AttackChange, ClearAiQueueChange, GotoChange, GotoFpChange,
-    GotoNpcChange, InventoryGain, NpcFlowMessage, OverlayChange, PassivePerception, PrintLine,
-    ProcessInfosChange, RefreshJournalTopics, ScreenMessage, ScriptNpcDeath, ScriptSound,
-    SetGameTime, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange,
-    UseMobChange, WaitChange,
+    AlignToWpChange, AnimationChange, AttackChange, ClearAiQueueChange, DodgeChange, GotoChange,
+    GotoFpChange, GotoNpcChange, InventoryGain, NpcFlowMessage, OverlayChange, PassivePerception,
+    PrintLine, ProcessInfosChange, RefreshJournalTopics, ScreenMessage, ScriptNpcDeath,
+    ScriptSound, SetGameTime, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange,
+    UseItemStateChange, UseMobChange, WaitChange,
 };
 
 /// Queues of the changes the script produces for the ECS. They live alongside
@@ -53,6 +53,8 @@ pub struct ScriptMessages {
     pub wait: ExternalMessageSender<WaitChange>,
     /// `AI_StandUp`/`AI_StandUpQuick` requests produced by the script.
     pub stand_up: ExternalMessageSender<StandUpChange>,
+    /// `AI_Dodge` requests produced by the script.
+    pub dodge: ExternalMessageSender<DodgeChange>,
     /// `Npc_ClearAIQueue` requests produced by the script.
     pub clear_ai_queue: ExternalMessageSender<ClearAiQueueChange>,
     /// Item and npc spawn requests queued by the world load and
@@ -105,6 +107,7 @@ impl ScriptMessages {
         self.use_item_state.clear();
         self.wait.clear();
         self.stand_up.clear();
+        self.dodge.clear();
         self.clear_ai_queue.clear();
         self.spawn_objects.clear();
         self.inventory_gains.clear();

@@ -37,6 +37,8 @@ pub enum ActionCommand {
     },
     /// Stand up from a seat or bed.
     StandUp,
+    /// Take one step backwards.
+    Dodge,
     /// Align to the current waypoint.
     AlignToWp,
     /// Start an ai state.

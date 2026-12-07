@@ -71,6 +71,8 @@ pub enum ScriptOutput {
     },
     /// `AI_StandUp`/`AI_StandUpQuick`.
     StandUp { instance_id: InstanceId },
+    /// `AI_Dodge`.
+    Dodge { instance_id: InstanceId },
     /// `AI_StartState`.
     StartState {
         instance_id: InstanceId,
