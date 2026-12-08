@@ -29,7 +29,10 @@
     PressRelease(action: Gui(Down)),
     Wait(frame_dt: 100),
     PressRelease(action: Gui(Confirm)),
-    Wait(frame_dt: 100),
+    Wait(frame_dt: 20),
+
+    PressRelease(action: Editor(ToggleEditorMode)),
+    SetCameraLocation(translation: (0, 5, 0), rotation: (30, -0, 0)),
 
     // Assert
     TestScreenshot(path: "02_sleep_night.png"),

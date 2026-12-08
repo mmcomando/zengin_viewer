@@ -8,7 +8,6 @@
 
     // Act
     ZenginSpawnPlayerCharacter(translation: (-80, 5, -56), rotation: (0.0, 0.0, 0.0)),
-    SetCameraLocation(translation: (-80, 5, -56), rotation: (-30.0, -160, 0.0)),
     PressRelease(action: Editor(ToggleEditorMode)),
     Wait(frame_dt: 200),
 

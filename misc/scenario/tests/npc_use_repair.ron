@@ -5,15 +5,15 @@
         rotation: (-26.0, 0.0, 0.0),
     ),
     TestClearLogBuffer,
-    ZenginSetDebugNpc(name: "*"),
+    ZenginSetDebugNpc(name: "vlk_462_thorben", log_position: true),
     IncludeScenario(path: "/common/new_world"),
 
     // Act
-    Wait(frame_dt: 250),
+    Wait(frame_dt: 20),
 
     // Assert
     TestLogExists(regex: "uses mob\\(.*\\) vob\\(.*\\) scheme\\(repair\\) state\\(1\\) animation\\(S_REPAIR_S1\\) transition\\(Some\\(\"T_REPAIR_S0_2_S1\"\\)\\)"),
-    TestScreenshot(path: "00_repair.png"),
+    TestLogExists(regex: "DebugNPC: state position=\\(-65\\.68, 2\\.66, -26\\.94\\)"),
 
     ExitGame,
 ]

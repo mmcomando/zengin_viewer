@@ -28,9 +28,9 @@ update-test-scenario id:
     cargo run -- --fixed-time --no-debug-gui --no-sound --scenario {{id}} --update-reference
 
 all-test-scenarios:
-    cargo run -- --fixed-time --no-debug-gui --no-sound --no-mouse-input --run-group=groups/log_tests.ron
+    cargo run -- --fixed-time --no-debug-gui --no-sound --no-mouse-input --renderless --run-group=groups/log_tests.ron
     cargo run -- --fixed-time --no-debug-gui --no-sound --no-mouse-input --run-group=groups/screenshot_tests.ron
-    # just test-scenario tests/dialog_lares
+    # just test-scenario tests/player_use_bed
 
 
 # Check the sim/protocol boundary ratchet (see todo/sim_protocol_migration.md).
