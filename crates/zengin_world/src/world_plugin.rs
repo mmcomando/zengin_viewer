@@ -17,10 +17,11 @@ use crate::sim_bridge::ScriptChangesApplied;
 use crate::sim_bridge::SimConnection;
 use crate::waypoint_graph::{Spots, WaypointGraph};
 use crate::world_spawn::{
-    CurrentWorld, NpcSpawnNameFilter, PendingWorldSpawns, SpawnFromSavedObject, SpawnPlayer,
-    SpawnPositionFilter, SpawnWorld, VobPrototypes, WorldSpawnMessages, WorldSpawnPlugin,
-    request_item_spawns, request_npc_spawns, send_player_spawn_request, spawn_from_saved_objects,
-    spawn_item_entities, spawn_npc_entities, spawn_player_entities, spawn_world,
+    CurrentWorld, MobFocusNames, NpcSpawnNameFilter, PendingWorldSpawns, SpawnFromSavedObject,
+    SpawnPlayer, SpawnPositionFilter, SpawnWorld, VobPrototypes, WorldSpawnMessages,
+    WorldSpawnPlugin, request_item_spawns, request_npc_spawns, send_player_spawn_request,
+    spawn_from_saved_objects, spawn_item_entities, spawn_npc_entities, spawn_player_entities,
+    spawn_world,
 };
 use crate::{DialogUiState, MusicZones};
 use crate::{GameScriptLoaded, GameScriptReadyMarker};
@@ -345,6 +346,10 @@ pub fn reset_scenario_world(world: &mut World) {
     *world.resource_mut::<CurrentWorld>() = CurrentWorld::default();
     *world.resource_mut::<LoadingWorld>() = LoadingWorld::default();
     *world.resource_mut::<VobPrototypes>() = VobPrototypes::default();
+    // Focus display names are resolved by the sim during a full world spawn;
+    // a scenario that only loads prototypes must not inherit them from the
+    // previous scenario.
+    *world.resource_mut::<MobFocusNames>() = MobFocusNames::default();
     *world.resource_mut::<WayPoints>() = WayPoints::default();
     *world.resource_mut::<Spots>() = Spots::default();
     *world.resource_mut::<WaypointGraph>() = WaypointGraph::default();
