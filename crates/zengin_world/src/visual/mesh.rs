@@ -21,7 +21,6 @@ fn sector_room(material_name: &str) -> Option<String> {
 struct MaterialInfo {
     texture: String,
     room: Option<String>,
-    color: Vec4,
     material: StandardMaterial,
     collides: bool,
 }
@@ -30,16 +29,9 @@ pub fn meshes_from_zengin_mesh(mesh: &zen_kit_rs::mesh::Mesh) -> ZenGinModel {
     let materials: Vec<MaterialInfo> = (0..mesh.material_count())
         .map(|index| {
             let material = mesh.material(index);
-            let color = material.color();
             MaterialInfo {
                 texture: material.texture(),
                 room: sector_room(&material.name()),
-                color: Vec4::from_array([
-                    f32::from(color.x) / 255.0,
-                    f32::from(color.y) / 255.0,
-                    f32::from(color.z) / 255.0,
-                    f32::from(color.w) / 255.0,
-                ]),
                 material: get_standard_material(&material),
                 collides: !material.disable_collision(),
             }
@@ -132,8 +124,6 @@ pub fn meshes_from_zengin_mesh(mesh: &zen_kit_rs::mesh::Mesh) -> ZenGinModel {
                 let feature = mesh.vertex(u64::from(polygon_features_indices[idx]));
                 mesh_data.uvs.push(feature.texture.to_glam());
                 mesh_data.normals.push(feature.normal.to_glam());
-                mesh_data.colors.push(info.color);
-                mesh_data.indices.push(mesh_data.indices.len() as u32);
                 mesh_data.vertices.push(get_world_pos(
                     mesh.position(u64::from(polygon_indices[idx])).to_glam(),
                 ));
@@ -145,13 +135,16 @@ pub fn meshes_from_zengin_mesh(mesh: &zen_kit_rs::mesh::Mesh) -> ZenGinModel {
         .into_iter()
         .zip(mesh_keys)
         .map(|(mesh_data, (texture, _))| {
+            let indices: Vec<u32> = (0..mesh_data.vertices.len())
+                .map(|index| index as u32)
+                .collect();
             let mesh = Mesh::new(
                 PrimitiveTopology::TriangleList,
                 RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
             )
             // .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, mesh_data.colors)
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, mesh_data.vertices)
-            .with_inserted_indices(Indices::U32(mesh_data.indices))
+            .with_inserted_indices(Indices::U32(indices))
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, mesh_data.normals)
             .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, mesh_data.uvs)
             .with_generated_tangents()
