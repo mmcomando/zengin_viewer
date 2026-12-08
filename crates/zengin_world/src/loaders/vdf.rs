@@ -50,9 +50,7 @@ impl AsyncRead for MyAsyncReader {
 
         let remaining = &self.data[self.position..];
         let to_copy = std::cmp::min(remaining.len(), buf.len());
-        for (dst, src) in buf.iter_mut().zip(&remaining[..to_copy]) {
-            *dst = *src;
-        }
+        buf[..to_copy].copy_from_slice(&remaining[..to_copy]);
         self.position += to_copy;
 
         Poll::Ready(Ok(to_copy))
