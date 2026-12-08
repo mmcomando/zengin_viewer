@@ -1435,22 +1435,23 @@ fn typed_words_len(class: ClassKind) -> usize {
     words
 }
 
+type FlatWordSlot = Option<(&'static FieldSlot, u32)>;
+
 /// Word-indexed view of [`ClassKind::field_slots`], built once at first use.
-static FLAT_WORD_SLOTS: LazyLock<[Vec<Option<(&'static FieldSlot, u32)>>; 5]> =
-    LazyLock::new(|| {
-        CLASS_KINDS.map(|class| {
-            let mut table = vec![None; typed_words_len(class)];
-            for slot in class.field_slots() {
-                let start = usize::try_from(slot.offset / 4).unwrap_or_default()
-                    + usize::try_from(slot.element).unwrap_or_default();
-                for element in 0..slot.count {
-                    let word = start + usize::try_from(element).unwrap_or_default();
-                    table[word] = Some((slot, slot.element + element));
-                }
+static FLAT_WORD_SLOTS: LazyLock<[Vec<FlatWordSlot>; 5]> = LazyLock::new(|| {
+    CLASS_KINDS.map(|class| {
+        let mut table = vec![None; typed_words_len(class)];
+        for slot in class.field_slots() {
+            let start = usize::try_from(slot.offset / 4).unwrap_or_default()
+                + usize::try_from(slot.element).unwrap_or_default();
+            for element in 0..slot.count {
+                let word = start + usize::try_from(element).unwrap_or_default();
+                table[word] = Some((slot, slot.element + element));
             }
-            table
-        })
-    });
+        }
+        table
+    })
+});
 
 fn flat_word_slot(class: ClassKind, byte_offset: u32) -> Option<(&'static FieldSlot, u32)> {
     let word = usize::try_from(byte_offset / 4).ok()?;
