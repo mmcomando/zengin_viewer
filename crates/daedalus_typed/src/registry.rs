@@ -59,6 +59,9 @@ const CLASS_KINDS: [ClassKind; 5] = [
     ClassKind::Info,
 ];
 
+/// First id in the runtime object range; symbol ids are strictly below it.
+const FIRST_OBJECT_ID: u32 = InstanceId::FIRST.unsigned_abs();
+
 impl ClassKind {
     /// Typed class matching a daedalus class name, case-insensitive.
     #[must_use]
@@ -504,10 +507,14 @@ impl TypedRegistry {
     /// followed to the bound object.
     #[must_use]
     pub fn resolve_object(&self, raw: u32) -> Option<u32> {
+        self.resolve_object_entry(raw).map(|(id, _)| id)
+    }
+
+    fn resolve_object_entry(&self, raw: u32) -> Option<(u32, &ScriptObject)> {
         let mut current = raw;
         for _ in 0..4 {
-            if self.objects.contains_key(&current) {
-                return Some(current);
+            if let Some(object) = self.object(current) {
+                return Some((current, object));
             }
             let next = *self.bindings.get(usize::try_from(current).ok()?)?;
             if next <= 0 {
@@ -518,12 +525,19 @@ impl TypedRegistry {
         None
     }
 
+    fn object(&self, id: u32) -> Option<&ScriptObject> {
+        if id < FIRST_OBJECT_ID {
+            return None;
+        }
+        self.objects.get(&id)
+    }
+
     /// Source instance symbol of an object, `None` when `raw` is not a live
     /// object.
     #[must_use]
     pub fn source_of(&self, raw: u32) -> Option<u32> {
-        let object = self.resolve_object(raw)?;
-        self.objects.get(&object).map(|object| object.source)
+        self.resolve_object_entry(raw)
+            .map(|(_, object)| object.source)
     }
 
     /// Allocated object ids.
@@ -565,12 +579,12 @@ impl TypedRegistry {
     /// Inserts an object with a specific id (save restore). Returns `false`
     /// when the id or source is invalid.
     pub fn insert_object(&mut self, id: u32, source: u32) -> bool {
-        if self.objects.contains_key(&id) {
-            return true;
-        }
-        if id < u32::try_from(InstanceId::FIRST).unwrap_or(u32::MAX) {
+        if id < FIRST_OBJECT_ID {
             println!("error: object id({id}) is below the object id range");
             return false;
+        }
+        if self.objects.contains_key(&id) {
+            return true;
         }
         let Some(value) = self.new_object_value(source) else {
             return false;
@@ -1402,10 +1416,7 @@ impl TypedRegistry {
     }
 
     fn class_symbol_of(&self, symbol: u32) -> Option<u32> {
-        let symbol = self
-            .objects
-            .get(&symbol)
-            .map_or(symbol, |object| object.source);
+        let symbol = self.object(symbol).map_or(symbol, |object| object.source);
         self.symbol_class
             .get(usize::try_from(symbol).ok()?)
             .copied()
