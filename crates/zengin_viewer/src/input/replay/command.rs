@@ -201,11 +201,15 @@ pub(crate) enum ReplayCommand {
     ZenginFilterSpawnWithPosition { points: Vec<SpawnPoint> },
     /// Adds the npc traced by the debug npc trace, matched as a
     /// case-insensitive substring of its script symbol name. Repeated commands
-    /// extend the trace; `clear` drops the npcs traced before.
+    /// extend the trace; `clear` drops the npcs traced before. `log_position`
+    /// enables the periodic state/position log, which is off by default to keep
+    /// scenario logs quiet.
     ZenginSetDebugNpc {
         name: String,
         #[serde(default)]
         clear: bool,
+        #[serde(default)]
+        log_position: bool,
     },
     /// Kills the npc instance `name` through `Npc_ChangeAttribute`, exercising
     /// the script driven death flow.
@@ -632,12 +636,19 @@ pub(super) fn apply_replay_command(
         ReplayCommand::ZenginKillNpc { name } => {
             send_control(connection, SimControl::KillNpc { name: name.clone() });
         }
-        ReplayCommand::ZenginSetDebugNpc { name, clear } => {
-            info!("Replay debug npc filter: {name:?} clear({clear})");
+        ReplayCommand::ZenginSetDebugNpc {
+            name,
+            clear,
+            log_position,
+        } => {
+            info!("Replay debug npc filter: {name:?} clear({clear}) log_position({log_position})");
             let name = name.clone();
             let clear_flag = *clear;
+            let log_position_flag = *log_position;
             commands.queue(move |world: &mut World| {
-                world.resource_mut::<DebugNpc>().add(&name, clear_flag);
+                let mut debug_npc = world.resource_mut::<DebugNpc>();
+                debug_npc.add(&name, clear_flag);
+                debug_npc.set_log_position(log_position_flag);
             });
         }
         ReplayCommand::ZenginSpawnNpc {

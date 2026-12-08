@@ -9,7 +9,7 @@
         translation: (0.0, 20.0, -3.0),
         rotation: (0.0, 0.0, 0.0),
     ),
-    ZenginSetDebugNpc(name: "lares"),
+    ZenginSetDebugNpc(name: "lares", log_position: true),
 
     // Act
     TestClearLogBuffer,

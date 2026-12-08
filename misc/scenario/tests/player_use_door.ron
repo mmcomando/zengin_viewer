@@ -7,7 +7,7 @@
         translation: (0.0, 0.0, -4.0),
         rotation: (0.0, 180.0, 0.0),
     ),
-    ZenginSetDebugNpc(name: "hero"),
+    ZenginSetDebugNpc(name: "hero", log_position: true),
     Wait(frame_dt: 10),
     TestScreenshot(path: "00_initial.png"),
 

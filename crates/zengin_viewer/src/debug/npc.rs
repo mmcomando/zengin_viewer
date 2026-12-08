@@ -49,41 +49,52 @@ impl Plugin for DebugNpcPlugin {
 }
 
 /// Case-insensitive substrings of script symbol names of the traced npcs. An
-/// empty list disables the trace; `*` traces every npc.
+/// empty list disables the trace; `*` traces every npc. `log_position` also
+/// drives the periodic state/position log.
 #[derive(Resource, Default)]
-pub(crate) struct DebugNpc(Vec<String>);
+pub(crate) struct DebugNpc {
+    filters: Vec<String>,
+    log_position: bool,
+}
 
 impl DebugNpc {
     /// Replaces the traced npcs with the comma separated `text`; blank parts
     /// are ignored and an empty `text` disables the trace.
     pub(crate) fn set(&mut self, text: &str) {
-        self.0 = split_filters(text);
+        self.filters = split_filters(text);
     }
 
     /// Adds the comma separated npcs in `text`; `clear` drops the filters added
     /// before.
     pub(crate) fn add(&mut self, text: &str, clear: bool) {
         if clear {
-            self.0.clear();
+            self.filters.clear();
         }
-        self.0.extend(split_filters(text));
+        self.filters.extend(split_filters(text));
+    }
+
+    /// Enables or disables the periodic state/position log.
+    pub(crate) fn set_log_position(&mut self, enabled: bool) {
+        self.log_position = enabled;
     }
 
     /// Current filters joined with `", "`.
     pub(crate) fn text(&self) -> String {
-        self.0.join(", ")
+        self.filters.join(", ")
     }
 
     fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.filters.is_empty()
     }
 
     fn matches(&self, name: &str) -> bool {
-        if self.0.iter().any(|filter| filter == "*") {
+        if self.filters.iter().any(|filter| filter == "*") {
             return true;
         }
         let name = name.to_lowercase();
-        self.0.iter().any(|filter| name.contains(filter.as_str()))
+        self.filters
+            .iter()
+            .any(|filter| name.contains(filter.as_str()))
     }
 }
 
@@ -443,6 +454,7 @@ fn is_traced(traced: &Query<&GameNpc, With<DebugNpcTrace>>, instances: &[Instanc
 #[allow(clippy::type_complexity)]
 fn log_periodic_state(
     time: Res<Time>,
+    debug_npc: Res<DebugNpc>,
     mut npcs: Query<(
         &GlobalTransform,
         &mut DebugNpcTrace,
@@ -451,6 +463,9 @@ fn log_periodic_state(
     )>,
 ) {
     let _perf = perf_debug!();
+    if !debug_npc.log_position {
+        return;
+    }
     for (transform, mut trace, weapon, mode) in &mut npcs {
         if !trace.timer.tick(time.delta()).just_finished() {
             continue;
