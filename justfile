@@ -52,9 +52,15 @@ trace-chrome:
     python3 misc/scripts/analyze_trace.py "$(ls -t trace-*.json | head -n1)"
 
 # Profile a headless run to target/flamegraph.svg (skips 4s startup; needs perf+cargo-flamegraph).
-flamegraph frames="4000":
-    perf record -F 299 --call-graph fp -D 4000 -o target/perf.data -- cargo run -- --fixed-time --scenario walk_through_city --frames {{frames}}
+flamegraph:
+    perf record -F 299 --call-graph fp -D 4000 -o target/perf.data -- cargo run -- --fixed-time --no-debug-gui --no-sound --renderless --run-group=groups/log_tests.ron
+    python3 misc/scripts/analyze_perf.py target/perf.data --top 20
     flamegraph --perfdata target/perf.data -o target/flamegraph.svg
+
+
+# Print the top self-time functions from a `perf.data` recording (needs perf).
+perf-top data="target/perf.data" top="20":
+    python3 misc/scripts/analyze_perf.py {{data}} --top {{top}}
 
 # Run with per-frame `debug_perf` logging, then print the heaviest systems.
 perf-debug scenario="benchmark/new_world_flythrough" frames="3000":
