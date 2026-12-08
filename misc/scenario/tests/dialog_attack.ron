@@ -1,0 +1,30 @@
+[
+    // Setup
+    ZenginFilterSpawnWithPosition(points: [(center: (0, 0, 0), radius: 10.0)]),
+    ZenginFilterNpcWithName(filters: ["biff"]),
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    ZenginSpawnNpc(name: "djg_713_biff", translation: (0.0, 0.0, -3.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSetDebugNpc(name: "biff"),
+    Wait(frame_dt: 50),
+
+    // Act
+    PressRelease(action: Gameplay(Interact)),
+    Wait(frame_dt: 20),
+    PressRelease(action: Gui(Confirm)),
+    Wait(frame_dt: 20),
+    PressRelease(action: Shared(SkipDialog)),
+    PressRelease(action: Shared(SkipDialog)),
+    Wait(frame_dt: 20),
+    PressRelease(action: Gui(Down)),
+    PressRelease(action: Gui(Down)),
+    TestClearLogBuffer,
+    PressRelease(action: Gui(Confirm)),
+    Wait(frame_dt: 10),
+
+    // Assert
+    TestLogNotExists(regex: "DebugNPC: actions Attack\\(target="),
+    Wait(frame_dt: 600),
+    TestLogExists(regex: "DebugNPC: actions Attack\\(target="),
+
+    ExitGame,
+]

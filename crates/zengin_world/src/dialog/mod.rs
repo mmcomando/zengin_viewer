@@ -58,6 +58,7 @@ impl Plugin for GameDialogPlugin {
                 flow::apply_sim_dialog_effects,
                 flow::handle_dialog_close,
                 flow::forward_dialog_closed,
+                playback::forward_dialog_lines_finished,
                 camera::aim_dialog_camera,
                 ui::sync_dialog_ui,
             )

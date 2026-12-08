@@ -9,7 +9,6 @@ impl ImportCallState {
         self.npc_state_mut(npc).equipment.set_weapon_mode(mode);
     }
 
-
     /// Queues an overlay apply or remove for an npc.
     pub fn set_overlay_request(&mut self, npc: i32, request: OverlayRequest) {
         let Some(npc) = self.symbol_table.instance(npc) else {
@@ -21,7 +20,6 @@ impl ImportCallState {
         });
     }
 
-
     /// Queues a `AI_GoToWP` request (waypoint name string symbol id) for an npc.
     pub fn set_goto_request(&mut self, npc: i32, waypoint: i32) {
         let Some(npc) = self.symbol_table.instance(npc) else {
@@ -32,7 +30,6 @@ impl ImportCallState {
             waypoint,
         });
     }
-
 
     /// Whether the npc's recorded (current/previous) routine state function
     /// equals `state`; `false` when either id is not valid.
@@ -53,7 +50,6 @@ impl ImportCallState {
         i32::from(recorded == Some(state))
     }
 
-
     /// Instance bound to the `other` script global, `None` when it is unset or
     /// not a valid instance id.
     pub fn other_instance(&self) -> Option<InstanceId> {
@@ -61,6 +57,11 @@ impl ImportCallState {
         InstanceId::new(self.typed.read_symbol(symbol as u32, 0))
     }
 
+    /// Instance bound to the `self` script global.
+    pub fn self_instance(&self) -> Option<InstanceId> {
+        let symbol = self.well_known_symbols.self_symbol?;
+        InstanceId::new(self.typed.read_symbol(symbol as u32, 0))
+    }
 
     /// Binds an instance to the `other` script global.
     pub fn set_other(&mut self, instance: InstanceId) {
@@ -70,7 +71,6 @@ impl ImportCallState {
         self.typed.write_symbol(symbol as u32, 0, instance.value());
     }
 
-
     /// Clears the `other` script global.
     pub fn clear_other(&mut self) {
         let Some(symbol) = self.well_known_symbols.other_symbol else {
@@ -78,5 +78,4 @@ impl ImportCallState {
         };
         self.typed.write_symbol(symbol as u32, 0, 0);
     }
-
 }

@@ -41,6 +41,10 @@ pub enum ActionCommand {
     Dodge,
     /// Align to the current waypoint.
     AlignToWp,
+    /// Barrier queued at the first `AI_Output` of a dialog call. It completes
+    /// when that call's dialog lines finished playing, so later actions wait for
+    /// the lines like the engine's `aiQueue` does.
+    DialogOutput,
     /// Start an ai state.
     StartState {
         /// State function.

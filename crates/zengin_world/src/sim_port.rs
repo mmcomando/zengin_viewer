@@ -31,6 +31,8 @@ pub enum NpcPortEvent {
     RoutineEntry(Option<RoutineEntry>),
     /// The npc is talking (`true`) or stopped talking (`false`).
     Talk(bool),
+    /// The dialog lines of the current dialog call finished playing.
+    DialogLinesFinished,
     /// Queue an action command.
     Command(ActionCommand),
     /// The start hook's script calls completed.

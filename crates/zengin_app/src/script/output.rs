@@ -9,10 +9,11 @@ use zengin_sim::{NpcFlowCommand, ScriptOutput, ScriptOutputPort, ScriptSignals, 
 
 use super::bevy_messages::ScriptMessages;
 use zengin_world::messages::{
-    AnimationChange, AttackChange, ClearAiQueueChange, DodgeChange, GotoChange, GotoFpChange,
-    GotoNpcChange, InventoryGain, NpcFlowMessage, OverlayChange, PassivePerception, PrintLine,
-    ProcessInfosChange, ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange,
-    StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
+    AnimationChange, AttackChange, ClearAiQueueChange, DialogOutputChange, DodgeChange, GotoChange,
+    GotoFpChange, GotoNpcChange, InventoryGain, NpcFlowMessage, OverlayChange, PassivePerception,
+    PrintLine, ProcessInfosChange, ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime,
+    StandUpChange, StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange,
+    WaitChange,
 };
 use zengin_world::{SavedObjectBuilder, SpawnFromSavedObject};
 
@@ -187,6 +188,11 @@ impl ScriptOutputPort for BevyScriptOutput {
                     instance_id,
                     target,
                 });
+            }
+            ScriptOutput::DialogOutput { instance_id } => {
+                self.messages
+                    .dialog_output
+                    .send(DialogOutputChange { instance_id });
             }
             ScriptOutput::ClearAiQueue { instance_id } => {
                 self.messages

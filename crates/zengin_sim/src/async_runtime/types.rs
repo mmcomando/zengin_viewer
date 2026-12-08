@@ -58,6 +58,8 @@ pub enum NpcEvent {
     RoutineEntry(Option<RoutineEntry>),
     /// The npc started or stopped talking.
     Talk(bool),
+    /// The dialog lines of the current dialog call finished playing.
+    DialogLinesFinished,
     /// An ai action request from the script bridge.
     Command(ActionCommand),
     /// The ECS finished or cancelled the action with this sequence number.

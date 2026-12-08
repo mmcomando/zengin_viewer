@@ -7,9 +7,9 @@ use bevy::prelude::*;
 
 use crate::instance_index::InstanceIndex;
 use crate::messages::{
-    AlignToWpChange, AttackChange, ClearAiQueueChange, DodgeChange, GotoChange, GotoFpChange,
-    GotoNpcChange, NpcFlowMessage, StandUpChange, StartStateChange, UseItemStateChange,
-    UseMobChange, WaitChange,
+    AlignToWpChange, AttackChange, ClearAiQueueChange, DialogOutputChange, DodgeChange, GotoChange,
+    GotoFpChange, GotoNpcChange, NpcFlowMessage, StandUpChange, StartStateChange,
+    UseItemStateChange, UseMobChange, WaitChange,
 };
 use crate::npc_actions::{
     AttackAction, DodgeAction, ExecutingActionMarker, GoToNpcAction, GoToWaypointAction,
@@ -303,8 +303,14 @@ fn forward_ai_commands(
     mut align: MessageReader<AlignToWpChange>,
     mut start_state: MessageReader<StartStateChange>,
     mut clear: MessageReader<ClearAiQueueChange>,
+    mut dialog_output: MessageReader<DialogOutputChange>,
 ) {
     let _perf = perf_debug!();
+    // The output barrier is queued at the first `AI_Output` of a dialog call,
+    // so it must land before the actions the call emits after the lines.
+    for change in dialog_output.read() {
+        registry.route(&port, change.instance_id, ActionCommand::DialogOutput);
+    }
     // Keep the engine order: a clear drops everything before the enqueues of
     // the same batch are queued.
     for change in clear.read() {
@@ -542,6 +548,7 @@ fn begin_action(
         }
         ActionCommand::GotoRaw(_)
         | ActionCommand::AlignToWp
+        | ActionCommand::DialogOutput
         | ActionCommand::StartState { .. }
         | ActionCommand::ClearQueue => {
             warn!("npc flow sent a non-executable action: {action:?}");

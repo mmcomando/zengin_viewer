@@ -27,6 +27,8 @@ pub enum QueuedAction {
     },
     StandUp,
     Dodge,
+    /// Wait for the dialog lines produced by the current dialog call to finish.
+    DialogOutput,
     StartState {
         state: FunctionId,
         other: Option<InstanceId>,
@@ -152,6 +154,19 @@ impl ActionQueue {
         self.push_back(QueuedAction::Attack(target))
     }
 
+    /// One barrier per dialog call; the line batch itself is played by the dialog
+    /// UI.
+    pub fn push_dialog_output(&mut self) -> bool {
+        if self
+            .actions
+            .iter()
+            .any(|action| matches!(action, QueuedAction::DialogOutput))
+        {
+            return true;
+        }
+        self.push_back(QueuedAction::DialogOutput)
+    }
+
     /// Whether an attack on `target` is already queued.
     pub fn has_attack(&self, target: InstanceId) -> bool {
         self.actions
@@ -161,6 +176,11 @@ impl ActionQueue {
 
     pub fn is_empty(&self) -> bool {
         self.actions.is_empty()
+    }
+
+    /// Action that would run next, without removing it.
+    pub fn front(&self) -> Option<&QueuedAction> {
+        self.actions.front()
     }
 
     pub fn pop_front(&mut self) -> Option<QueuedAction> {

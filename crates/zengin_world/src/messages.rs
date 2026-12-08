@@ -132,6 +132,13 @@ pub struct AlignToWpChange {
     pub instance_id: InstanceId,
 }
 
+/// Barrier emitted at the first `AI_Output` of a dialog call; the npc flow
+/// holds later actions until the dialog lines finished playing.
+#[derive(Debug, Clone, Copy, Message)]
+pub struct DialogOutputChange {
+    pub instance_id: InstanceId,
+}
+
 /// Signal that an instance requested `AI_TurnToNPC` (turn to face another npc).
 #[derive(Debug, Clone, Message)]
 pub struct TurnToNpcChange {

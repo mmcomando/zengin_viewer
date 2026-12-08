@@ -113,6 +113,8 @@ pub enum ScriptOutput {
         instance_id: InstanceId,
         target: InstanceId,
     },
+    /// Barrier for the dialog lines of the current dialog script call.
+    DialogOutput { instance_id: InstanceId },
     /// `Npc_ClearAIQueue`.
     ClearAiQueue { instance_id: InstanceId },
     /// `wld_insertnpc`/`wld_insertitem`.

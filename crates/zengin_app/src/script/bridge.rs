@@ -26,10 +26,10 @@ use zengin_sim::state::{
 use zengin_sim::{ItemHandle, JournalAction, JournalSection, JournalStatus, NpcHandle};
 use zengin_world::messages::{
     AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
-    DodgeChange, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, NpcFlowMessage,
-    OverlayChange, PassivePerception, PrintLine, ProcessInfosChange, RefreshJournalTopics,
-    ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange, StartStateChange,
-    SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
+    DialogOutputChange, DodgeChange, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain,
+    NpcFlowMessage, OverlayChange, PassivePerception, PrintLine, ProcessInfosChange,
+    RefreshJournalTopics, ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange,
+    StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
 };
 use zengin_world::{
     AppState, GameItem, GameLogEntry, GameNpc, ItemData, ItemObjectId, NpcScriptStats, NpcStats,
@@ -67,6 +67,7 @@ impl Plugin for ScriptBridgePlugin {
             goto_fp: app.add_external_message::<GotoFpChange>(),
             goto_npc: app.add_external_message::<GotoNpcChange>(),
             attack: app.add_external_message::<AttackChange>(),
+            dialog_output: app.add_external_message::<DialogOutputChange>(),
             turn_to_npc: app.add_external_message::<TurnToNpcChange>(),
             process_infos: app.add_external_message::<ProcessInfosChange>(),
             animation: app.add_external_message::<AnimationChange>(),
@@ -112,6 +113,7 @@ impl Plugin for ScriptBridgePlugin {
                 pump_external_messages::<GotoFpChange>,
                 pump_external_messages::<GotoNpcChange>,
                 pump_external_messages::<AttackChange>,
+                pump_external_messages::<DialogOutputChange>,
                 pump_external_messages::<TurnToNpcChange>,
                 pump_external_messages::<UseMobChange>,
                 pump_external_messages::<UseItemStateChange>,

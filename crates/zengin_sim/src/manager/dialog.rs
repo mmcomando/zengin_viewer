@@ -264,8 +264,15 @@ impl super::ScriptManager {
     }
 
     pub fn call_dialog_sequence_function(&mut self, sequence_function_id: FunctionId) {
-        self.store.data_mut().close_dialog = false;
-        match self.try_call_function(sequence_function_id) {
+        {
+            let data = self.store.data_mut();
+            data.close_dialog = false;
+            data.dialog_call = true;
+            data.dialog_output_queued = false;
+        }
+        let result = self.try_call_function(sequence_function_id);
+        self.store.data_mut().dialog_call = false;
+        match result {
             Ok(()) => {}
             Err(err) => {
                 println!("call_dialog_sequence_function({sequence_function_id:?}) error: {err:?}");

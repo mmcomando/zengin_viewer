@@ -308,6 +308,11 @@ pub struct ImportCallState {
     pub well_known_symbols: WellKnownSymbols,
     pub loaded_state: LoadedState,
     pub close_dialog: bool,
+    /// The current guest call is a dialog info/sequence function; `AI_Output`
+    /// then inserts the dialog output barrier into the npc action queue.
+    pub dialog_call: bool,
+    /// The current dialog call already inserted its single output barrier.
+    pub dialog_output_queued: bool,
     /// A dialog session is open (`InfoManager_HasFinished`).
     pub dialog_active: bool,
     /// Kind of every symbol, used to verify typed symbol ids

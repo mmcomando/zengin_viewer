@@ -186,6 +186,11 @@ impl NpcFlow {
             NpcEvent::Command(command) => {
                 self.enqueue_command(context, command).await?;
             }
+            NpcEvent::DialogLinesFinished => {
+                if matches!(self.queue.front(), Some(QueuedAction::DialogOutput)) {
+                    self.queue.pop_front();
+                }
+            }
             NpcEvent::ActionFinished { seq } => {
                 if self
                     .executing
@@ -219,6 +224,11 @@ impl NpcFlow {
         context: &ScriptRuntimeContext,
     ) -> Result<(), ScriptCallError> {
         if self.awaiting_flush.is_some() || self.executing.is_some() {
+            return Ok(());
+        }
+        // The engine queues `AI_Output` into the npc aiQueue and only continues
+        // after the line finished, so later actions wait for the dialog lines.
+        if matches!(self.queue.front(), Some(QueuedAction::DialogOutput)) {
             return Ok(());
         }
         let Some(action) = self.queue.pop_front() else {
@@ -295,6 +305,9 @@ impl NpcFlow {
             }
             ActionCommand::Attack(target) => {
                 self.queue.push_attack(target);
+            }
+            ActionCommand::DialogOutput => {
+                self.queue.push_dialog_output();
             }
             ActionCommand::UseMob { scheme, state } => {
                 self.queue.push_use_mob(scheme, state);
@@ -693,6 +706,6 @@ fn action_command(action: &QueuedAction) -> Option<ActionCommand> {
         },
         QueuedAction::StandUp => ActionCommand::StandUp,
         QueuedAction::Dodge => ActionCommand::Dodge,
-        QueuedAction::StartState { .. } => return None,
+        QueuedAction::DialogOutput | QueuedAction::StartState { .. } => return None,
     })
 }

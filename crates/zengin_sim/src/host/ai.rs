@@ -54,6 +54,16 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
             line_id,
             line_str: StringCanon::new(line.string()),
         });
+        // The engine pushes `AI_Output` into the npc aiQueue, so actions emitted
+        // after it wait for the line. One barrier covers the whole line batch of
+        // this dialog call, including lines spoken by the player.
+        if self.dialog_call
+            && !self.dialog_output_queued
+            && let Some(instance_id) = self.self_instance()
+        {
+            self.dialog_output_queued = true;
+            self.output.send(ScriptOutput::DialogOutput { instance_id });
+        }
     }
     fn ai_usemob(&mut self, npc_index: i32, mob_name_id: i32, state: i32) -> i32 {
         let Some(npc_index) = self.symbol_table.instance(npc_index) else {

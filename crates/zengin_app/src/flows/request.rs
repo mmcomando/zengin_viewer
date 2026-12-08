@@ -98,6 +98,7 @@ pub(crate) fn apply_sim_request(
                 NpcPortEvent::Deactivated(entity) => NpcEvent::Deactivated(entity),
                 NpcPortEvent::RoutineEntry(entry) => NpcEvent::RoutineEntry(entry),
                 NpcPortEvent::Talk(talking) => NpcEvent::Talk(talking),
+                NpcPortEvent::DialogLinesFinished => NpcEvent::DialogLinesFinished,
                 NpcPortEvent::Command(command) => NpcEvent::Command(command),
                 NpcPortEvent::ActionsFlushed { request } => NpcEvent::ActionsFlushed { request },
                 NpcPortEvent::ActionFinished { seq } => NpcEvent::ActionFinished { seq },
