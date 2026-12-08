@@ -125,7 +125,7 @@ fn start_goto(
             let target = graph.node_by_name(waypoint.as_str())?;
             graph.shortest_path(start, target)
         });
-    let Some(path) = path else {
+    let Some(mut path) = path else {
         // A spot (freepoint) is not part of the way net: walk to the nearest
         // node and cover the short remaining distance directly.
         start_goto_spot(
@@ -141,7 +141,10 @@ fn start_goto(
         return;
     };
 
-    commands.entity(entity).insert(NpcPath::new(path));
+    let entry = entry_point(&mut path, graph, transform.translation);
+    commands
+        .entity(entity)
+        .insert(NpcPath::with_entry(entry, path));
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -157,12 +160,99 @@ fn start_goto_spot(
 ) {
     let path = nearest_waypoint_node(spatial_query, waypoint_nodes, graph, transform.translation)
         .and_then(|start| graph.shortest_path(start, graph.nearest_node(target_position)?));
-    let Some(path) = path else {
+    let Some(mut path) = path else {
         warn!("npc({entity}) action goto spot({waypoint}), no path");
         commands.entity(entity).remove::<ExecutingActionMarker>();
         return;
     };
+    let entry = entry_point(&mut path, graph, transform.translation);
     commands
         .entity(entity)
-        .insert(NpcPath::with_target(path, target_position));
+        .insert(NpcPath::with_target(entry, path, target_position));
+}
+
+/// Removes the first path node and returns the point the npc should head for
+/// instead: the closest point on the first edge, i.e. between that node and the
+/// next one. Starting from the edge instead of the node avoids walking back to a
+/// waypoint the npc already passed. `None` when the path has no edge to cut.
+fn entry_point(path: &mut Vec<usize>, graph: &WaypointGraph, from: Vec3) -> Option<Vec3> {
+    if path.len() < 2 {
+        return None;
+    }
+    let first = path.remove(0);
+    let second = path[0];
+    let first_pos = graph.nodes[first].position;
+    let second_pos = graph.nodes[second].position;
+    Some(closest_point_on_segment(from, first_pos, second_pos) + Vec3::Y * NPC_BODY_Y_OFFSET)
+}
+
+/// Point on the horizontal segment `start`-`end` closest to `point`. The height
+/// is interpolated along the segment.
+fn closest_point_on_segment(point: Vec3, start: Vec3, end: Vec3) -> Vec3 {
+    let segment = end - start;
+    let flat = Vec3::new(segment.x, 0.0, segment.z);
+    let length_squared = flat.length_squared();
+    if length_squared <= f32::EPSILON {
+        return start;
+    }
+    let along = ((point - start).dot(flat) / length_squared).clamp(0.0, 1.0);
+    start + segment * along
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::waypoint_graph::WaypointNode;
+    use std::collections::HashMap;
+
+    fn graph() -> WaypointGraph {
+        WaypointGraph {
+            nodes: vec![
+                WaypointNode {
+                    position: Vec3::ZERO,
+                    free: false,
+                },
+                WaypointNode {
+                    position: Vec3::new(0.0, 0.0, 10.0),
+                    free: false,
+                },
+            ],
+            name_to_index: HashMap::new(),
+            adjacency: vec![vec![(1, 10.0)], vec![(0, 10.0)]],
+        }
+    }
+
+    #[test]
+    fn entry_point_skips_the_first_node_for_the_closest_edge_point() {
+        let mut path = vec![0, 1];
+
+        let entry = entry_point(&mut path, &graph(), Vec3::new(3.0, 0.0, 5.0)).expect("entry");
+
+        assert_eq!(path, vec![1]);
+        assert!(entry.x.abs() < f32::EPSILON);
+        assert!((entry.z - 5.0).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn entry_point_keeps_a_single_node_path() {
+        let mut path = vec![0];
+
+        assert_eq!(entry_point(&mut path, &graph(), Vec3::ZERO), None);
+        assert_eq!(path, vec![0]);
+    }
+
+    #[test]
+    fn closest_point_clamps_to_the_segment_ends() {
+        let start = Vec3::ZERO;
+        let end = Vec3::new(0.0, 0.0, 10.0);
+
+        assert_eq!(
+            closest_point_on_segment(Vec3::new(0.0, 0.0, -5.0), start, end),
+            start
+        );
+        assert_eq!(
+            closest_point_on_segment(Vec3::new(0.0, 0.0, 15.0), start, end),
+            end
+        );
+    }
 }

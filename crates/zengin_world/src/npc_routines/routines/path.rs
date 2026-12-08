@@ -21,6 +21,10 @@ const PATH_NODE_REACHED_DISTANCE: f32 = 0.5;
 /// Remaining waypoint node indices an npc walks through (`AI_GoToWP`).
 #[derive(Component, Default)]
 pub struct NpcPath {
+    /// Point walked to before the first graph node. The nearest waypoint is
+    /// skipped in favor of the closest point on the first edge, so an npc that
+    /// already stands near the route does not detour to the waypoint.
+    entry: Option<Vec3>,
     nodes: Vec<usize>,
     /// World position walked to after the last graph node, used for targets that
     /// are not part of the way net (spots).
@@ -28,15 +32,17 @@ pub struct NpcPath {
 }
 
 impl NpcPath {
-    pub fn new(nodes: Vec<usize>) -> Self {
+    pub fn with_entry(entry: Option<Vec3>, nodes: Vec<usize>) -> Self {
         Self {
+            entry,
             nodes,
             target: None,
         }
     }
 
-    pub fn with_target(nodes: Vec<usize>, target: Vec3) -> Self {
+    pub fn with_target(entry: Option<Vec3>, nodes: Vec<usize>, target: Vec3) -> Self {
         Self {
+            entry,
             nodes,
             target: Some(target),
         }
@@ -102,6 +108,9 @@ fn direction_to_next_node(
     graph: &WaypointGraph,
     snap_height: bool,
 ) -> Option<Vec3> {
+    if let Some(direction) = approach_point(transform, &mut path.entry, snap_height) {
+        return Some(direction);
+    }
     while let Some(node) = path.nodes.first().copied() {
         let target = graph.nodes[node].position + Vec3::Y * NPC_BODY_Y_OFFSET;
         if snap_height {
@@ -116,7 +125,18 @@ fn direction_to_next_node(
         }
         return Some(horizontal / distance);
     }
-    let target = path.target?;
+    approach_point(transform, &mut path.target, snap_height)
+}
+
+/// Horizontal direction toward `point`, clearing it once the npc is within
+/// [`PATH_NODE_REACHED_DISTANCE`]. `None` when the point is absent or already
+/// reached.
+fn approach_point(
+    transform: &mut Transform,
+    point: &mut Option<Vec3>,
+    snap_height: bool,
+) -> Option<Vec3> {
+    let target = (*point)?;
     if snap_height {
         transform.translation.y = target.y;
     }
@@ -124,7 +144,7 @@ fn direction_to_next_node(
     let horizontal = Vec3::new(to_target.x, 0.0, to_target.z);
     let distance = horizontal.length();
     if distance <= PATH_NODE_REACHED_DISTANCE {
-        path.target = None;
+        *point = None;
         return None;
     }
     Some(horizontal / distance)
