@@ -21,6 +21,17 @@ impl TestFailures {
         self.0.is_empty()
     }
 
+    /// Number of collected failures so far, used to attribute failures to the
+    /// scenario that caused them.
+    pub(super) fn count(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Collected failure messages, in order.
+    pub(super) fn messages(&self) -> &[String] {
+        &self.0
+    }
+
     /// Reports the collected failures as the scenario exit result.
     pub(super) fn panic_if_any(&self) {
         if self.0.is_empty() {

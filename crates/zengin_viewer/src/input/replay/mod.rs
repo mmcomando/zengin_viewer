@@ -69,5 +69,6 @@ impl Plugin for ActionReplayPlugin {
         app.init_resource::<PendingLocations>();
         app.init_resource::<TestFailures>();
         app.init_resource::<FrameTimeGather>();
+        app.init_resource::<scenario::ScenarioReport>();
     }
 }

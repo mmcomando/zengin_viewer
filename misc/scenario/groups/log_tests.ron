@@ -1,0 +1,17 @@
+[
+    "tests/chest_key.ron",
+    "tests/chest_locked_denied.ron",
+    "tests/chest_lockpick.ron",
+    "tests/combat_wolf_attack_rat.ron",
+    "tests/corpse_loot.ron",
+    "tests/npc_attacked_during_goto.ron",
+    "tests/npc_falls.ron",
+    "tests/npc_script_death.ron",
+    "tests/npc_sleep_routine.ron",
+    "tests/npc_visibility_wall.ron",
+    "tests/player_1h_combo.ron",
+    "tests/player_2h_attack.ron",
+    "tests/player_2h_combo.ron",
+    "tests/player_draw_weapon.ron",
+    "tests/quicksave.ron",
+]

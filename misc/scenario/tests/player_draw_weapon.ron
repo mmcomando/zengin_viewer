@@ -12,4 +12,6 @@
 
     // Assert
     TestLogExists(regex: "sheathed its Melee weapon"),
+
+    ExitGame,
 ]

@@ -43,12 +43,41 @@ fn bundled_scenarios_parse() {
     }
 }
 
+#[test]
+fn bundled_run_groups_list_existing_scenarios() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../misc/scenario");
+    let groups = root.join("groups");
+    let mut files = Vec::new();
+    collect_scenario_files(&groups, &mut files);
+    assert!(!files.is_empty());
+    for path in files {
+        let contents = std::fs::read_to_string(&path)
+            .unwrap_or_else(|error| panic!("Failed to read {}: {error}", path.display()));
+        let ids: Vec<String> = RonOptions::default()
+            .with_default_extension(Extensions::IMPLICIT_SOME)
+            .from_str(&contents)
+            .unwrap_or_else(|error| panic!("Failed to parse {}: {error}", path.display()));
+        assert!(!ids.is_empty(), "{} lists no scenarios", path.display());
+        for id in ids {
+            assert!(
+                root.join(&id).exists(),
+                "{} lists the missing scenario {id}",
+                path.display()
+            );
+        }
+    }
+}
+
 fn collect_scenario_files(dir: &std::path::Path, files: &mut Vec<std::path::PathBuf>) {
     let entries = std::fs::read_dir(dir)
         .unwrap_or_else(|error| panic!("Failed to read scenario dir {}: {error}", dir.display()));
     for entry in entries {
         let path = entry.unwrap().path();
         if path.is_dir() {
+            // Run groups are scenario lists, not replay command files.
+            if path.file_name().is_some_and(|name| name == "groups") {
+                continue;
+            }
             collect_scenario_files(&path, files);
         } else if path.extension().and_then(|ext| ext.to_str()) == Some("ron") {
             files.push(path);

@@ -1,3 +1,4 @@
+mod report;
 mod workdir;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -20,6 +21,7 @@ use super::failures::TestFailures;
 use super::frame_times::FrameTimeGather;
 use super::state::{ActionReplay, PendingLocations};
 use dev_util::perf_debug;
+pub(super) use report::ScenarioReport;
 use workdir::reset_scenario_workdir;
 use zengin_world::AppState;
 
@@ -58,7 +60,7 @@ impl ScenarioLayout {
     /// Resolves a scenario ID (a path under [`SCENARIO_ROOT`], with or without
     /// the `.ron` extension) to its file, workdir and reference directory.
     pub(super) fn from_id(id: &Path, update_reference: bool) -> Self {
-        let id = normalize_scenario_id(id);
+        let id = normalize_scenario_id(id, "--scenario");
         let mut scenario_file = Path::new(SCENARIO_ROOT).join(&id);
         if scenario_file.extension().is_none_or(|ext| ext != "ron") {
             scenario_file.set_extension("ron");
@@ -80,16 +82,16 @@ impl ScenarioLayout {
 /// Rejects scenario IDs that would escape the scenario root. A path that
 /// starts with the root itself is accepted, so both `tests/foo` and
 /// `misc/scenario/tests/foo.ron` name the same scenario.
-fn normalize_scenario_id(id: &Path) -> PathBuf {
+fn normalize_scenario_id(id: &Path, flag: &str) -> PathBuf {
     let id = id.strip_prefix(SCENARIO_ROOT).unwrap_or(id);
     if id.as_os_str().is_empty() {
-        panic!("--scenario needs a scenario ID under {SCENARIO_ROOT}");
+        panic!("{flag} needs a path under {SCENARIO_ROOT}");
     }
     for component in id.components() {
         match component {
             Component::Normal(_) | Component::CurDir => {}
             Component::Prefix(_) | Component::RootDir | Component::ParentDir => panic!(
-                "--scenario {} must be a relative path under {SCENARIO_ROOT} \
+                "{flag} {} must be a relative path under {SCENARIO_ROOT} \
                  without `..` components",
                 id.display()
             ),
@@ -120,20 +122,64 @@ impl RemainingScenarios {
     }
 }
 
-/// Resolves the scenario layout from the command line options.
+/// Resolves every scenario given directly or through `--run-group` files, in
+/// order. Group entries use the same scenario-ID rules and are appended after
+/// the explicit `--scenario` entries.
 fn scenario_layouts(options: &Options) -> Vec<ScenarioLayout> {
-    options
+    let mut layouts: Vec<ScenarioLayout> = options
         .scenarios()
         .iter()
         .map(|id| ScenarioLayout::from_id(id, options.update_reference()))
+        .collect();
+    for group in options.run_groups() {
+        layouts.extend(run_group_layouts(group, options.update_reference()));
+    }
+    layouts
+}
+
+/// Reads a `--run-group` file: a RON list of scenario IDs, run in file order.
+fn run_group_layouts(group: &Path, update_reference: bool) -> Vec<ScenarioLayout> {
+    let file = resolve_run_group_file(group);
+    let contents = fs::read_to_string(&file).unwrap_or_else(|error| {
+        panic!("Failed to read scenario group {}: {error}", file.display())
+    });
+    let ids: Vec<String> = RonOptions::default()
+        .with_default_extension(Extensions::IMPLICIT_SOME)
+        .from_str(&contents)
+        .unwrap_or_else(|error| {
+            panic!("Failed to parse scenario group {}: {error}", file.display());
+        });
+    info!(
+        "Run group {} lists {} scenario(s)",
+        file.display(),
+        ids.len()
+    );
+    ids.iter()
+        .map(|id| ScenarioLayout::from_id(Path::new(id), update_reference))
         .collect()
+}
+
+/// Resolves a `--run-group` path (`groups/screenshot_tests`) to its file under
+/// the scenario root, adding the `.ron` extension when missing.
+fn resolve_run_group_file(path: &Path) -> PathBuf {
+    let relative = normalize_scenario_id(path, "--run-group");
+    let mut file = Path::new(SCENARIO_ROOT).join(relative);
+    if file.extension().is_none_or(|ext| ext != "ron") {
+        file.set_extension("ron");
+    }
+    file
 }
 
 /// Loads and prepares the first scenario file named by the command line
 /// options.
 ///
 /// Outputs of the scenario (screenshots) resolve against the scenario workdir.
-pub(super) fn load_scenario(options: Res<Options>, mut commands: Commands) {
+pub(super) fn load_scenario(
+    options: Res<Options>,
+    mut report: ResMut<ScenarioReport>,
+    failures: Res<TestFailures>,
+    mut commands: Commands,
+) {
     let _perf = perf_debug!();
     let mut layouts = scenario_layouts(&options);
     if layouts.is_empty() {
@@ -142,6 +188,7 @@ pub(super) fn load_scenario(options: Res<Options>, mut commands: Commands) {
     let first = layouts.remove(0);
     let replay = prepare_replay(&first, options.renderless());
     log_started_scenario(&replay, &first);
+    report.start(first.id.clone(), failures.count());
     commands.insert_resource(replay);
     commands.insert_resource(RemainingScenarios(layouts.into()));
 }
@@ -296,6 +343,7 @@ pub(super) fn finish_scenario(
     mut replay: Option<ResMut<ActionReplay>>,
     screenshots: Query<(), With<Screenshot>>,
     mut pending: Option<ResMut<RemainingScenarios>>,
+    mut report: ResMut<ScenarioReport>,
     failures: Res<TestFailures>,
     mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
@@ -313,6 +361,7 @@ pub(super) fn finish_scenario(
     finish_or_advance(
         replay,
         pending.as_deref_mut(),
+        &mut report,
         &failures,
         &mut commands,
         &mut exit,
@@ -326,6 +375,7 @@ pub(super) fn scenario_frame_limit(
     frame_limit: Option<ResMut<FrameLimit>>,
     mut replay: Option<ResMut<ActionReplay>>,
     mut pending: Option<ResMut<RemainingScenarios>>,
+    mut report: ResMut<ScenarioReport>,
     screenshots: Query<(), With<Screenshot>>,
     failures: Res<TestFailures>,
     mut commands: Commands,
@@ -353,6 +403,7 @@ pub(super) fn scenario_frame_limit(
     finish_or_advance(
         replay,
         pending.as_deref_mut(),
+        &mut report,
         &failures,
         &mut commands,
         &mut exit,
@@ -363,12 +414,15 @@ pub(super) fn scenario_frame_limit(
 fn finish_or_advance(
     replay: &mut ActionReplay,
     pending: Option<&mut RemainingScenarios>,
+    report: &mut ScenarioReport,
     failures: &TestFailures,
     commands: &mut Commands,
     exit: &mut MessageWriter<AppExit>,
 ) {
     replay.advancing = true;
+    report.finish(failures.messages());
     let Some(next) = pending.and_then(RemainingScenarios::pop) else {
+        report.print_summary();
         failures.panic_if_any();
         if replay.update_reference {
             info!("Scenario finished, test screenshots written to the reference directory");
@@ -395,6 +449,10 @@ fn start_next_scenario(world: &mut World, layout: ScenarioLayout, renderless: bo
     reset_scenario_state(world);
     let replay = prepare_replay(&layout, renderless);
     log_started_scenario(&replay, &layout);
+    let failures = world.resource::<TestFailures>().count();
+    world
+        .resource_mut::<ScenarioReport>()
+        .start(layout.id.clone(), failures);
     world.insert_resource(replay);
 }
 

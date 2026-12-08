@@ -28,24 +28,9 @@ update-test-scenario id:
     cargo run -- --fixed-time --no-debug-gui --scenario {{id}} --update-reference
 
 all-test-scenarios:
-    just test-scenario tests/dialog_lares
-    just test-scenario tests/dialog_guard_entrance
-    just test-scenario tests/dialog_lothar # Broke 1
-    just test-scenario tests/wolf_combat # Broke 1
-    just test-scenario tests/player_use_chair
-    just test-scenario tests/player_use_chair_throne
-    just test-scenario tests/player_use_forge_bookboard
-    just test-scenario tests/player_use_lever
-    just test-scenario tests/player_use_door
-    just test-scenario tests/chest_open
-    just test-scenario tests/corpse_loot
-    just test-scenario tests/npc_use_mob
-    just test-scenario tests/npc_use_repair # Broke 1
-    just test-scenario tests/npc_death_scripts
-    just test-scenario tests/npc_falls
-    just test-scenario tests/npc_sleep_routine
-    just test-scenario tests/stats
-    just test-scenario tests/journal
+    cargo run -- --fixed-time --no-debug-gui --run-group=groups/log_tests.ron
+    cargo run -- --fixed-time --no-debug-gui --run-group=groups/screenshot_tests.ron
+    # just test-scenario tests/dialog_lares
 
 
 # Check the sim/protocol boundary ratchet (see todo/sim_protocol_migration.md).

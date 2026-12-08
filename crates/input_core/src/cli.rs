@@ -7,6 +7,11 @@ use clap::Parser;
 
 /// Command line options of the application.
 #[derive(Parser, Resource, Debug, Clone)]
+#[command(group(
+    clap::ArgGroup::new("scenario_runs")
+        .args(["scenario", "run_group"])
+        .multiple(true)
+))]
 #[allow(clippy::struct_excessive_bools)]
 pub struct Options {
     /// Run without rendering, only application logic and logs.
@@ -27,9 +32,15 @@ pub struct Options {
     /// the same state a separate run would.
     #[arg(long = "scenario", value_name = "ID", action = clap::ArgAction::Append)]
     scenario: Vec<PathBuf>,
+    /// Replay every scenario listed in this RON file, in file order. The path
+    /// is relative to `misc/scenario` (with or without the `.ron` extension)
+    /// and the file is a list of scenario IDs. Repeatable; groups run after the
+    /// explicit `--scenario` entries.
+    #[arg(long = "run-group", value_name = "RON", action = clap::ArgAction::Append)]
+    run_group: Vec<PathBuf>,
     /// Copy the screenshots produced by `TestScreenshot` into the reference
     /// directory instead of comparing them.
-    #[arg(long = "update-reference", requires = "scenario")]
+    #[arg(long = "update-reference", requires = "scenario_runs")]
     update_reference: bool,
     /// Start in the main menu instead of starting a new game immediately.
     #[arg(long)]
@@ -59,6 +70,10 @@ impl Options {
         &self.scenario
     }
 
+    pub fn run_groups(&self) -> &[PathBuf] {
+        &self.run_group
+    }
+
     pub fn scenario(&self) -> Option<&PathBuf> {
         self.scenario.first()
     }
@@ -70,7 +85,7 @@ impl Options {
     /// Whether the run replays a scenario. Scenario runs use a hidden window
     /// with a fixed resolution.
     pub fn scenario_enabled(&self) -> bool {
-        !self.scenario.is_empty()
+        !self.scenario.is_empty() || !self.run_group.is_empty()
     }
 
     pub fn main_menu(&self) -> bool {
@@ -116,7 +131,30 @@ mod tests {
     fn no_scenario_flag_disables_the_replay() {
         let options = Options::parse_from(["app"]);
         assert!(options.scenarios().is_empty());
+        assert!(options.run_groups().is_empty());
         assert!(options.scenario().is_none());
         assert!(!options.scenario_enabled());
+    }
+
+    #[test]
+    fn run_group_enables_the_replay() {
+        let options = Options::parse_from(["app", "--run-group", "groups/screenshot_tests.ron"]);
+        assert_eq!(
+            options.run_groups(),
+            [PathBuf::from("groups/screenshot_tests.ron")]
+        );
+        assert!(options.scenarios().is_empty());
+        assert!(options.scenario_enabled());
+    }
+
+    #[test]
+    fn update_reference_accepts_a_run_group() {
+        let options = Options::parse_from([
+            "app",
+            "--run-group",
+            "groups/screenshot_tests",
+            "--update-reference",
+        ]);
+        assert!(options.update_reference());
     }
 }
