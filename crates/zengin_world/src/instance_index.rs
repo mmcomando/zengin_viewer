@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::hash::Hash;
 
+use bevy::ecs::entity::EntityHashMap;
 use bevy::prelude::*;
 
 use crate::{GameItem, GameNpc};
@@ -31,14 +32,14 @@ struct EntityIndex<Id> {
     /// Instance id -> entities carrying it.
     by_instance: HashMap<Id, Vec<Entity>>,
     /// Entity -> its instance id.
-    by_entity: HashMap<Entity, Id>,
+    by_entity: EntityHashMap<Id>,
 }
 
 impl<Id> Default for EntityIndex<Id> {
     fn default() -> Self {
         Self {
             by_instance: HashMap::new(),
-            by_entity: HashMap::new(),
+            by_entity: EntityHashMap::default(),
         }
     }
 }

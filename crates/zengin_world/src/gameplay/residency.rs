@@ -8,6 +8,7 @@
 use std::collections::HashMap;
 
 use bevy::camera::primitives::Aabb;
+use bevy::ecs::entity::EntityHashMap;
 use bevy::prelude::*;
 use dev_util::{
     ResidencyConfig, ResidencyHandle, ResidencyManager, ResidencyRequest, ResidencySet,
@@ -71,7 +72,7 @@ impl ResidencyCache {
 
 /// Handle of every entity that currently carries a [`StreamingProxy`].
 #[derive(Resource, Default)]
-pub(crate) struct EntityResidencyHandles(pub(crate) HashMap<Entity, ResidencyHandle>);
+pub(crate) struct EntityResidencyHandles(pub(crate) EntityHashMap<ResidencyHandle>);
 
 fn residency_config() -> ResidencyConfig {
     let despawn_significance = 250.0;
