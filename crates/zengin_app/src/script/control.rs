@@ -70,6 +70,11 @@ pub(crate) fn handle_sim_control(
                 game_time.write(SetGameTime { hour, minute });
             }
             SimControl::RestartWorld => {
+                // Running flows carry the previous world's instance ids, drop them
+                // before the registry reallocates ids for the new world.
+                if let Some(flows) = flows.as_deref() {
+                    flows.reset_world();
+                }
                 if let Some(scripts) = scripts.as_deref() {
                     scripts.lock_script().restart_world_state();
                 }

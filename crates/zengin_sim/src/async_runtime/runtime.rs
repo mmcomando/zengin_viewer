@@ -67,6 +67,16 @@ impl ScriptFlowRuntime {
         id
     }
 
+    /// Spawns a flow scoped to the current world. A world restart drops it.
+    pub fn spawn_world_task<F>(&self, future: F) -> ScriptTaskId
+    where
+        F: Future<Output = Result<(), ScriptCallError>> + Send + 'static,
+    {
+        let id = ScriptTaskId::new(self.next_task.fetch_add(1, Ordering::Relaxed));
+        self.send_command(RuntimeCommand::SpawnWorld(id, Box::pin(future)));
+        id
+    }
+
     /// Starts the flow of `instance`, replacing a previous one.
     pub fn spawn_npc_flow<F>(&self, instance: InstanceId, future: F) -> ScriptTaskId
     where
@@ -85,6 +95,13 @@ impl ScriptFlowRuntime {
     /// Cancels the flow of `instance` and drops its queued events.
     pub fn cancel_npc_flow(&self, instance: InstanceId) {
         self.send_command(RuntimeCommand::NpcCancel(instance));
+    }
+
+    /// Drops every world scoped flow. Called when the script world is restarted:
+    /// they hold instance ids of the previous world, which the new registry
+    /// would resolve to unrelated objects.
+    pub fn reset_world(&self) {
+        self.send_command(RuntimeCommand::Reset);
     }
 
     pub fn cancel_task(&self, id: ScriptTaskId) {

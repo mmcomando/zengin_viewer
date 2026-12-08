@@ -1,4 +1,4 @@
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::atomic::Ordering;
@@ -20,11 +20,18 @@ pub(super) type FlowFuture =
     Pin<Box<dyn Future<Output = Result<(), ScriptCallError>> + Send + 'static>>;
 
 pub(super) enum RuntimeCommand {
+    /// Spawns a flow which lives as long as the process (dialog, damage,
+    /// weapon); a world restart keeps it.
     Spawn(ScriptTaskId, FlowFuture),
+    /// Spawns a flow scoped to the current world; a world restart drops it.
+    SpawnWorld(ScriptTaskId, FlowFuture),
     /// Starts the flow of `instance`, replacing any previous one.
     NpcSpawn(ScriptTaskId, InstanceId, FlowFuture),
     Cancel(ScriptTaskId),
     NpcCancel(InstanceId),
+    /// Drops every world scoped flow. A world restart makes every instance id
+    /// the flows were created with invalid.
+    Reset,
     Tick {
         game_seconds: f64,
         real_seconds: f64,
@@ -69,14 +76,34 @@ pub(super) fn run_runtime(
     let ready: Arc<Mutex<VecDeque<ScriptTaskId>>> = Arc::new(Mutex::new(VecDeque::new()));
     let mut tasks: HashMap<ScriptTaskId, FlowFuture> = HashMap::new();
     let mut npc_tasks: HashMap<InstanceId, ScriptTaskId> = HashMap::new();
+    let mut world_tasks: HashSet<ScriptTaskId> = HashSet::new();
 
     loop {
-        poll_ready(&mut tasks, &mut npc_tasks, &ready, &thread_slot);
+        poll_ready(
+            &mut tasks,
+            &mut npc_tasks,
+            &mut world_tasks,
+            &ready,
+            &thread_slot,
+        );
         loop {
             match receiver.try_recv() {
                 Ok(command) => {
-                    handle_command(command, &shared, &ready, &mut tasks, &mut npc_tasks);
-                    poll_ready(&mut tasks, &mut npc_tasks, &ready, &thread_slot);
+                    handle_command(
+                        command,
+                        &shared,
+                        &ready,
+                        &mut tasks,
+                        &mut npc_tasks,
+                        &mut world_tasks,
+                    );
+                    poll_ready(
+                        &mut tasks,
+                        &mut npc_tasks,
+                        &mut world_tasks,
+                        &ready,
+                        &thread_slot,
+                    );
                 }
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => return,
@@ -89,6 +116,7 @@ pub(super) fn run_runtime(
 fn poll_ready(
     tasks: &mut HashMap<ScriptTaskId, FlowFuture>,
     npc_tasks: &mut HashMap<InstanceId, ScriptTaskId>,
+    world_tasks: &mut HashSet<ScriptTaskId>,
     ready: &Arc<Mutex<VecDeque<ScriptTaskId>>>,
     thread_slot: &Arc<OnceLock<Thread>>,
 ) {
@@ -113,11 +141,13 @@ fn poll_ready(
             Poll::Ready(Ok(())) => {
                 tasks.remove(&id);
                 npc_tasks.retain(|_, task| *task != id);
+                world_tasks.remove(&id);
             }
             Poll::Ready(Err(error)) => {
                 warn!("script flow failed: {error:?}");
                 tasks.remove(&id);
                 npc_tasks.retain(|_, task| *task != id);
+                world_tasks.remove(&id);
             }
             Poll::Pending => {}
         }
@@ -130,9 +160,18 @@ fn handle_command(
     ready: &Arc<Mutex<VecDeque<ScriptTaskId>>>,
     tasks: &mut HashMap<ScriptTaskId, FlowFuture>,
     npc_tasks: &mut HashMap<InstanceId, ScriptTaskId>,
+    world_tasks: &mut HashSet<ScriptTaskId>,
 ) {
     match command {
         RuntimeCommand::Spawn(id, future) => {
+            tasks.insert(id, future);
+            ready
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push_back(id);
+        }
+        RuntimeCommand::SpawnWorld(id, future) => {
+            world_tasks.insert(id);
             tasks.insert(id, future);
             ready
                 .lock()
@@ -158,6 +197,7 @@ fn handle_command(
         RuntimeCommand::Cancel(id) => {
             tasks.remove(&id);
             npc_tasks.retain(|_, task| *task != id);
+            world_tasks.remove(&id);
         }
         RuntimeCommand::NpcCancel(instance) => {
             if let Some(id) = npc_tasks.remove(&instance) {
@@ -168,6 +208,19 @@ fn handle_command(
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .remove(&instance);
+        }
+        RuntimeCommand::Reset => {
+            for id in world_tasks.drain() {
+                tasks.remove(&id);
+            }
+            for (_, id) in npc_tasks.drain() {
+                tasks.remove(&id);
+            }
+            shared
+                .npc_events
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clear();
         }
         RuntimeCommand::Tick {
             game_seconds,

@@ -119,16 +119,16 @@ pub(crate) fn apply_sim_request(
         }
         SimRequest::CancelNpcFlow { instance } => runtime.cancel_npc_flow(instance),
         SimRequest::StartMobUseFlow { request } => {
-            runtime.spawn_task(mob_use_flow(runtime.context(), request));
+            runtime.spawn_world_task(mob_use_flow(runtime.context(), request));
         }
         SimRequest::StartChestAccessFlow { request, channel } => {
-            runtime.spawn_task(chest_access_flow(runtime.context(), channel, request));
+            runtime.spawn_world_task(chest_access_flow(runtime.context(), channel, request));
         }
         SimRequest::StartInventoryFlow { request, channel } => {
-            runtime.spawn_task(inventory_flow(runtime.context(), channel, request));
+            runtime.spawn_world_task(inventory_flow(runtime.context(), channel, request));
         }
         SimRequest::StartPerceptionFlow { instance } => {
-            let task = runtime.spawn_task(perception_flow(runtime.context(), instance));
+            let task = runtime.spawn_world_task(perception_flow(runtime.context(), instance));
             perception.0.insert(instance, task);
         }
         SimRequest::CancelPerceptionFlow { instance } => {
