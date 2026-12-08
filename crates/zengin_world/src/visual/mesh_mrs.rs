@@ -123,9 +123,8 @@ pub fn meshes_from_zengin_mrs_mesh(
         .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, mesh_data.vertices)
         .with_inserted_indices(Indices::U32(mesh_data.indices))
         .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, mesh_data.normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, mesh_data.uvs)
-        .with_generated_tangents()
-        .unwrap();
+        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, mesh_data.uvs);
+        // .with_generated_tangents().unwrap();  // We don't use normal maps so it is not needed
 
         if has_skin {
             mesh.insert_attribute(

@@ -146,9 +146,8 @@ pub fn meshes_from_zengin_mesh(mesh: &zen_kit_rs::mesh::Mesh) -> ZenGinModel {
             .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, mesh_data.vertices)
             .with_inserted_indices(Indices::U32(indices))
             .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, mesh_data.normals)
-            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, mesh_data.uvs)
-            .with_generated_tangents()
-            .unwrap();
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, mesh_data.uvs);
+            // .with_generated_tangents().unwrap(); // We don't use normal maps so it is not needed
             ZenGinSubMesh {
                 texture: get_full_texture_path(&texture),
                 material: mesh_data.material,
