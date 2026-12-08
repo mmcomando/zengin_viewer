@@ -34,7 +34,7 @@ impl Default for ResidencyBoost {
 
 /// The mesh of the whole current level.
 #[derive(Component, Default)]
-// #[require(WorldEntityMarker)]
+#[require(WorldEntityMarker)]
 pub struct WorldMesh {}
 
 /// Static vob entity. Its vob id lives in the sibling `MobBase`.
@@ -144,3 +144,16 @@ pub struct Arrow {
     /// are ignored (the shooter's own hit volume).
     pub spawn_origin: Vec3,
 }
+//
+// #[cfg(test)]
+// mod tests {
+//     use super::{WorldEntityMarker, WorldMesh};
+//     use bevy::prelude::*;
+//
+//     #[test]
+//     fn world_mesh_is_tagged_as_a_world_entity() {
+//         let mut world = World::new();
+//         let mesh = world.spawn(WorldMesh::default()).id();
+//         assert!(world.get::<WorldEntityMarker>(mesh).is_some());
+//     }
+// }

@@ -296,7 +296,7 @@ pub fn reset_world_state(world: &mut World, reset_script: bool) {
     *world.resource_mut::<Selection>() = Selection::default();
 
     let entities: Vec<Entity> = world
-        .query_filtered::<Entity, With<WorldEntityMarker>>()
+        .query_filtered::<Entity, Or<(With<WorldEntityMarker>, With<WorldMesh>)>>()
         .iter(world)
         .collect();
     if let Some(mut manager) = world.get_resource_mut::<ResidencyManager>() {
