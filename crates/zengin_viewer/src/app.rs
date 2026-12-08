@@ -111,7 +111,15 @@ pub fn add_renderless_default_plugins(app: &mut App, window_plugin_options: Wind
     app.add_message::<bevy::window::Ime>();
     // WinitPlugin registers the RequestRedraw message.
     app.add_message::<bevy::window::RequestRedraw>();
-    app.add_plugins(bevy::app::ScheduleRunnerPlugin::run_loop(
-        core::time::Duration::from_secs_f64(1.0 / 60.0),
-    ));
+    // `--fixed-time` drives the simulation with a manual delta, so wall-clock
+    // pacing is irrelevant. Run uncapped then instead of throttling renderless
+    // runs below the rendered event loop's frame rate. Without it keep the
+    // real-time 60 Hz pacing.
+    let fixed_time = app.world().resource::<Options>().fixed_time();
+    let wait = if fixed_time {
+        core::time::Duration::ZERO
+    } else {
+        core::time::Duration::from_secs_f64(1.0 / 60.0)
+    };
+    app.add_plugins(bevy::app::ScheduleRunnerPlugin::run_loop(wait));
 }
