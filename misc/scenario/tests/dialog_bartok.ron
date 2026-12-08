@@ -1,0 +1,29 @@
+[
+    // Setup
+    ZenginFilterSpawnWithPosition(points: [(center: (0, 0, 0), radius: 10.0)]),
+    ZenginFilterNpcWithName(filters: ["bartok"]),
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    ZenginSpawnNpc(name: "vlk_440_bartok", translation: (0.0, 0.0, -3.0), rotation: (0.0, 0.0, 0.0)),
+    Wait(frame_dt: 50),
+    TestScreenshot(path: "00_before_dialog.png"),
+
+    // Act
+    PressRelease(action: Gameplay(Interact)),
+    Wait(frame_dt: 20),
+    TestScreenshot(path: "01_root_options.png"),
+
+    // Act
+    PressRelease(action: Gui(Confirm)),
+    Wait(frame_dt: 20),
+    PressRelease(action: Shared(SkipDialog)),
+    PressRelease(action: Shared(SkipDialog)),
+    PressRelease(action: Shared(SkipDialog)),
+    PressRelease(action: Shared(SkipDialog)),
+    PressRelease(action: Shared(SkipDialog)),
+    Wait(frame_dt: 20),
+
+    // Assert
+    TestScreenshot(path: "02_options_after_first_dialog.png"),
+
+    ExitGame,
+]

@@ -441,7 +441,9 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
         let Some(npc) = self.symbol_table.instance(npc) else {
             return 0;
         };
-        let Some(info) = self.symbol_table.instance(info) else {
+        // Scripts pass the info's instance symbol, while knowledge is tracked by
+        // the info object id.
+        let Some(info) = self.resolve_object(info) else {
             return 0;
         };
         i32::from(

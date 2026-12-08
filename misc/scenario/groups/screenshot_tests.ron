@@ -1,5 +1,6 @@
 [
     "tests/chest_open.ron",
+    "tests/dialog_bartok.ron",
     "tests/dialog_lares.ron",
     "tests/journal.ron",
     "tests/npc_death_scripts.ron",
