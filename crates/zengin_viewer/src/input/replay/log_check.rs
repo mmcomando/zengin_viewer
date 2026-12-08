@@ -8,9 +8,9 @@ use super::failures::TestFailures;
 /// Number of trailing log lines reported when `TestLogExists` does not match.
 const LOG_EXISTS_TAIL_LINES: usize = 50;
 
-/// Replay infrastructure logs are not evidence about game behaviour: command
-/// lines contain the check regex verbatim, so they would match themselves.
-const IGNORED_TARGET: &str = "zengin_viewer::input::replay";
+/// Only `test_log!` entries are scenario evidence. Engine and replay
+/// infrastructure logs must not satisfy or break assertions.
+const TEST_LOG_TARGET: &str = "TEST_LOG:";
 
 /// Records a `TestLogExists` failure in the test result instead of aborting the
 /// scenario, so later commands and their logs still run.
@@ -43,10 +43,16 @@ pub(super) fn check_log_exists(log_buffer: &LogBuffer, pattern: &str, failures: 
     ));
 }
 
+/// A captured line formatted as `<LEVEL> <target>: <message> ...`.
+fn is_test_log_line(line: &str) -> bool {
+    line.split_once(' ')
+        .is_some_and(|(_, rest)| rest.starts_with(TEST_LOG_TARGET))
+}
+
 pub(super) fn matching_log_line<'a>(lines: &'a [String], regex: &Regex) -> Option<&'a str> {
     lines
         .iter()
-        .filter(|line| !line.contains(IGNORED_TARGET))
+        .filter(|line| is_test_log_line(line))
         .find(|line| regex.is_match(line))
         .map(String::as_str)
 }
@@ -100,11 +106,25 @@ mod tests {
     #[test]
     fn unexpected_log_line_is_collected_as_a_failure() {
         let buffer = LogBuffer::default();
-        buffer.push("INFO zengin_viewer: something".to_string());
+        buffer.push("INFO TEST_LOG: something".to_string());
         let mut failures = TestFailures::default();
 
         check_log_not_exists(&buffer, "something", &mut failures);
 
         assert!(!failures.is_empty());
+    }
+
+    #[test]
+    fn non_test_log_lines_are_ignored() {
+        let buffer = LogBuffer::default();
+        buffer.push("WARN zengin_viewer: something".to_string());
+        let mut failures = TestFailures::default();
+
+        check_log_exists(&buffer, "something", &mut failures);
+        assert!(!failures.is_empty());
+
+        let mut failures = TestFailures::default();
+        check_log_not_exists(&buffer, "something", &mut failures);
+        assert!(failures.is_empty());
     }
 }

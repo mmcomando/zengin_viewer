@@ -12,7 +12,7 @@ use crate::{AnimationController, AutoAnimSequencer};
 use zengin_protocol::StringCanon;
 
 use super::routines::{STANDING_ANIMATION, has_animation};
-use dev_util::perf_debug;
+use dev_util::{perf_debug, test_log};
 
 /// Applies the `AI_PlayAni(BS)` requests drained by the script bridge. Requests
 /// are applied in order, so a later one overrides an earlier one.
@@ -48,9 +48,10 @@ pub fn apply_scripted_animations(
                 // Scripts request animations for every scheme, not all of them
                 // exist in the archive (e.g. `SHADOW-T_PERCEPTION`). The engine
                 // silently ignores such a request.
-                warn!(
+                test_log!(
                     "npc({}) scripted animation({animation}) is not in the anim archive, skipped, scheme({scheme}), model({})",
-                    change.instance_id, model.body_model
+                    change.instance_id,
+                    model.body_model
                 );
                 continue;
             };

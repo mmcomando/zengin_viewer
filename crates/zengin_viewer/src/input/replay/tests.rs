@@ -475,25 +475,28 @@ fn screenshot_command_parses_and_schedules() {
 fn log_exists_regex_matches_buffered_lines() {
     let lines = vec![
         "INFO zengin_viewer: loaded".to_string(),
+        "INFO TEST_LOG: DebugNPC: loaded".to_string(),
         "WARN zengin_viewer::npc: missing texture".to_string(),
     ];
-    assert!(matching_log_line(&lines, &Regex::new("missing texture").unwrap()).is_some());
+    assert!(matching_log_line(&lines, &Regex::new("DebugNPC: loaded").unwrap()).is_some());
     assert!(matching_log_line(&lines, &Regex::new("^ERROR").unwrap()).is_none());
+    assert!(matching_log_line(&lines, &Regex::new("missing texture").unwrap()).is_none());
 }
 
 #[test]
-fn log_checks_ignore_replay_infrastructure_lines() {
+fn log_checks_only_consider_test_log_lines() {
     let lines = vec![
         "INFO zengin_viewer::input::replay::actions: Replay triggered command: TestLogNotExists { regex: \"missing texture\" }".to_string(),
         "WARN zengin_viewer::npc: missing texture".to_string(),
+        "INFO TEST_LOG: DebugNPC: missing texture".to_string(),
     ];
     let regex = Regex::new("missing texture").unwrap();
 
     assert_eq!(
         matching_log_line(&lines, &regex),
-        Some("WARN zengin_viewer::npc: missing texture")
+        Some("INFO TEST_LOG: DebugNPC: missing texture")
     );
-    assert!(matching_log_line(&lines[..1], &regex).is_none());
+    assert!(matching_log_line(&lines[..2], &regex).is_none());
 }
 
 fn parse(commands: &str) -> Vec<ScheduledCommand> {

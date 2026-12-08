@@ -2,8 +2,9 @@
 
 /// Emits an info log with the `TEST_LOG` target.
 ///
-/// Scenario `TestLogExists` commands anchor their regexes on this target, e.g.
-/// `TestLogExists(regex: "TEST_LOG: .*")`.
+/// Scenario `TestLogExists`/`TestLogNotExists` commands only inspect lines with
+/// this target, e.g. `TestLogExists(regex: "TEST_LOG: .*")` matches any tagged
+/// line.
 #[macro_export]
 macro_rules! test_log {
     ($($arg:tt)*) => {

@@ -356,6 +356,7 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
             return;
         };
         tracing::info!(
+            target: "TEST_LOG",
             "AI_Attack requested by npc({}) on target({})",
             npc.value(),
             target.value()

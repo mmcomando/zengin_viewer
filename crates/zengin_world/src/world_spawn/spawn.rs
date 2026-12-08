@@ -1,6 +1,6 @@
 use super::*;
 
-use dev_util::{ResidencyHandle, RoughPositionXZ, StreamingProxy};
+use dev_util::{ResidencyHandle, RoughPositionXZ, StreamingProxy, test_log};
 use zengin_protocol::{SimControl, SimEffect};
 
 use crate::sim_bridge::{SimConnection, SimEffects};
@@ -371,7 +371,7 @@ pub(crate) fn apply_world_loaded(
             }
         }
         commands.insert_resource(prototypes);
-        info!("World {world_name} scripts loaded, spawning its entities");
+        test_log!("World {world_name} scripts loaded, spawning its entities");
     }
 }
 

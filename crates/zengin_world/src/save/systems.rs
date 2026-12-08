@@ -24,7 +24,7 @@ use crate::{AppState, world_is_loaded};
 use crate::{
     CurrentWorld, GameChest, GameItem, GameNpc, LoadingWorld, MobBase, NpcOverlay, begin_world_load,
 };
-use dev_util::perf_debug;
+use dev_util::{perf_debug, test_log};
 use input_core::Options;
 use input_core::{SharedAction, SharedInputMarker};
 
@@ -245,7 +245,7 @@ fn apply_save_data(
             Ok(()) => {
                 let size = directory_size(&path);
                 let name = crate::save::display_name(&path);
-                info!("Save written to {} ({size} bytes)", path.display());
+                test_log!("Save written to {} ({size} bytes)", path.display());
                 game_log.write(GameLogEntry {
                     text: format!("Game saved: {name} ({size} bytes)"),
                 });
