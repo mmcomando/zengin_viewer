@@ -8,6 +8,7 @@ use super::RecordedAction;
 use super::scenario::ScheduledCommand;
 
 /// Replay schedule loaded from the scenario file plus the replay state.
+#[allow(clippy::struct_excessive_bools)]
 #[derive(Resource)]
 pub(super) struct ActionReplay {
     /// Workdir used to resolve relative paths inside the commands.
@@ -26,6 +27,9 @@ pub(super) struct ActionReplay {
     /// `ExitGame` was requested but the test run still has to finish capturing
     /// and comparing screenshots before the app can exit.
     pub(super) exit_requested: bool,
+    /// The scenario is ending and the next one (or the app exit) was already
+    /// requested, guards against requesting the advance twice.
+    pub(super) advancing: bool,
     /// Buttons currently held by the replay.
     pub(super) held_buttons: HashSet<RecordedAction>,
     /// Buttons whose press event was processed this frame; these get a real

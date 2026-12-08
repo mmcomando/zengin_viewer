@@ -34,7 +34,7 @@ use camera_curve::advance_camera_curve;
 use command::apply_replay_locations;
 use failures::{TestFailures, report_failures_on_exit};
 use frame_times::{FrameTimeGather, record_frame_times};
-use scenario::{finish_scenario, load_scenario};
+use scenario::{finish_scenario, load_scenario, scenario_frame_limit};
 use state::PendingLocations;
 
 /// Replays the actions recorded with `--save-actions`.
@@ -56,7 +56,10 @@ impl Plugin for ActionReplayPlugin {
         // switch sync point overrides the toggle's placement at the drifted
         // free camera.
         app.add_systems(PreUpdate, apply_replay_locations.after(camera_toggle_input));
-        app.add_systems(Update, (advance_camera_curve, finish_scenario));
+        app.add_systems(
+            Update,
+            (advance_camera_curve, finish_scenario, scenario_frame_limit),
+        );
         // Wall-clock durations are gathered via `Instant`: the fixed-time
         // delta of the simulation would otherwise hide the real frame cost.
         app.add_systems(First, record_frame_times);

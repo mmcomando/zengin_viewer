@@ -18,9 +18,9 @@ use crate::sim_bridge::SimConnection;
 use crate::waypoint_graph::{Spots, WaypointGraph};
 use crate::world_spawn::{
     CurrentWorld, NpcSpawnNameFilter, PendingWorldSpawns, SpawnFromSavedObject, SpawnPlayer,
-    SpawnWorld, VobPrototypes, WorldSpawnMessages, WorldSpawnPlugin, request_item_spawns,
-    request_npc_spawns, send_player_spawn_request, spawn_from_saved_objects, spawn_item_entities,
-    spawn_npc_entities, spawn_player_entities, spawn_world,
+    SpawnPositionFilter, SpawnWorld, VobPrototypes, WorldSpawnMessages, WorldSpawnPlugin,
+    request_item_spawns, request_npc_spawns, send_player_spawn_request, spawn_from_saved_objects,
+    spawn_item_entities, spawn_npc_entities, spawn_player_entities, spawn_world,
 };
 use crate::{DialogUiState, MusicZones};
 use crate::{GameScriptLoaded, GameScriptReadyMarker};
@@ -234,6 +234,42 @@ fn begin_world_load_with(
     restore: Option<Box<SaveGame>>,
     reset_script: bool,
 ) {
+    reset_world_state(world, reset_script);
+
+    if let Some(save) = restore.as_deref() {
+        world
+            .resource_mut::<CameraResource>()
+            .set_third_person_camera();
+        *world.resource_mut::<GameTime>() = save.metadata.game_time;
+        *world.resource_mut::<PlayTime>() = PlayTime {
+            seconds: save.metadata.play_time_seconds,
+        };
+    }
+
+    let clean_spawn = restore.is_none();
+    *world.resource_mut::<LoadingWorld>() = LoadingWorld(world_name.to_string());
+    world
+        .resource_mut::<PendingWorldSpawns>()
+        .0
+        .push_back(SpawnWorld {
+            world_name: world_name.to_string(),
+            clean_spawn,
+            player_transform,
+            start_vob,
+            restore,
+        });
+}
+
+/// Tears the current world down without requesting a new one: despawns its
+/// entities and clears the per-world resources, so a fresh world can be spawned.
+/// `reset_script` also resets the script globals and the game clock, which a
+/// level change keeps.
+///
+/// Scenario replays call this between scenarios, so every scenario starts from
+/// the state a new process would have. Asset caches and the script vm stay
+/// loaded and only their per-world state is reset.
+pub fn reset_world_state(world: &mut World, reset_script: bool) {
+    let _perf = perf_debug!();
     if *world.resource::<State<AppState>>().get() != AppState::LoadScreen {
         world
             .resource_mut::<NextState<AppState>>()
@@ -259,19 +295,6 @@ fn begin_world_load_with(
     world.resource_mut::<DialogUiState>().close();
     *world.resource_mut::<Selection>() = Selection::default();
 
-    if let Some(save) = restore.as_deref() {
-        world
-            .resource_mut::<CameraResource>()
-            .set_third_person_camera();
-        *world.resource_mut::<GameTime>() = save.metadata.game_time;
-        *world.resource_mut::<PlayTime>() = PlayTime {
-            seconds: save.metadata.play_time_seconds,
-        };
-    } else if reset_script {
-        *world.resource_mut::<GameTime>() = GameTime::default();
-        *world.resource_mut::<PlayTime>() = PlayTime::default();
-    }
-
     let entities: Vec<Entity> = world
         .query_filtered::<Entity, With<WorldEntityMarker>>()
         .iter(world)
@@ -286,35 +309,55 @@ fn begin_world_load_with(
         handles.0.clear();
     }
     for entity in entities {
-        world.despawn(entity);
+        // Descendants are marked too and may already be gone after a parent
+        // despawn.
+        if world.get_entity(entity).is_ok() {
+            world.despawn(entity);
+        }
     }
 
     // Script globals and the player instance survive a level change; a fresh
     // world resets them through the control port, which is drained before the
     // queued world load runs.
-    if restore.is_none()
-        && reset_script
-        && world
+    if reset_script {
+        if world
             .resource::<SimConnection>()
             .send_control(zengin_protocol::SimControl::RestartWorld)
             .is_err()
-    {
-        warn!("sim control stream is closed, the world restart cannot reset the script state");
+        {
+            warn!("sim control stream is closed, the world restart cannot reset the script state");
+        }
+        *world.resource_mut::<GameTime>() = GameTime::default();
+        *world.resource_mut::<PlayTime>() = PlayTime::default();
     }
     world.resource_mut::<InstanceIndex>().clear();
+}
 
-    let clean_spawn = restore.is_none();
-    *world.resource_mut::<LoadingWorld>() = LoadingWorld(world_name.to_string());
-    world
-        .resource_mut::<PendingWorldSpawns>()
-        .0
-        .push_back(SpawnWorld {
-            world_name: world_name.to_string(),
-            clean_spawn,
-            player_transform,
-            start_vob,
-            restore,
-        });
+/// Resets the world state a scenario replay must not carry into the next
+/// scenario, including resources a fresh process starts empty with.
+pub fn reset_scenario_world(world: &mut World) {
+    let _perf = perf_debug!();
+    reset_world_state(world, true);
+    world.resource_mut::<PendingWorldSpawns>().0.clear();
+    *world.resource_mut::<CurrentWorld>() = CurrentWorld::default();
+    *world.resource_mut::<LoadingWorld>() = LoadingWorld::default();
+    *world.resource_mut::<VobPrototypes>() = VobPrototypes::default();
+    *world.resource_mut::<WayPoints>() = WayPoints::default();
+    *world.resource_mut::<Spots>() = Spots::default();
+    *world.resource_mut::<WaypointGraph>() = WaypointGraph::default();
+    *world.resource_mut::<MusicZones>() = MusicZones::default();
+    *world.resource_mut::<NpcSpawnNameFilter>() = NpcSpawnNameFilter::default();
+    *world.resource_mut::<SpawnPositionFilter>() = SpawnPositionFilter::default();
+    *world.resource_mut::<crate::gui::main_menu::MainMenuState>() =
+        crate::gui::main_menu::MainMenuState::default();
+    *world.resource_mut::<crate::gui::ChapterScreenState>() =
+        crate::gui::ChapterScreenState::default();
+    *world.resource_mut::<CameraResource>() = CameraResource::default();
+    *world.resource_mut::<crate::gameplay::camera::EditorMode>() =
+        crate::gameplay::camera::EditorMode::default();
+    // Scenario runs freeze the game clock; a world restart resets the speed to
+    // the interactive default, so restore the scenario preset.
+    world.resource_mut::<GameTime>().speed = 0.0;
 }
 
 /// Fallback for a world mesh that never produces a collider, so a broken asset

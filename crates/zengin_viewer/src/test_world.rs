@@ -7,6 +7,7 @@ use bevy::prelude::*;
 
 use dev_util::perf_debug;
 use zengin_world::AppState;
+use zengin_world::WorldEntityMarker;
 use zengin_world::WorldMesh;
 use zengin_world::{DYNAMIC_OBJECT, STATIC_OBJECT, ZenGinModelComponentLoaded};
 
@@ -64,6 +65,12 @@ pub(crate) fn request_test_cube_spawn(world: &mut World, cube: TestCubeSpawn) {
         return;
     };
     spawns.write(cube);
+}
+
+/// Forgets the current test world. Its entities are despawned by the scenario
+/// world reset because they are tagged [`WorldEntityMarker`].
+pub(crate) fn reset_test_world(world: &mut World) {
+    world.resource_mut::<TestWorldRoot>().0 = None;
 }
 
 /// One cube of a test world, given by its center and full size in world units.
@@ -323,6 +330,7 @@ fn spawn_box(
             RigidBody::Static,
             Collider::cuboid(size.x, size.y, size.z),
             CollisionLayers::from_bits(STATIC_OBJECT, DYNAMIC_OBJECT),
+            WorldEntityMarker,
         ))
         .id()
 }

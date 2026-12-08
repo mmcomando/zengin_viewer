@@ -14,7 +14,14 @@ impl Plugin for OptionsPlugin {
         info!("Command line options: {options:?}");
         app.insert_resource(options.clone());
         if let Some(frames) = options.frames() {
-            app.add_plugins(FrameLimitPlugin(frames));
+            // Scenario runs restart the frame budget for every scenario, so they
+            // insert the counter as a resource and let the replay advance instead
+            // of exiting the whole app on the limit.
+            if options.scenario_enabled() {
+                app.insert_resource(FrameLimit(frames));
+            } else {
+                app.add_plugins(FrameLimitPlugin(frames));
+            }
         }
         // Recording or replaying runs with a fixed frame delta, so frame numbers
         // map to the same simulated time and physics steps in every run.
@@ -55,15 +62,25 @@ impl Plugin for FrameLimitPlugin {
 pub const FIXED_FRAME_DELTA: std::time::Duration = std::time::Duration::from_millis(20);
 
 #[derive(Resource)]
-struct FrameLimit(u64);
+pub(crate) struct FrameLimit(pub(crate) u64);
+
+impl FrameLimit {
+    /// Counts down one Update frame. Returns `true` when the limit is reached.
+    pub(crate) fn tick(&mut self) -> bool {
+        if self.0 > 1 {
+            self.0 -= 1;
+            return false;
+        }
+        true
+    }
+}
 
 fn frame_limit(mut frames: Option<ResMut<FrameLimit>>, mut exit: MessageWriter<AppExit>) {
     let _perf = perf_debug!();
     let Some(frames) = frames.as_deref_mut() else {
         return;
     };
-    if frames.0 > 1 {
-        frames.0 -= 1;
+    if !frames.tick() {
         return;
     }
     info!("Frame limit reached, exiting.");

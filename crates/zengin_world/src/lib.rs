@@ -198,6 +198,7 @@ pub use crate::world_entity::{
 };
 pub use crate::world_plugin::{
     RestartWorld, START_WORLD, request_initial_world, request_player_spawn, request_world_spawn,
+    reset_scenario_world, reset_world_state,
 };
 pub use crate::world_spawn::{
     ItemSymbolIds, NpcSpawnNameFilter, SpawnFromSavedObject, SpawnPoint, SpawnPositionFilter,

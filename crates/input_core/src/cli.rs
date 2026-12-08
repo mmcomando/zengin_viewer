@@ -23,8 +23,10 @@ pub struct Options {
     /// with or without the `.ron` extension (e.g. `tests/dialog/lares`).
     /// Screenshots go to `misc/scenario_output/<id>/`, `TestScreenshot`
     /// references live in `misc/scenario_test_references/<id>/`.
-    #[arg(long = "scenario", value_name = "ID")]
-    scenario: Option<PathBuf>,
+    /// Repeat the flag to replay several scenarios in order, each starting from
+    /// the same state a separate run would.
+    #[arg(long = "scenario", value_name = "ID", action = clap::ArgAction::Append)]
+    scenario: Vec<PathBuf>,
     /// Copy the screenshots produced by `TestScreenshot` into the reference
     /// directory instead of comparing them.
     #[arg(long = "update-reference", requires = "scenario")]
@@ -53,8 +55,12 @@ impl Options {
         self.save_actions.as_ref()
     }
 
+    pub fn scenarios(&self) -> &[PathBuf] {
+        &self.scenario
+    }
+
     pub fn scenario(&self) -> Option<&PathBuf> {
-        self.scenario.as_ref()
+        self.scenario.first()
     }
 
     pub fn update_reference(&self) -> bool {
@@ -64,7 +70,7 @@ impl Options {
     /// Whether the run replays a scenario. Scenario runs use a hidden window
     /// with a fixed resolution.
     pub fn scenario_enabled(&self) -> bool {
-        self.scenario.is_some()
+        !self.scenario.is_empty()
     }
 
     pub fn main_menu(&self) -> bool {
@@ -77,5 +83,40 @@ impl Options {
 
     pub fn no_debug_gui(&self) -> bool {
         self.no_debug_gui
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Options;
+    use clap::Parser as _;
+    use std::path::PathBuf;
+
+    #[test]
+    fn repeated_scenario_flags_keep_their_order() {
+        let options = Options::parse_from([
+            "app",
+            "--scenario",
+            "tests/first",
+            "--scenario",
+            "tests/second.ron",
+        ]);
+        assert_eq!(
+            options.scenarios(),
+            [
+                PathBuf::from("tests/first"),
+                PathBuf::from("tests/second.ron")
+            ]
+        );
+        assert_eq!(options.scenario(), Some(&PathBuf::from("tests/first")));
+        assert!(options.scenario_enabled());
+    }
+
+    #[test]
+    fn no_scenario_flag_disables_the_replay() {
+        let options = Options::parse_from(["app"]);
+        assert!(options.scenarios().is_empty());
+        assert!(options.scenario().is_none());
+        assert!(!options.scenario_enabled());
     }
 }

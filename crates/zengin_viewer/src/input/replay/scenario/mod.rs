@@ -1,6 +1,6 @@
 mod workdir;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 
@@ -10,12 +10,18 @@ use ron::Options as RonOptions;
 use ron::extensions::Extensions;
 
 use super::{DEFAULT_FRAME_DT, ReplayCommand};
-use input_core::Options;
+use crate::app::FrameLimit;
+use crate::debug::DebugNpc;
+use crate::input::log_capture::LogBuffer;
+use crate::test_world::reset_test_world;
+use input_core::{InputMode, Options};
 
 use super::failures::TestFailures;
-use super::state::ActionReplay;
+use super::frame_times::FrameTimeGather;
+use super::state::{ActionReplay, PendingLocations};
 use dev_util::perf_debug;
 use workdir::reset_scenario_workdir;
+use zengin_world::AppState;
 
 /// Root directory of the scenario files.
 const SCENARIO_ROOT: &str = "misc/scenario";
@@ -102,31 +108,53 @@ pub(crate) fn apply_scenario_window_settings(window: &mut Window, scenario_enabl
     window.resolution = SCENARIO_WINDOW_RESOLUTION.into();
 }
 
-/// Resolves the scenario layout from the command line options.
-fn scenario_layout(options: &Options) -> Option<ScenarioLayout> {
-    let id = options.scenario()?;
-    Some(ScenarioLayout::from_id(id, options.update_reference()))
+/// Scenarios that were given on the command line but not started yet, in
+/// order. Each of them starts from a freshly reset world once the previous one
+/// ends.
+#[derive(Resource, Default)]
+pub(super) struct RemainingScenarios(VecDeque<ScenarioLayout>);
+
+impl RemainingScenarios {
+    fn pop(&mut self) -> Option<ScenarioLayout> {
+        self.0.pop_front()
+    }
 }
 
-/// Loads and prepares the scenario file named by the command line options.
+/// Resolves the scenario layout from the command line options.
+fn scenario_layouts(options: &Options) -> Vec<ScenarioLayout> {
+    options
+        .scenarios()
+        .iter()
+        .map(|id| ScenarioLayout::from_id(id, options.update_reference()))
+        .collect()
+}
+
+/// Loads and prepares the first scenario file named by the command line
+/// options.
 ///
 /// Outputs of the scenario (screenshots) resolve against the scenario workdir.
 pub(super) fn load_scenario(options: Res<Options>, mut commands: Commands) {
     let _perf = perf_debug!();
-    let Some(layout) = scenario_layout(&options) else {
+    let mut layouts = scenario_layouts(&options);
+    if layouts.is_empty() {
         return;
-    };
-    let replay = prepare_replay(&layout, options.renderless());
+    }
+    let first = layouts.remove(0);
+    let replay = prepare_replay(&first, options.renderless());
+    log_started_scenario(&replay, &first);
+    commands.insert_resource(replay);
+    commands.insert_resource(RemainingScenarios(layouts.into()));
+}
+
+fn log_started_scenario(replay: &ActionReplay, layout: &ScenarioLayout) {
     info!(
         "Replaying {} scenario command(s) from {:?} (id {:?})",
         replay.commands.len(),
         layout.scenario_file,
         layout.id
     );
-    commands.insert_resource(replay);
 }
 
-/// Loads and prepares the scenario file named by the command line options.
 /// Reads a scenario file and replaces its `IncludeScenario` commands with the
 /// commands of the included scenarios. Include paths resolve against `root`.
 pub(super) fn load_scenario_commands(
@@ -233,6 +261,7 @@ fn read_replay(layout: &ScenarioLayout, renderless: bool) -> Result<ActionReplay
         next: 0,
         frame: 0,
         exit_requested: false,
+        advancing: false,
         held_buttons: HashSet::new(),
         started_buttons: HashSet::new(),
         released_buttons: HashSet::new(),
@@ -259,35 +288,141 @@ pub(super) fn schedule_commands(commands: Vec<ReplayCommand>) -> Vec<ScheduledCo
     scheduled
 }
 
-/// Exits a scenario run after an explicit `ExitGame` once all pending
+/// Ends the current scenario after an explicit `ExitGame` once all pending
 /// screenshots were captured and compared, so comparisons are never skipped by
-/// leaving early. Collected test failures are reported here, at the exit of the
-/// test, so the whole scenario and its logs run first. The frame limit exits a
-/// run without `ExitGame`; failures are then reported by
-/// [`report_failures_on_exit`](super::failures::report_failures_on_exit).
+/// leaving early. When more scenarios were given, the next one starts instead
+/// of exiting; the last one reports collected test failures as the run result.
 pub(super) fn finish_scenario(
-    replay: Option<Res<ActionReplay>>,
+    mut replay: Option<ResMut<ActionReplay>>,
     screenshots: Query<(), With<Screenshot>>,
+    mut pending: Option<ResMut<RemainingScenarios>>,
     failures: Res<TestFailures>,
+    mut commands: Commands,
     mut exit: MessageWriter<AppExit>,
 ) {
     let _perf = perf_debug!();
-    let Some(replay) = replay else {
+    let Some(replay) = replay.as_deref_mut() else {
         return;
     };
-    if !replay.exit_requested {
+    if !replay.exit_requested || replay.advancing {
         return;
     }
     if !screenshots.is_empty() {
         return;
     }
-    failures.panic_if_any();
-    if replay.update_reference {
-        info!("Scenario finished, test screenshots written to the reference directory");
-    } else {
-        info!("Scenario finished");
+    finish_or_advance(
+        replay,
+        pending.as_deref_mut(),
+        &failures,
+        &mut commands,
+        &mut exit,
+    );
+}
+
+/// Ends a scenario run at its `--frames` budget. The budget is per scenario, so
+/// the next scenario restarts it. A run without `ExitGame` still waits for
+/// pending screenshots before it advances or finishes the run.
+pub(super) fn scenario_frame_limit(
+    frame_limit: Option<ResMut<FrameLimit>>,
+    mut replay: Option<ResMut<ActionReplay>>,
+    mut pending: Option<ResMut<RemainingScenarios>>,
+    screenshots: Query<(), With<Screenshot>>,
+    failures: Res<TestFailures>,
+    mut commands: Commands,
+    mut exit: MessageWriter<AppExit>,
+) {
+    let _perf = perf_debug!();
+    let Some(frame_limit_resource) = frame_limit else {
+        return;
+    };
+    let Some(replay) = replay.as_deref_mut() else {
+        return;
+    };
+    if replay.advancing || replay.exit_requested {
+        return;
     }
-    exit.write(AppExit::Success);
+    let mut frame_limit = frame_limit_resource;
+    if !frame_limit.tick() {
+        return;
+    }
+    // Keep the budget at its last frame while the screenshots are still being
+    // captured; the tick only counts down above one.
+    if !screenshots.is_empty() {
+        return;
+    }
+    finish_or_advance(
+        replay,
+        pending.as_deref_mut(),
+        &failures,
+        &mut commands,
+        &mut exit,
+    );
+}
+
+/// Starts the next scenario when one is queued, otherwise finishes the run.
+fn finish_or_advance(
+    replay: &mut ActionReplay,
+    pending: Option<&mut RemainingScenarios>,
+    failures: &TestFailures,
+    commands: &mut Commands,
+    exit: &mut MessageWriter<AppExit>,
+) {
+    replay.advancing = true;
+    let Some(next) = pending.and_then(RemainingScenarios::pop) else {
+        failures.panic_if_any();
+        if replay.update_reference {
+            info!("Scenario finished, test screenshots written to the reference directory");
+        } else {
+            info!("Scenario finished");
+        }
+        exit.write(AppExit::Success);
+        return;
+    };
+    info!(
+        "Scenario finished, starting the next one (id {:?})",
+        next.id
+    );
+    let renderless = replay.renderless;
+    commands.queue(move |world: &mut World| {
+        start_next_scenario(world, next, renderless);
+    });
+}
+
+/// Resets the scenario-visible state and starts `layout` in the same app. Asset
+/// caches and the loaded script stay in place, only the per-world state is
+/// rebuilt, so the next scenario behaves like a fresh run.
+fn start_next_scenario(world: &mut World, layout: ScenarioLayout, renderless: bool) {
+    reset_scenario_state(world);
+    let replay = prepare_replay(&layout, renderless);
+    log_started_scenario(&replay, &layout);
+    world.insert_resource(replay);
+}
+
+/// Resets everything a previous scenario left behind that a fresh process would
+/// not have. The world teardown also restarts the script globals.
+fn reset_scenario_state(world: &mut World) {
+    zengin_world::reset_scenario_world(world);
+    *world.resource_mut::<InputMode>() = InputMode::default();
+    *world.resource_mut::<DebugNpc>() = DebugNpc::default();
+    *world.resource_mut::<PendingLocations>() = PendingLocations::default();
+    *world.resource_mut::<FrameTimeGather>() = FrameTimeGather::default();
+    if let Some(log_buffer) = world.get_resource::<LogBuffer>() {
+        log_buffer.clear();
+    }
+    reset_test_world(world);
+    let frames = world.resource::<Options>().frames();
+    if let Some(frames) = frames
+        && let Some(mut frame_limit) = world.get_resource_mut::<FrameLimit>()
+    {
+        frame_limit.0 = frames;
+    }
+    // A `--main-menu` run starts in the menu; the world reset put the next
+    // scenario on the loading screen instead.
+    if world.resource::<Options>().main_menu() {
+        world
+            .resource_mut::<NextState<AppState>>()
+            .set(AppState::MainMenu);
+    }
 }
 
 #[cfg(test)]
