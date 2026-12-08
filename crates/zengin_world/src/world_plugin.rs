@@ -290,6 +290,10 @@ pub fn reset_world_state(world: &mut World, reset_script: bool) {
         spawns.clear();
     }
 
+    // `PrintScreen`/`AI_PrintScreen` texts are entities with their own expiry;
+    // a scenario reset must not leave the previous world's message on screen.
+    crate::gui::screen_messages::clear_screen_messages(world);
+
     world.resource_mut::<InventoryUiState>().close();
     world.resource_mut::<JournalUiState>().close();
     world.resource_mut::<StatsUiState>().close();

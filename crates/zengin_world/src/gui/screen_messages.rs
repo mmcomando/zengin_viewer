@@ -90,3 +90,21 @@ fn expire_screen_messages(
         }
     }
 }
+
+/// Despawns every visible on-screen message and drops messages that were queued
+/// but not spawned yet. A world reset must not let an earlier world's
+/// `PrintScreen` text survive into the next one.
+pub(crate) fn clear_screen_messages(world: &mut World) {
+    let entities: Vec<Entity> = world
+        .query_filtered::<Entity, With<ScreenMessageMarker>>()
+        .iter(world)
+        .collect();
+    for entity in entities {
+        if world.get_entity(entity).is_ok() {
+            world.despawn(entity);
+        }
+    }
+    if let Some(mut messages) = world.get_resource_mut::<Messages<ScreenMessage>>() {
+        messages.clear();
+    }
+}
