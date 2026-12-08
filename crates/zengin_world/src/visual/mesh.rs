@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use bevy::{
     asset::RenderAssetUsages,
     mesh::{Indices, PrimitiveTopology},
@@ -19,110 +17,123 @@ fn sector_room(material_name: &str) -> Option<String> {
     (!room.is_empty()).then(|| room.to_ascii_uppercase())
 }
 
+/// Per-material data reused by every polygon that references the material.
+struct MaterialInfo {
+    texture: String,
+    room: Option<String>,
+    color: Vec4,
+    material: StandardMaterial,
+    collides: bool,
+}
+
 pub fn meshes_from_zengin_mesh(mesh: &zen_kit_rs::mesh::Mesh) -> ZenGinModel {
-    let mut meshes: HashMap<(String, Option<String>), MeshData> = HashMap::new();
-    let material_rooms: Vec<Option<String>> = (0..mesh.material_count())
-        .map(|index| sector_room(&mesh.material(index).name()))
+    let materials: Vec<MaterialInfo> = (0..mesh.material_count())
+        .map(|index| {
+            let material = mesh.material(index);
+            let color = material.color();
+            MaterialInfo {
+                texture: material.texture(),
+                room: sector_room(&material.name()),
+                color: Vec4::from_array([
+                    f32::from(color.x) / 255.0,
+                    f32::from(color.y) / 255.0,
+                    f32::from(color.z) / 255.0,
+                    f32::from(color.w) / 255.0,
+                ]),
+                material: get_standard_material(&material),
+                collides: !material.disable_collision(),
+            }
+        })
         .collect();
+
+    let mut meshes: Vec<MeshData> = Vec::new();
+    let mut mesh_keys: Vec<(String, Option<String>)> = Vec::new();
+    // A material can feed both sector and non-sector polygons; only sector
+    // polygons carry the room from the material name.
+    let mut slot_plain = vec![usize::MAX; materials.len()];
+    let mut slot_room = vec![usize::MAX; materials.len()];
+    let mut slot_material = Vec::new();
 
     let polygons_count = mesh.polygon_count();
     for polygon_index in 0..polygons_count {
         let polygon = mesh.polygon(polygon_index);
 
         if polygon.is_portal() {
-            // println!("Skip polygon({polygon_index}) it is portal");
             continue;
         }
-
-        if polygon.is_occluder() {
-            // println!("polygon({polygon_index}) is Occluder");
-            // continue;
-        }
-        if polygon.is_sector() {
-            // println!("polygon({polygon_index}) is Sector");
-            // continue;
-        }
-        // if polygon.is_ouldRelight() {
-        //     println!("polygon({polygon_index}) is ShouldRelight");
-        // }
         if polygon.is_outdoor() {
             panic!("polygon({polygon_index}) is Outdoor");
         }
         if polygon.is_ghost_occluder() {
             panic!("polygon({polygon_index}) is GhostOccluder");
         }
-        // if polygon.is_DynamicallyLit() {
-        //     println!("polygon({polygon_index}) is DynamicallyLit");
-        // }
         if polygon.is_lod() {
             panic!("polygon({polygon_index}) is Lod");
         }
 
-        let polygon_indices = polygon.position_indices();
-        let polygon_features_indices = polygon.feature_indices();
-
-        assert_eq!(polygon_features_indices.len(), polygon_indices.len());
-
-        let material_index = polygon.material_index();
-        let zengin_material = mesh.material(u64::from(material_index));
-        let material_color = zengin_material.color();
-        let texture_path = zengin_material.texture();
-
-        if texture_path.is_empty() {
-            // println!("Skip polygon({polygon_index}) it has empty texture");
+        let Ok(material_index) = usize::try_from(polygon.material_index()) else {
+            continue;
+        };
+        let info = &materials[material_index];
+        if info.texture.is_empty() {
             continue;
         }
 
-        let room = if polygon.is_sector() {
-            material_rooms
-                .get(material_index as usize)
-                .cloned()
-                .flatten()
+        let is_sector = polygon.is_sector();
+        let room_key = if is_sector {
+            info.room.as_deref()
         } else {
             None
         };
-        let mesh_data = meshes
-            .entry((texture_path.clone(), room.clone()))
-            .or_default();
-        mesh_data.room = room;
-
-        let material_color = Vec4::from_array([
-            f32::from(material_color.x) / 255.0,
-            f32::from(material_color.y) / 255.0,
-            f32::from(material_color.z) / 255.0,
-            f32::from(material_color.w) / 255.0,
-        ]);
-
-        mesh_data.material = get_standard_material(&zengin_material);
-        mesh_data.collides = !zengin_material.disable_collision();
-
-        let triangles_num = polygon_indices.len() - 2;
-        let trinagle_indices_num = 3;
-
-        for triangle_index in 0..triangles_num {
-            for index in 0..trinagle_indices_num {
-                let idx = if index == 0 {
-                    0
-                } else {
-                    triangle_index + index
-                };
-                let idx_feature = polygon_features_indices[idx];
-                let feature = mesh.vertex(u64::from(idx_feature));
-                mesh_data.uvs.push(feature.texture.to_glam());
-                mesh_data.normals.push(feature.normal.to_glam());
-            }
+        let cache = if is_sector {
+            &mut slot_room
+        } else {
+            &mut slot_plain
+        };
+        let slot = if cache[material_index] == usize::MAX {
+            let slot = if let Some(slot) = mesh_keys
+                .iter()
+                .position(|(texture, room)| texture == &info.texture && room.as_deref() == room_key)
+            {
+                slot
+            } else {
+                meshes.push(MeshData {
+                    room: room_key.map(str::to_owned),
+                    ..Default::default()
+                });
+                mesh_keys.push((info.texture.clone(), room_key.map(str::to_owned)));
+                slot_material.push(usize::MAX);
+                meshes.len() - 1
+            };
+            cache[material_index] = slot;
+            slot
+        } else {
+            cache[material_index]
+        };
+        if slot_material[slot] != material_index {
+            slot_material[slot] = material_index;
+            meshes[slot].material = info.material.clone();
+            meshes[slot].collides = info.collides;
         }
 
-        for triangle_index in 0..triangles_num {
-            for index in 0..trinagle_indices_num {
-                mesh_data.colors.push(material_color);
-                mesh_data.indices.push(mesh_data.indices.len() as u32);
+        let polygon_indices = polygon.position_indices();
+        let polygon_features_indices = polygon.feature_indices();
+        assert_eq!(polygon_features_indices.len(), polygon_indices.len());
 
-                let idx = if index == 0 {
+        let mesh_data = &mut meshes[slot];
+        let triangles_num = polygon_indices.len() - 2;
+        for triangle_index in 0..triangles_num {
+            for corner in 0..3 {
+                let idx = if corner == 0 {
                     0
                 } else {
-                    triangle_index + index
+                    triangle_index + corner
                 };
+                let feature = mesh.vertex(u64::from(polygon_features_indices[idx]));
+                mesh_data.uvs.push(feature.texture.to_glam());
+                mesh_data.normals.push(feature.normal.to_glam());
+                mesh_data.colors.push(info.color);
+                mesh_data.indices.push(mesh_data.indices.len() as u32);
                 mesh_data.vertices.push(get_world_pos(
                     mesh.position(u64::from(polygon_indices[idx])).to_glam(),
                 ));
@@ -130,31 +141,33 @@ pub fn meshes_from_zengin_mesh(mesh: &zen_kit_rs::mesh::Mesh) -> ZenGinModel {
         }
     }
 
-    let mut bevy_meshes: Vec<ZenGinSubMesh> = Vec::new();
-
-    for ((texture_str, _), mesh_data) in meshes {
-        let mesh = Mesh::new(
-            PrimitiveTopology::TriangleList,
-            RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
-        )
-        // .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, mesh_data.colors)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, mesh_data.vertices)
-        .with_inserted_indices(Indices::U32(mesh_data.indices))
-        .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, mesh_data.normals)
-        .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, mesh_data.uvs)
-        .with_generated_tangents()
-        .unwrap();
-        bevy_meshes.push(ZenGinSubMesh {
-            texture: get_full_texture_path(&texture_str),
-            material: mesh_data.material,
-            mesh,
-            transform: Transform::IDENTITY,
-            name: String::new(),
-            collides: mesh_data.collides,
-            room: mesh_data.room,
-            is_skinned: false,
-        });
-    }
+    let bevy_meshes: Vec<ZenGinSubMesh> = meshes
+        .into_iter()
+        .zip(mesh_keys)
+        .map(|(mesh_data, (texture, _))| {
+            let mesh = Mesh::new(
+                PrimitiveTopology::TriangleList,
+                RenderAssetUsages::MAIN_WORLD | RenderAssetUsages::RENDER_WORLD,
+            )
+            // .with_inserted_attribute(Mesh::ATTRIBUTE_COLOR, mesh_data.colors)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_POSITION, mesh_data.vertices)
+            .with_inserted_indices(Indices::U32(mesh_data.indices))
+            .with_inserted_attribute(Mesh::ATTRIBUTE_NORMAL, mesh_data.normals)
+            .with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, mesh_data.uvs)
+            .with_generated_tangents()
+            .unwrap();
+            ZenGinSubMesh {
+                texture: get_full_texture_path(&texture),
+                material: mesh_data.material,
+                mesh,
+                transform: Transform::IDENTITY,
+                name: String::new(),
+                collides: mesh_data.collides,
+                room: mesh_data.room,
+                is_skinned: false,
+            }
+        })
+        .collect();
 
     ZenGinModel {
         sub_meshes: bevy_meshes,
