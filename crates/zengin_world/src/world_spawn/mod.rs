@@ -477,10 +477,67 @@ mod tests {
 
     use std::collections::HashMap;
 
+    use super::spawn::send_or_store_object;
     use crate::MobBase;
+    use crate::gameplay::residency::ResidencyCache;
     use crate::messages::SpawnItem;
     use crate::save::format::{SavedChest, SavedObject, SavedObjectBuilder, SavedSpawnAtPlace};
     use crate::{InstanceId, ItemSymbolId};
+    use dev_util::{ResidencyConfig, ResidencyManager, TierConfig};
+
+    fn residency_manager() -> ResidencyManager {
+        ResidencyManager::new(ResidencyConfig {
+            despawn_significance: 10.0,
+            spawn_significance: 9.0,
+            tier_hysteresis: 0.0,
+            tiers: vec![TierConfig {
+                max_significance: f32::INFINITY,
+                period_frames: 1,
+            }],
+        })
+    }
+
+    #[test]
+    fn far_world_load_objects_start_stored() {
+        let spawns = empty_world_spawns();
+        let mut manager = residency_manager();
+        let mut cache = ResidencyCache::default();
+        let transform = Transform::from_xyz(100.0, 0.0, 0.0);
+
+        send_or_store_object(
+            &mut manager,
+            &mut cache,
+            &spawns,
+            saved_object(transform),
+            transform,
+            Vec3::ZERO,
+        );
+
+        assert_eq!(manager.len(), 1);
+        assert!(spawns.objects.take().is_empty());
+        assert_eq!(cache.objects().count(), 1);
+    }
+
+    #[test]
+    fn near_world_load_objects_use_the_normal_spawn_path() {
+        let spawns = empty_world_spawns();
+        let mut manager = residency_manager();
+        let mut cache = ResidencyCache::default();
+        let transform = Transform::from_xyz(1.0, 0.0, 0.0);
+
+        send_or_store_object(
+            &mut manager,
+            &mut cache,
+            &spawns,
+            saved_object(transform),
+            transform,
+            Vec3::ZERO,
+        );
+
+        assert!(manager.is_empty());
+        assert_eq!(spawns.objects.take().len(), 1);
+        assert_eq!(cache.objects().count(), 0);
+    }
 
     #[test]
     fn empty_filter_allows_every_npc() {

@@ -1,8 +1,9 @@
 use super::*;
 
-use dev_util::{ResidencyHandle, RoughPositionXZ, StreamingProxy, test_log};
+use dev_util::{ResidencyHandle, ResidencyManager, RoughPositionXZ, StreamingProxy, test_log};
 use zengin_protocol::{SimControl, SimEffect};
 
+use crate::gameplay::residency::ResidencyCache;
 use crate::sim_bridge::{SimConnection, SimEffects};
 
 use crate::{
@@ -276,7 +277,10 @@ pub(crate) fn apply_world_loaded(
     mut handles_map: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
     vfs: Res<ZenginVfs>,
+    cameras: Query<&Transform, With<Camera3d>>,
     spawns: Res<WorldSpawnMessages>,
+    mut residency: ResMut<ResidencyManager>,
+    mut cache: ResMut<ResidencyCache>,
     mut pending_load: ResMut<PendingWorldLoad>,
 ) {
     for effect in effects.read().flat_map(|batch| batch.0.iter()) {
@@ -313,8 +317,14 @@ pub(crate) fn apply_world_loaded(
             ..
         } = state;
 
-        commands.insert_resource(WayPoints { points: way_points });
-        commands.insert_resource(Spots(spots));
+        let spawn_origin = player_transform
+            .or_else(|| spawn_default_player.then(default_player_transform))
+            .map(|transform| transform.translation)
+            .or_else(|| cameras.iter().next().map(|transform| transform.translation));
+        let pre_store_far = spawn_origin.is_some();
+        let spawn_origin = spawn_origin.unwrap_or_default();
+        let way_points = WayPoints { points: way_points };
+        let spots = Spots(spots);
         commands.insert_resource(music_zones);
         crate::world_spawn::publish_world_facts(
             &mut commands,
@@ -344,20 +354,52 @@ pub(crate) fn apply_world_loaded(
             && (force_player_spawn || !has_player_instance);
         if let Some(objects) = restore {
             for object in objects {
-                if object.player.is_some() && !spawn_player_entity {
+                if object.player.is_some() {
+                    if spawn_player_entity {
+                        spawns.objects.send(SpawnFromSavedObject {
+                            object,
+                            residency: None,
+                        });
+                    }
                     continue;
                 }
-                spawns.objects.send(SpawnFromSavedObject {
+                if !pre_store_far {
+                    spawns.objects.send(SpawnFromSavedObject {
+                        object,
+                        residency: None,
+                    });
+                    continue;
+                }
+                let Some(transform) = saved_object_transform(&object, &way_points, &spots) else {
+                    continue;
+                };
+                send_or_store_object(
+                    &mut residency,
+                    &mut cache,
+                    &spawns,
                     object,
-                    residency: None,
-                });
+                    transform,
+                    spawn_origin,
+                );
             }
         } else {
             for object in prototypes.values().filter_map(saved_object_from_prototype) {
-                spawns.objects.send(SpawnFromSavedObject {
+                if !pre_store_far {
+                    spawns.objects.send(SpawnFromSavedObject {
+                        object,
+                        residency: None,
+                    });
+                    continue;
+                }
+                let transform = object.transform;
+                send_or_store_object(
+                    &mut residency,
+                    &mut cache,
+                    &spawns,
                     object,
-                    residency: None,
-                });
+                    transform,
+                    spawn_origin,
+                );
             }
             if spawn_player_entity {
                 spawns.objects.send(SpawnFromSavedObject {
@@ -370,6 +412,8 @@ pub(crate) fn apply_world_loaded(
                 });
             }
         }
+        commands.insert_resource(way_points);
+        commands.insert_resource(spots);
         commands.insert_resource(prototypes);
         test_log!("World {world_name} scripts loaded, spawning its entities");
     }
@@ -432,6 +476,32 @@ pub(super) fn saved_object_from_prototype(prototype: &VobPrototype) -> Option<Sa
         }
     };
     Some(object)
+}
+
+/// Sends an object through the normal spawn path when it starts near the load
+/// origin, otherwise registers it as stored with its saved payload.
+pub(super) fn send_or_store_object(
+    manager: &mut ResidencyManager,
+    cache: &mut ResidencyCache,
+    spawns: &WorldSpawnMessages,
+    object: SavedObject,
+    transform: Transform,
+    origin: Vec3,
+) {
+    let position = RoughPositionXZ::from_world(transform.translation);
+    let distance_squared = position
+        .distance_squared(RoughPositionXZ::from_world(origin))
+        .max(0) as f32;
+    let despawn = manager.config().despawn_significance;
+    if distance_squared > despawn * despawn {
+        let handle = manager.add_stored(position);
+        cache.0.insert(handle, object);
+        return;
+    }
+    spawns.objects.send(SpawnFromSavedObject {
+        object,
+        residency: None,
+    });
 }
 
 /// Start position of the player when a world spawn has no explicit one.

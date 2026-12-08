@@ -3,6 +3,7 @@
     ZenginFilterSpawnWithPosition(points: [(center: (-78.4, 3.9, -70.2), radius: 10.0)]),
     ZenginFilterNpcWithName(filters: ["mil_310_stadtwache"]),
     ZenginSetDebugNpc(name: "mil_310_stadtwache"),
+    SetCameraLocation(translation: (-78.4, 3.9, -70.2), rotation: (-30.0, -160, 0.0)),
     IncludeScenario(path: "/common/new_world"),
 
     // Act

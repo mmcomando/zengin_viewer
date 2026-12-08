@@ -3,6 +3,7 @@
     ZenginFilterSpawnWithPosition(points: [(center: (-80, 5, -56), radius: 10.0)]),
     ZenginFilterNpcWithName(filters: ["lothar"]),
     ZenginSetDebugNpc(name: "lothar"),
+    SetCameraLocation(translation: (-80, 5, -56), rotation: (-30.0, -160, 0.0)),
     IncludeScenario(path: "/common/new_world"),
 
     // Act

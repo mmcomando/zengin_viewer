@@ -1,16 +1,17 @@
 [
     // Setup
+    TestClearLogBuffer,
     ZenginSetDebugNpc(name: "wolf, rat"),
     ZenginFilterNpcWithName(filters: ["ygiant_rat"]),
     ZenginFilterNpcWithName(filters: ["ywolf"]),
     ZenginFilterSpawnWithPosition(points: [(center: (-261, 8, -125), radius: 20.0)]),
-    IncludeScenario(path: "/common/new_world"),
     SetCameraLocation(
         translation: (-256, 15, -130),
         rotation: (-80, 0.0, 0.0),
     ),
+    IncludeScenario(path: "/common/new_world"),
+
     // Act
-    TestClearLogBuffer,
     Wait(frame_dt: 300),
 
     // Assert
