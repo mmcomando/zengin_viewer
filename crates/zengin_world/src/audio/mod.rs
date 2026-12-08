@@ -11,6 +11,7 @@ pub(crate) mod sound_definitions;
 pub(crate) mod svm;
 
 use bevy::prelude::*;
+use input_core::Options;
 
 use crate::DialogVoice;
 use crate::ScriptChangesApplied;
@@ -28,7 +29,15 @@ impl Plugin for ZenginAudioPlugin {
         app.add_message::<StopVoice>();
         app.init_resource::<PendingMusic>();
         app.init_resource::<svm::SvmPlayback>();
-        app.add_plugins(music::MusicPlaybackPlugin);
+        // `--no-sound` keeps message registration and definitions, but does not
+        // spawn the music playback source.
+        let no_sound = app
+            .world()
+            .get_resource::<Options>()
+            .is_some_and(Options::no_sound);
+        if !no_sound {
+            app.add_plugins(music::MusicPlaybackPlugin);
+        }
         app.add_systems(
             Startup,
             (

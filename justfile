@@ -13,23 +13,23 @@ record-replay id:
 
 # Replay the scenario with the given ID (a path under misc/scenario).
 run-scenario id:
-    cargo run -- --fixed-time --no-debug-gui --scenario {{id}}
+    cargo run -- --fixed-time --no-debug-gui --no-sound --scenario {{id}}
 
 # Replay a scenario that starts in the main menu instead of a new game.
 run-scenario-menu id:
-    cargo run -- --fixed-time --no-debug-gui --main-menu --scenario {{id}} --frames 1000
+    cargo run -- --fixed-time --no-debug-gui --no-sound --main-menu --scenario {{id}} --frames 1000
 
 # Run a scenario containing Test commands, comparing TestScreenshot references.
 test-scenario id:
-    cargo run -- --fixed-time --no-debug-gui --scenario {{id}}
+    cargo run -- --fixed-time --no-debug-gui --no-sound --scenario {{id}}
 
 # Bless the TestScreenshot references of a scenario.
 update-test-scenario id:
-    cargo run -- --fixed-time --no-debug-gui --scenario {{id}} --update-reference
+    cargo run -- --fixed-time --no-debug-gui --no-sound --scenario {{id}} --update-reference
 
 all-test-scenarios:
-    cargo run -- --fixed-time --no-debug-gui --run-group=groups/log_tests.ron
-    cargo run -- --fixed-time --no-debug-gui --run-group=groups/screenshot_tests.ron
+    cargo run -- --fixed-time --no-debug-gui --no-sound --run-group=groups/log_tests.ron
+    cargo run -- --fixed-time --no-debug-gui --no-sound --run-group=groups/screenshot_tests.ron
     # just test-scenario tests/dialog_lares
 
 

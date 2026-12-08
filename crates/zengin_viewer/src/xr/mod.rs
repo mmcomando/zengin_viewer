@@ -25,12 +25,14 @@ use input_core::{EditorAction, EditorInputMarker, GameplayAction, GameplayInputM
 /// With Pico 4 and `WiVRn` performance was smooth
 pub struct XrPlugin {
     window_plugin_options: Mutex<Cell<WindowPlugin>>,
+    no_sound: bool,
 }
 
 impl XrPlugin {
-    pub fn new(window_plugin_options: WindowPlugin) -> Self {
+    pub fn new(window_plugin_options: WindowPlugin, no_sound: bool) -> Self {
         Self {
             window_plugin_options: Mutex::new(Cell::new(window_plugin_options)),
+            no_sound,
         }
     }
 }
@@ -45,11 +47,18 @@ impl Plugin for XrPlugin {
             // Disabling Pipelined Rendering should reduce latency a little bit for button inputs
             // and increase accuracy for hand tracking, controller positions and similar,
             // the views are updated right before rendering so they are as accurate as possible
-            DefaultPlugins
-                .set(options)
-                .set(crate::input::scenario_log_plugin())
-                .build()
-                .disable::<PipelinedRenderingPlugin>(),
+            {
+                let plugins = DefaultPlugins
+                    .set(options)
+                    .set(crate::input::scenario_log_plugin())
+                    .build()
+                    .disable::<PipelinedRenderingPlugin>();
+                if self.no_sound {
+                    plugins.disable::<bevy::audio::AudioPlugin>()
+                } else {
+                    plugins
+                }
+            },
         ));
         app.insert_resource(OxrSessionConfig {
             blend_mode_preference: vec![

@@ -148,17 +148,20 @@ fn main() {
 
     // Window options selection might be quite complicated if we consider XR/render-less/record/replay
     let window_plugin_options = window_plugin_options(&app);
+    let no_sound = app.world().resource::<Options>().no_sound();
     // XR or standard rendering
     if is_xr_enabled() {
-        app.add_plugins(XrPlugin::new(window_plugin_options));
+        app.add_plugins(XrPlugin::new(window_plugin_options, no_sound));
     } else if app.world().resource::<Options>().renderless() {
         crate::app::add_renderless_default_plugins(&mut app, window_plugin_options);
     } else {
-        app.add_plugins(
-            DefaultPlugins
-                .set(window_plugin_options)
-                .set(crate::input::scenario_log_plugin()),
-        );
+        let mut plugins = DefaultPlugins
+            .set(window_plugin_options)
+            .set(crate::input::scenario_log_plugin());
+        if no_sound {
+            plugins = plugins.disable::<bevy::audio::AudioPlugin>();
+        }
+        app.add_plugins(plugins);
     }
     let initial_state = if app.world().resource::<Options>().main_menu() {
         AppState::MainMenu
@@ -200,7 +203,6 @@ fn main() {
         })
         // Presentation and UI
         .add_plugins(RenderOptionsPlugin)
-        .add_plugins(SoundPlugin)
         .add_plugins(GameLogPlugin)
         .add_plugins(zengin_world::ChapterScreenPlugin)
         .add_plugins(zengin_world::HealthBarsPlugin)
@@ -210,6 +212,12 @@ fn main() {
         .add_plugins(zengin_world::MainMenuPlugin)
         .add_plugins(zengin_world::ScreenMessagesPlugin)
         .add_plugins(zengin_world::StatsUiPlugin);
+
+    // Sound playback; `--no-sound` leaves the message flows and definitions in
+    // place but spawns no audio entities.
+    if !no_sound {
+        app.add_plugins(SoundPlugin);
+    }
 
     // Debug-only observation systems; they consume game messages and must be
     // added after the plugins that register them.

@@ -51,6 +51,10 @@ pub struct Options {
     /// Disable the debug GUI (egui window, gizmos and FPS overlay).
     #[arg(long)]
     no_debug_gui: bool,
+    /// Disable audio output: no sound, voice or music playback. Sound/music
+    /// definitions still load so script and dialog logic is unchanged.
+    #[arg(long)]
+    no_sound: bool,
 }
 
 impl Options {
@@ -99,6 +103,10 @@ impl Options {
     pub fn no_debug_gui(&self) -> bool {
         self.no_debug_gui
     }
+
+    pub fn no_sound(&self) -> bool {
+        self.no_sound
+    }
 }
 
 #[cfg(test)]
@@ -134,6 +142,13 @@ mod tests {
         assert!(options.run_groups().is_empty());
         assert!(options.scenario().is_none());
         assert!(!options.scenario_enabled());
+        assert!(!options.no_sound());
+    }
+
+    #[test]
+    fn no_sound_flag_is_parsed() {
+        let options = Options::parse_from(["app", "--no-sound"]);
+        assert!(options.no_sound());
     }
 
     #[test]

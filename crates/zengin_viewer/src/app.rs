@@ -93,17 +93,19 @@ pub fn add_renderless_default_plugins(app: &mut App, window_plugin_options: Wind
     // RenderPlugin normally registers the Shader asset, plugins later in the group
     // create Shader handles during build, so it has to be registered after AssetPlugin
     // (needs AssetServer) but before them.
-    app.add_plugins(
-        DefaultPlugins
-            .set(window_plugin_options)
-            .set(crate::input::scenario_log_plugin())
-            .disable::<bevy::winit::WinitPlugin>()
-            .disable::<bevy::picking::input::PointerInputPlugin>()
-            .disable::<bevy::window::WindowPlugin>()
-            .disable::<bevy::render::RenderPlugin>()
-            .disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>()
-            .add_after::<bevy::asset::AssetPlugin>(RegisterShaderAsset),
-    );
+    let mut plugins = DefaultPlugins
+        .set(window_plugin_options)
+        .set(crate::input::scenario_log_plugin())
+        .disable::<bevy::winit::WinitPlugin>()
+        .disable::<bevy::picking::input::PointerInputPlugin>()
+        .disable::<bevy::window::WindowPlugin>()
+        .disable::<bevy::render::RenderPlugin>()
+        .disable::<bevy::render::pipelined_rendering::PipelinedRenderingPlugin>()
+        .add_after::<bevy::asset::AssetPlugin>(RegisterShaderAsset);
+    if app.world().resource::<Options>().no_sound() {
+        plugins = plugins.disable::<bevy::audio::AudioPlugin>();
+    }
+    app.add_plugins(plugins);
     // WindowPlugin registers the window-related messages, without it message readers fail.
     app.add_message::<bevy::window::WindowEvent>();
     app.add_message::<bevy::window::FileDragAndDrop>();
