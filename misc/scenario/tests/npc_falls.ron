@@ -2,6 +2,8 @@
     // Setup
     ZenginFilterNpcWithName(filters: ["lares"]),
     IncludeScenario(path: "/common/test_room_free_camera"),
+    TeleportPlayer(translation: (20.0, 0.0, 20.0), rotation: (0.0, 0.0, 0.0)),
+    SetCameraLocation(translation: (0.0, 5.0, 5.0), rotation: (-30.0, 0.0, 0.0)),
     ZenginSpawnNpc(
         name: "vlk_449_lares",
         translation: (0.0, 20.0, -3.0),

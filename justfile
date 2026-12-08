@@ -30,8 +30,8 @@ update-test-scenario id:
 all-test-scenarios:
     just test-scenario tests/dialog_lares
     just test-scenario tests/dialog_guard_entrance
-    just test-scenario tests/dialog_lothar
-    just test-scenario tests/wolf_combat
+    just test-scenario tests/dialog_lothar # Broke 1
+    just test-scenario tests/wolf_combat # Broke 1
     just test-scenario tests/player_use_chair
     just test-scenario tests/player_use_chair_throne
     just test-scenario tests/player_use_forge_bookboard
@@ -40,7 +40,7 @@ all-test-scenarios:
     just test-scenario tests/chest_open
     just test-scenario tests/corpse_loot
     just test-scenario tests/npc_use_mob
-    just test-scenario tests/npc_use_repair
+    just test-scenario tests/npc_use_repair # Broke 1
     just test-scenario tests/npc_death_scripts
     just test-scenario tests/npc_falls
     just test-scenario tests/npc_sleep_routine
