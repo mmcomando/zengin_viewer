@@ -11,7 +11,7 @@
 //! boundary.
 
 use std::collections::HashMap;
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, LazyLock, PoisonError, RwLock};
 
 use super::access::ScriptVmAccess;
 use super::generic::GenericVariable;
@@ -275,6 +275,13 @@ pub struct TypedRegistry {
     /// is seeded from.
     defaults: Vec<Option<Vec<i32>>>,
     classes: [Option<u32>; 5],
+    /// Class symbol of each symbol, `None` when it is outside a class hierarchy.
+    /// Filled in add order because parents precede their children.
+    symbol_class: Vec<Option<u32>>,
+    /// Highest used word count per class symbol, from its class members.
+    class_words: HashMap<u32, usize>,
+    /// Word indices of string members per class symbol.
+    class_string_words: HashMap<u32, Vec<u32>>,
     finished: bool,
 }
 
@@ -288,6 +295,9 @@ impl Default for TypedRegistry {
             next_object_id: InstanceId::FIRST,
             defaults: Vec::new(),
             classes: [None; 5],
+            symbol_class: Vec::new(),
+            class_words: HashMap::new(),
+            class_string_words: HashMap::new(),
             finished: false,
         }
     }
@@ -337,12 +347,37 @@ impl TypedRegistry {
         self.values.push(storage);
         self.bindings.push(0);
         self.defaults.push(None);
+        let class_symbol = if decl.kind == SymbolKind::Class {
+            Some(symbol)
+        } else {
+            decl.parent.and_then(|parent| {
+                self.symbol_class
+                    .get(usize::try_from(parent).unwrap_or(usize::MAX))
+                    .copied()
+                    .flatten()
+            })
+        };
+        self.symbol_class.push(class_symbol);
+        if decl.is_class_member
+            && let Some(parent) = decl.parent
+        {
+            let start = usize::try_from(decl.address_or_offset / 4).unwrap_or_default();
+            let count = usize::try_from(decl.element_count).unwrap_or_default();
+            let words = self.class_words.entry(parent).or_default();
+            *words = (*words).max(start.saturating_add(count));
+            if decl.kind == SymbolKind::String {
+                let start = decl.address_or_offset / 4;
+                let indices = self.class_string_words.entry(parent).or_default();
+                indices.extend(
+                    (0..decl.element_count).filter_map(|element| start.checked_add(element)),
+                );
+            }
+        }
         symbol
     }
 
-    /// Builds name indices, validates modeled classes and sizes generic
-    /// prototype records. Panics when a modeled class member does not match the
-    /// hardcoded layout.
+    /// Validates modeled classes and sizes generic prototype records. Panics
+    /// when a modeled class member does not match the hardcoded layout.
     pub fn finish(&mut self) {
         assert!(!self.finished, "finish called twice");
         for class in CLASS_KINDS {
@@ -372,9 +407,16 @@ impl TypedRegistry {
         let Some(class_symbol) = self.class_symbol(class.name()) else {
             return;
         };
+        let members: Vec<&SymbolEntry> = self
+            .symbols
+            .iter()
+            .filter(|entry| entry.is_class_member && entry.parent == Some(class_symbol))
+            .collect();
         for slot in class.field_slots() {
-            let member = self
-                .find_member_id(class.name(), slot.member)
+            let entry = members
+                .iter()
+                .copied()
+                .find(|entry| member_name_str(&entry.name).eq_ignore_ascii_case(slot.member))
                 .unwrap_or_else(|| {
                     panic!(
                         "G2 script layout mismatch: {}.{} is missing",
@@ -382,7 +424,6 @@ impl TypedRegistry {
                         slot.member
                     )
                 });
-            let entry = &self.symbols[member as usize];
             assert_eq!(
                 entry.address_or_offset,
                 slot.offset,
@@ -405,16 +446,13 @@ impl TypedRegistry {
     }
 
     fn record_words(&self, class_symbol: u32, element_count: u32) -> usize {
-        let mut words = usize::try_from(element_count).unwrap_or_default();
-        for entry in &self.symbols {
-            if !entry.is_class_member || entry.parent != Some(class_symbol) {
-                continue;
-            }
-            let offset = usize::try_from(entry.address_or_offset / 4).unwrap_or_default();
-            let count = usize::try_from(entry.element_count).unwrap_or_default();
-            words = words.max(offset + count);
-        }
-        words
+        let element_count = usize::try_from(element_count).unwrap_or_default();
+        element_count.max(
+            self.class_words
+                .get(&class_symbol)
+                .copied()
+                .unwrap_or_default(),
+        )
     }
 
     /// Number of objects with a typed class model.
@@ -779,23 +817,10 @@ impl TypedRegistry {
         let Some(class_symbol) = self.class_symbol_of(symbol) else {
             return Vec::new();
         };
-
-        let mut indices = Vec::new();
-        for member in &self.symbols {
-            if !member.is_class_member
-                || member.parent != Some(class_symbol)
-                || member.kind != SymbolKind::String
-            {
-                continue;
-            }
-            let start = member.address_or_offset / 4;
-            for element in 0..member.element_count {
-                if let Some(index) = start.checked_add(element) {
-                    indices.push(index);
-                }
-            }
-        }
-        indices
+        self.class_string_words
+            .get(&class_symbol)
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// Whether a symbol has its own value slot or is an instance binding.
@@ -1362,6 +1387,7 @@ impl TypedRegistry {
         })
     }
 
+    #[cfg(test)]
     fn find_member_id(&self, class_name: &str, member_name: &str) -> Option<u32> {
         let class = self.class_symbol(class_name)?;
         self.symbols.iter().enumerate().find_map(|(index, entry)| {
@@ -1376,20 +1402,14 @@ impl TypedRegistry {
     }
 
     fn class_symbol_of(&self, symbol: u32) -> Option<u32> {
-        // Objects resolve through their source symbol, symbols are followed
-        // through parent prototype chains.
-        let mut current = self
+        let symbol = self
             .objects
             .get(&symbol)
             .map_or(symbol, |object| object.source);
-        for _ in 0..16 {
-            let entry = self.symbols.get(usize::try_from(current).ok()?)?;
-            if entry.kind == SymbolKind::Class {
-                return Some(current);
-            }
-            current = entry.parent?;
-        }
-        None
+        self.symbol_class
+            .get(usize::try_from(symbol).ok()?)
+            .copied()
+            .flatten()
     }
 }
 
@@ -1415,15 +1435,26 @@ fn typed_words_len(class: ClassKind) -> usize {
     words
 }
 
+/// Word-indexed view of [`ClassKind::field_slots`], built once at first use.
+static FLAT_WORD_SLOTS: LazyLock<[Vec<Option<(&'static FieldSlot, u32)>>; 5]> =
+    LazyLock::new(|| {
+        CLASS_KINDS.map(|class| {
+            let mut table = vec![None; typed_words_len(class)];
+            for slot in class.field_slots() {
+                let start = usize::try_from(slot.offset / 4).unwrap_or_default()
+                    + usize::try_from(slot.element).unwrap_or_default();
+                for element in 0..slot.count {
+                    let word = start + usize::try_from(element).unwrap_or_default();
+                    table[word] = Some((slot, slot.element + element));
+                }
+            }
+            table
+        })
+    });
+
 fn flat_word_slot(class: ClassKind, byte_offset: u32) -> Option<(&'static FieldSlot, u32)> {
-    for slot in class.field_slots() {
-        let start = slot.offset + slot.element * 4;
-        let end = start + slot.count * 4;
-        if start <= byte_offset && byte_offset < end {
-            return Some((slot, (byte_offset - slot.offset) / 4));
-        }
-    }
-    None
+    let word = usize::try_from(byte_offset / 4).ok()?;
+    FLAT_WORD_SLOTS[class.index()].get(word).copied().flatten()
 }
 
 fn typed_instance(class: ClassKind) -> TypedInstance {
