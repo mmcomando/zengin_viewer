@@ -12,7 +12,7 @@
     // Act
     TestClearLogBuffer,
     PressRelease(action: Gameplay(Interact)),
-    Wait(frame_dt: 100),
+    Wait(frame_dt: 60),
 
     // Assert
     TestLogExists(regex: "cannot open locked chest"),

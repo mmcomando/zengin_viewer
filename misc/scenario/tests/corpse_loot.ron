@@ -11,7 +11,7 @@
     // Act
     TestClearLogBuffer,
     Press(action: Gameplay(DealDamage)),
-    Wait(frame_dt: 600),
+    Wait(frame_dt: 500),
     Release(action: Gameplay(DealDamage)),
 
     // Assert
@@ -43,10 +43,6 @@
 
     // Assert
     TestLogExists(regex: "took item\\(.*\\) from corpse"),
-
-    // Release
-    PressRelease(action: Gui(CancelAction)),
-    Wait(frame_dt: 100),
 
     ExitGame,
 ]

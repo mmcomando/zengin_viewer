@@ -31,7 +31,7 @@
     ),
 
     // Act
-    Wait(frame_dt: 320),
+    Wait(frame_dt: 250),
 
     // Assert
     TestLogExists(regex: "DebugNPC: actions Attack\\(target="),

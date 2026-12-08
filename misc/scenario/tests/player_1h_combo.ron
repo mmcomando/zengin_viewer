@@ -9,9 +9,9 @@
     // Act
     TestClearLogBuffer,
     Press(action: Gameplay(Interact)),
-    Wait(frame_dt: 60),
+    Wait(frame_dt: 40),
     Release(action: Gameplay(Interact)),
-    Wait(frame_dt: 150),
+    Wait(frame_dt: 90),
 
     // Assert
     TestLogExists(regex: "current=HUMANS_1HST1-S_1HATTACK"),
@@ -21,9 +21,9 @@
     Wait(frame_dt: 20),
     TestClearLogBuffer,
     Press(action: Gameplay(Interact)),
-    Wait(frame_dt: 60),
+    Wait(frame_dt: 40),
     Release(action: Gameplay(Interact)),
-    Wait(frame_dt: 150),
+    Wait(frame_dt: 90),
 
     // Assert
     TestLogExists(regex: "current=HUMANS_1HST2-S_1HATTACK"),
@@ -33,9 +33,9 @@
     Wait(frame_dt: 20),
     TestClearLogBuffer,
     Press(action: Gameplay(Interact)),
-    Wait(frame_dt: 60),
+    Wait(frame_dt: 40),
     Release(action: Gameplay(Interact)),
-    Wait(frame_dt: 150),
+    Wait(frame_dt: 90),
 
     // Assert
     TestLogExists(regex: "current=HUMANS-S_1HATTACK"),

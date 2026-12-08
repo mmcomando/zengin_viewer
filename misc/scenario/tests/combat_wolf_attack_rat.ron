@@ -12,7 +12,7 @@
     IncludeScenario(path: "/common/new_world"),
 
     // Act
-    Wait(frame_dt: 300),
+    Wait(frame_dt: 220),
 
     // Assert
     TestLogExists(regex: "DebugNPC: actions GoToNpc\\(target="),

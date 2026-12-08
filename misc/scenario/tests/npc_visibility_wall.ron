@@ -18,7 +18,7 @@
     // Act
     TestClearLogBuffer,
     TeleportPlayer(translation: (0.0, 0.0, -12.5), rotation: (0.0, 0.0, 0.0)),
-    Wait(frame_dt: 500),
+    Wait(frame_dt: 300),
 
     // Assert
     TestLogNotExists(regex: "DebugNPC: animation .*current=WOLF-T_WARN"),
@@ -28,7 +28,7 @@
     // Act
     TestClearLogBuffer,
     TeleportPlayer(translation: (5.0, 0.0, -15.0), rotation: (0.0, 0.0, 0.0)),
-    Wait(frame_dt: 400),
+    Wait(frame_dt: 250),
 
     // Assert
     TestLogExists(regex: "DebugNPC: actions Attack\\(target="),

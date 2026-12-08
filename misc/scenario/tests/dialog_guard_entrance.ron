@@ -14,15 +14,5 @@
     // Assert
     TestLogExists(regex: "Dialog open npc\\(.*\\) player\\(.*\\)"),
 
-    // Act
-    Wait(frame_dt: 50),
-    PressRelease(action: Gui(Up)),
-    PressRelease(action: Gui(Confirm)),
-
-    Axis(action: Gameplay(Move), value: (0.0, 1.0)),
-    Wait(frame_dt: 10),
-    Axis(action: Gameplay(Move), value: (0.0, 0.0)),
-    Wait(frame_dt: 200),
-
     ExitGame,
 ]

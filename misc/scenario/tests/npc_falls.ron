@@ -17,7 +17,7 @@
 
     // Assert
     TestLogExists(regex: "DebugNPC: state position=\\(0\\.00, 1[0-9]\\.[0-9]+, -3\\.00\\)"),
-    Wait(frame_dt: 300),
+    Wait(frame_dt: 180),
     TestLogExists(regex: "DebugNPC: state position=\\(0\\.00, 0\\.0[0-9], -3\\.00\\)"),
 
     ExitGame,

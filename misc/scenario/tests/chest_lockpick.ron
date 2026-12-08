@@ -21,7 +21,7 @@
 
     // Act
     PressRelease(action: Gui(CancelAction)),
-    Wait(frame_dt: 100),
+    Wait(frame_dt: 60),
 
     // Assert
     TestLogExists(regex: "leaves chest|released mob"),
@@ -48,11 +48,11 @@
 
     // Repeat
     PressRelease(action: Gui(CancelAction)),
-    Wait(frame_dt: 100),
+    Wait(frame_dt: 60),
     TestLogExists(regex: "leaves chest|released mob"),
     TestClearLogBuffer,
     PressRelease(action: Gameplay(Interact)),
-    Wait(frame_dt: 100),
+    Wait(frame_dt: 60),
 
     // Assert
     TestLogExists(regex: "opened chest"),
