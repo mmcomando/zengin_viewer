@@ -79,26 +79,21 @@ pub(crate) fn handle_play_sound_messages(
     }
 }
 
-pub(crate) fn handle_play_voice_messages(
-    mut messages: MessageReader<PlayVoice>,
+pub(crate) fn handle_voice_messages(
+    mut play_messages: MessageReader<PlayVoice>,
+    mut stop_messages: MessageReader<StopVoice>,
     mut sound_manager: ResMut<SoundManager>,
     asset_server: Res<AssetServer>,
     mut commands: Commands,
 ) {
     let _perf = perf_debug!();
-    for message in messages.read() {
+    // A voice skip produces both messages together. Reading them in one system
+    // keeps the `Stop` from landing on the next line just started by `Play`.
+    for _ in stop_messages.read() {
+        sound_manager.stop_voice(&mut commands);
+    }
+    for message in play_messages.read() {
         let audio_handle = asset_server.load(&message.asset_path);
         sound_manager.play_voice(&mut commands, audio_handle);
-    }
-}
-
-pub(crate) fn handle_stop_voice(
-    mut messages: MessageReader<StopVoice>,
-    mut sound_manager: ResMut<SoundManager>,
-    mut commands: Commands,
-) {
-    let _perf = perf_debug!();
-    for _ in messages.read() {
-        sound_manager.stop_voice(&mut commands);
     }
 }

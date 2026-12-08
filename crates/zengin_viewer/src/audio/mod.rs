@@ -16,8 +16,7 @@ impl Plugin for SoundPlugin {
         app.add_systems(
             Update,
             (
-                sound_manager::handle_stop_voice,
-                sound_manager::handle_play_voice_messages,
+                sound_manager::handle_voice_messages,
                 sound_manager::handle_play_sound_messages,
             )
                 .chain(),
