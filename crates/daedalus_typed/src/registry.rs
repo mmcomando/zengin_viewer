@@ -313,6 +313,15 @@ impl TypedRegistry {
         Self::default()
     }
 
+    /// Reserves capacity for at least `additional` more symbols.
+    pub fn reserve(&mut self, additional: usize) {
+        self.symbols.reserve(additional);
+        self.values.reserve(additional);
+        self.bindings.reserve(additional);
+        self.defaults.reserve(additional);
+        self.symbol_class.reserve(additional);
+    }
+
     /// Adds the next symbol. Symbols must arrive in ascending symbol-id order.
     ///
     /// A class without a typed model is reported and its objects keep generic

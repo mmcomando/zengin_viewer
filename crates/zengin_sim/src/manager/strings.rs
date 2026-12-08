@@ -212,6 +212,7 @@ impl super::ScriptManager {
         }
 
         let mut typed = TypedRegistry::new();
+        typed.reserve(usize::try_from(symbols_count).unwrap());
         let mut kinds = HashMap::with_capacity(symbols_count.max(0) as usize);
         for index in 0..symbols_count {
             let info = guest.call_get_symbol_info(&mut self.store, index).unwrap();
