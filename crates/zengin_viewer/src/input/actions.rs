@@ -6,12 +6,14 @@ use leafwing_input_manager::prelude::*;
 
 use input_core::{
     EditorAction, EditorInputMarker, GameplayAction, GameplayInputMarker, GuiAction,
-    GuiInputMarker, InputMode, SharedAction, SharedInputMarker, load_input_profile,
+    GuiInputMarker, InputMode, Options, SharedAction, SharedInputMarker, load_input_profile,
 };
 
 use crate::input::horizontal_axis::HorizontalAxis;
 use crate::input::record::ActionRecordingPlugin;
 use crate::input::replay::ActionReplayPlugin;
+use bevy::input::InputSystems;
+use bevy::input::mouse::AccumulatedMouseMotion;
 use dev_util::perf_debug;
 use zengin_world::AppState;
 use zengin_world::{ChapterScreenState, InventoryUiState, JournalUiState, StatsUiState};
@@ -42,6 +44,21 @@ impl Plugin for ActionsPlugin {
                 .after(InputManagerSystem::Update)
                 .before(InputManagerSystem::ManualControl),
         );
+        // Camera controllers read the accumulated mouse delta directly; zeroing
+        // it after Bevy accumulates mouse motion disables real mouse movement
+        // without touching buttons or scroll.
+        if app
+            .world()
+            .get_resource::<Options>()
+            .is_some_and(Options::no_mouse_input)
+        {
+            app.add_systems(
+                PreUpdate,
+                clear_mouse_motion
+                    .after(InputSystems)
+                    .before(InputManagerSystem::Update),
+            );
+        }
         app.add_systems(Update, handle_back);
         app.add_plugins((ActionRecordingPlugin, ActionReplayPlugin));
     }
@@ -156,6 +173,11 @@ fn spawn_input_maps(mut commands: Commands) {
 /// Editor mode disables the shared actions too, so quick save/load, menus and
 /// the exit shortcut cannot fire while debugging with the free camera. The
 /// editor toggle stays enabled in every mode.
+/// Drops the accumulated mouse movement so camera controllers see none.
+pub(crate) fn clear_mouse_motion(mut motion: ResMut<AccumulatedMouseMotion>) {
+    motion.delta = Vec2::ZERO;
+}
+
 pub(crate) fn update_input_mode(
     input_mode: Res<InputMode>,
     mut gameplay: Single<&mut ActionState<GameplayAction>, With<GameplayInputMarker>>,
@@ -198,6 +220,7 @@ fn enable_only_editor_toggle(editor: &mut ActionState<EditorAction>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use bevy::ecs::system::RunSystemOnce;
 
     #[test]
     fn gameplay_profile_parses() {
@@ -210,5 +233,17 @@ mod tests {
         ) {
             panic!("{error}");
         }
+    }
+
+    #[test]
+    fn clear_mouse_motion_drops_the_accumulated_delta() {
+        let mut world = World::new();
+        world.insert_resource(AccumulatedMouseMotion {
+            delta: Vec2::new(3.0, 4.0),
+        });
+
+        world.run_system_once(clear_mouse_motion).unwrap();
+
+        assert_eq!(world.resource::<AccumulatedMouseMotion>().delta, Vec2::ZERO);
     }
 }

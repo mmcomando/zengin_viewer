@@ -55,6 +55,10 @@ pub struct Options {
     /// definitions still load so script and dialog logic is unchanged.
     #[arg(long)]
     no_sound: bool,
+    /// Ignore real mouse movement, so it cannot rotate the camera. Mouse buttons
+    /// and scroll still work.
+    #[arg(long)]
+    no_mouse_input: bool,
 }
 
 impl Options {
@@ -107,6 +111,10 @@ impl Options {
     pub fn no_sound(&self) -> bool {
         self.no_sound
     }
+
+    pub fn no_mouse_input(&self) -> bool {
+        self.no_mouse_input
+    }
 }
 
 #[cfg(test)]
@@ -149,6 +157,12 @@ mod tests {
     fn no_sound_flag_is_parsed() {
         let options = Options::parse_from(["app", "--no-sound"]);
         assert!(options.no_sound());
+    }
+
+    #[test]
+    fn no_mouse_input_flag_is_parsed() {
+        let options = Options::parse_from(["app", "--no-mouse-input"]);
+        assert!(options.no_mouse_input());
     }
 
     #[test]
