@@ -315,6 +315,9 @@ pub fn reset_world_state(world: &mut World, reset_script: bool) {
             world.despawn(entity);
         }
     }
+    // Flow bookkeeping maps script instances to the despawned entities; late
+    // sim commands would otherwise target dead entities.
+    crate::npc_flow::reset_npc_flows(world);
 
     // Script globals and the player instance survive a level change; a fresh
     // world resets them through the control port, which is drained before the

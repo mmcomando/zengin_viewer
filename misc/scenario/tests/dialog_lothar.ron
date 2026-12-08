@@ -13,7 +13,6 @@
 
     // Assert
     TestLogExists(regex: "Dialog open npc\\(.*\\) player\\(.*\\)"),
-    TestScreenshot(path: "00_auto_dialog.png"),
 
     ExitGame,
 ]

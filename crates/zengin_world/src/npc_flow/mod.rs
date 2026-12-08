@@ -101,6 +101,18 @@ pub fn enqueue_npc_goto(world: &mut World, instance: InstanceId, waypoint: Strin
     });
 }
 
+/// Drops the per-world flow bookkeeping. The world teardown despawns the npcs,
+/// and `cancel_npc_flows` only runs in game, so the stale instance to entity
+/// mapping must not survive into the next world.
+pub(crate) fn reset_npc_flows(world: &mut World) {
+    if let Some(mut registry) = world.get_resource_mut::<NpcFlowRegistry>() {
+        *registry = NpcFlowRegistry::default();
+    }
+    if let Some(mut tracker) = world.get_resource_mut::<NpcFlowActionTracker>() {
+        *tracker = NpcFlowActionTracker::default();
+    }
+}
+
 impl Plugin for NpcFlowPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<NpcFlowRegistry>();

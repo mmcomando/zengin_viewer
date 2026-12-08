@@ -4,6 +4,7 @@
     "tests/chest_lockpick.ron",
     "tests/combat_wolf_attack_rat.ron",
     "tests/corpse_loot.ron",
+    "tests/dialog_lothar.ron",
     "tests/npc_attacked_during_goto.ron",
     "tests/npc_falls.ron",
     "tests/npc_script_death.ron",

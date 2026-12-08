@@ -34,7 +34,7 @@ use camera_curve::advance_camera_curve;
 use command::apply_replay_locations;
 use failures::{TestFailures, report_failures_on_exit};
 use frame_times::{FrameTimeGather, record_frame_times};
-use scenario::{finish_scenario, load_scenario, scenario_frame_limit};
+use scenario::{finish_scenario, load_scenario, scenario_frame_limit, start_pending_scenario};
 use state::PendingLocations;
 
 /// Replays the actions recorded with `--save-actions`.
@@ -63,12 +63,16 @@ impl Plugin for ActionReplayPlugin {
         // Wall-clock durations are gathered via `Instant`: the fixed-time
         // delta of the simulation would otherwise hide the real frame cost.
         app.add_systems(First, record_frame_times);
+        // The scenario reset despawns world entities, so the next scenario starts
+        // from `First` after the previous frame's commands were applied.
+        app.add_systems(First, start_pending_scenario);
         // Without `ExitGame` (frame limit) `finish_scenario` never runs its exit
         // path, so report collected test failures when an exit is requested.
         app.add_systems(Last, report_failures_on_exit);
         app.init_resource::<PendingLocations>();
         app.init_resource::<TestFailures>();
         app.init_resource::<FrameTimeGather>();
+        app.init_resource::<scenario::PendingScenario>();
         app.init_resource::<scenario::ScenarioReport>();
     }
 }

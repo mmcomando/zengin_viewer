@@ -122,6 +122,11 @@ impl RemainingScenarios {
     }
 }
 
+/// Scenario requested by the end of the previous one, started from an exclusive
+/// `First` system before any of the next frame's entity commands exist.
+#[derive(Resource, Default)]
+pub(super) struct PendingScenario(Option<(ScenarioLayout, bool)>);
+
 /// Resolves every scenario given directly or through `--run-group` files, in
 /// order. Group entries use the same scenario-ID rules and are appended after
 /// the explicit `--scenario` entries.
@@ -345,7 +350,7 @@ pub(super) fn finish_scenario(
     mut pending: Option<ResMut<RemainingScenarios>>,
     mut report: ResMut<ScenarioReport>,
     failures: Res<TestFailures>,
-    mut commands: Commands,
+    mut pending_scenario: ResMut<PendingScenario>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let _perf = perf_debug!();
@@ -363,7 +368,7 @@ pub(super) fn finish_scenario(
         pending.as_deref_mut(),
         &mut report,
         &failures,
-        &mut commands,
+        &mut pending_scenario,
         &mut exit,
     );
 }
@@ -378,7 +383,7 @@ pub(super) fn scenario_frame_limit(
     mut report: ResMut<ScenarioReport>,
     screenshots: Query<(), With<Screenshot>>,
     failures: Res<TestFailures>,
-    mut commands: Commands,
+    mut pending_scenario: ResMut<PendingScenario>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let _perf = perf_debug!();
@@ -405,7 +410,7 @@ pub(super) fn scenario_frame_limit(
         pending.as_deref_mut(),
         &mut report,
         &failures,
-        &mut commands,
+        &mut pending_scenario,
         &mut exit,
     );
 }
@@ -416,7 +421,7 @@ fn finish_or_advance(
     pending: Option<&mut RemainingScenarios>,
     report: &mut ScenarioReport,
     failures: &TestFailures,
-    commands: &mut Commands,
+    pending_scenario: &mut PendingScenario,
     exit: &mut MessageWriter<AppExit>,
 ) {
     replay.advancing = true;
@@ -437,9 +442,19 @@ fn finish_or_advance(
         next.id
     );
     let renderless = replay.renderless;
-    commands.queue(move |world: &mut World| {
-        start_next_scenario(world, next, renderless);
-    });
+    *pending_scenario = PendingScenario(Some((next, renderless)));
+}
+
+/// Starts the scenario requested by [`finish_or_advance`] from an exclusive
+/// system in `First`, after the previous frame's commands were applied. The
+/// world reset despawns entities, so starting it from the command queue would
+/// let commands queued later in the same frame target despawned entities.
+pub(super) fn start_pending_scenario(world: &mut World) {
+    let _perf = perf_debug!();
+    let Some((layout, renderless)) = world.resource_mut::<PendingScenario>().0.take() else {
+        return;
+    };
+    start_next_scenario(world, layout, renderless);
 }
 
 /// Resets the scenario-visible state and starts `layout` in the same app. Asset
