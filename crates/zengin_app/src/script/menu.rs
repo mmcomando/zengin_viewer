@@ -126,10 +126,6 @@ fn load_menu(script: &mut ScriptManager, section_name: &str) -> Option<MenuDefin
         default_in_game: slot(default_in_game),
         items,
     };
-    info!(
-        "Loaded menu section {section_name} with {} item(s)",
-        definition.items.len()
-    );
     Some(definition)
 }
 

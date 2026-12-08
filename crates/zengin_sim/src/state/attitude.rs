@@ -28,7 +28,6 @@ impl ImportCallState {
                     .insert((guild as i32, other as i32), values[guild * side + other]);
             }
         }
-        tracing::info!("Guild attitude matrix {side}x{side} from symbol({symbol})");
     }
 
     /// Attitude `npc` holds toward `other`: the non-player side's temporary or

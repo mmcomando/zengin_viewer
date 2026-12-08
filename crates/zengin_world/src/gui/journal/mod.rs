@@ -64,9 +64,5 @@ fn load_journal_menu_data(world: &mut World) {
         definition,
         viewer_back_pic,
     };
-    info!(
-        "Journal menu loaded with {} item(s)",
-        data.definition().map_or(0, |menu| menu.items.len())
-    );
     world.insert_resource(data);
 }

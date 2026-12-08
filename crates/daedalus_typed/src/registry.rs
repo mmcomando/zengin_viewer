@@ -248,6 +248,73 @@ struct ScriptObject {
     value: TypedInstance,
 }
 
+/// Runtime objects indexed by their offset from [`InstanceId::FIRST`]. Object
+/// ids are allocated densely from that value, so a vector avoids hashing.
+#[derive(Debug, Clone, Default)]
+struct ObjectTable {
+    entries: Vec<Option<ScriptObject>>,
+    len: usize,
+}
+
+impl ObjectTable {
+    fn index(id: u32) -> Option<usize> {
+        usize::try_from(id.checked_sub(FIRST_OBJECT_ID)?).ok()
+    }
+
+    fn get(&self, id: u32) -> Option<&ScriptObject> {
+        self.entries.get(Self::index(id)?)?.as_ref()
+    }
+
+    fn get_mut(&mut self, id: u32) -> Option<&mut ScriptObject> {
+        self.entries.get_mut(Self::index(id)?)?.as_mut()
+    }
+
+    fn contains(&self, id: u32) -> bool {
+        self.get(id).is_some()
+    }
+
+    fn insert(&mut self, id: u32, object: ScriptObject) -> bool {
+        let Some(index) = Self::index(id) else {
+            return false;
+        };
+        if index > self.entries.len() {
+            return false;
+        }
+        if index == self.entries.len() {
+            self.entries.push(Some(object));
+            self.len += 1;
+            return true;
+        }
+        if self.entries[index].replace(object).is_none() {
+            self.len += 1;
+        }
+        true
+    }
+
+    fn len(&self) -> usize {
+        self.len
+    }
+
+    fn clear(&mut self) {
+        self.entries.clear();
+        self.len = 0;
+    }
+
+    fn values(&self) -> impl Iterator<Item = &ScriptObject> {
+        self.entries.iter().flatten()
+    }
+
+    fn ids(&self) -> impl Iterator<Item = u32> + '_ {
+        self.entries
+            .iter()
+            .enumerate()
+            .filter_map(|(index, object)| {
+                object.as_ref()?;
+                FIRST_OBJECT_ID.checked_add(u32::try_from(index).ok()?)
+            })
+    }
+}
+
 #[derive(Debug, Clone)]
 struct SymbolEntry {
     name: String,
@@ -271,7 +338,7 @@ pub struct TypedRegistry {
     /// Instance symbol -> bound object id, `0` when unbound.
     bindings: Vec<i32>,
     /// Runtime objects keyed by object id.
-    objects: HashMap<u32, ScriptObject>,
+    objects: ObjectTable,
     next_object_id: i32,
     /// Initial values of symbols with a value slot. `None` means all-zero
     /// defaults. For instance symbols this is the immutable template an object
@@ -294,7 +361,7 @@ impl Default for TypedRegistry {
             symbols: Vec::new(),
             values: Vec::new(),
             bindings: Vec::new(),
-            objects: HashMap::new(),
+            objects: ObjectTable::default(),
             next_object_id: InstanceId::FIRST,
             defaults: Vec::new(),
             classes: [None; 5],
@@ -535,10 +602,7 @@ impl TypedRegistry {
     }
 
     fn object(&self, id: u32) -> Option<&ScriptObject> {
-        if id < FIRST_OBJECT_ID {
-            return None;
-        }
-        self.objects.get(&id)
+        self.objects.get(id)
     }
 
     /// Source instance symbol of an object, `None` when `raw` is not a live
@@ -551,7 +615,7 @@ impl TypedRegistry {
 
     /// Allocated object ids.
     pub fn object_ids(&self) -> impl Iterator<Item = u32> + '_ {
-        self.objects.keys().copied()
+        self.objects.ids()
     }
 
     /// Creates a fresh object from an instance symbol without binding it. The
@@ -564,7 +628,9 @@ impl TypedRegistry {
         let value = self.new_object_value(source)?;
         let id = u32::try_from(self.next_object_id).ok()?;
         self.next_object_id = self.next_object_id.saturating_add(1);
-        self.objects.insert(id, ScriptObject { source, value });
+        if !self.objects.insert(id, ScriptObject { source, value }) {
+            return None;
+        }
         if let Some(values) = self
             .defaults
             .get(usize::try_from(source).unwrap_or(usize::MAX))
@@ -592,13 +658,16 @@ impl TypedRegistry {
             println!("error: object id({id}) is below the object id range");
             return false;
         }
-        if self.objects.contains_key(&id) {
+        if self.objects.contains(id) {
             return true;
         }
         let Some(value) = self.new_object_value(source) else {
             return false;
         };
-        self.objects.insert(id, ScriptObject { source, value });
+        if !self.objects.insert(id, ScriptObject { source, value }) {
+            println!("error: object id({id}) leaves a gap in the object table");
+            return false;
+        }
         if let Some(values) = self
             .defaults
             .get(usize::try_from(source).unwrap_or(usize::MAX))
@@ -649,7 +718,7 @@ impl TypedRegistry {
             return Some(value);
         }
         let object = self.resolve_object(instance)?;
-        self.objects.get(&object).map(|object| &object.value)
+        self.objects.get(object).map(|object| &object.value)
     }
 
     /// Mutable value storage of a symbol or object.
@@ -665,9 +734,7 @@ impl TypedRegistry {
                 .and_then(Option::as_mut);
         }
         let object = self.resolve_object(instance)?;
-        self.objects
-            .get_mut(&object)
-            .map(|object| &mut object.value)
+        self.objects.get_mut(object).map(|object| &mut object.value)
     }
 
     /// Typed class of an object or of the object an instance symbol is bound
@@ -896,7 +963,7 @@ impl TypedRegistry {
                 .generic_mut();
         }
         let object = self.resolve_object(symbol)?;
-        self.objects.get_mut(&object)?.value.generic_mut()
+        self.objects.get_mut(object)?.value.generic_mut()
     }
 
     /// Reads element `element` of a global/variable or the binding of an
@@ -1028,7 +1095,7 @@ impl TypedRegistry {
     #[must_use]
     pub fn snapshot_object(&self, object: u32) -> Option<Vec<i32>> {
         let object = self.resolve_object(object)?;
-        let object = self.objects.get(&object)?;
+        let object = self.objects.get(object)?;
         if let TypedInstance::Generic(variable) = &object.value {
             return Some(variable.words().to_vec());
         }
@@ -1063,7 +1130,7 @@ impl TypedRegistry {
         };
         let class = self
             .objects
-            .get(&object)
+            .get(object)
             .and_then(|object| object.value.class());
         for (index, value) in values.iter().enumerate() {
             if index == 0 && class.is_some_and(ClassKind::uses_reference_word) {
@@ -1104,7 +1171,7 @@ impl TypedRegistry {
     fn write_object_values(&mut self, object: u32, values: &[i32]) {
         let class = self
             .objects
-            .get(&object)
+            .get(object)
             .and_then(|object| object.value.class());
         for (index, value) in values.iter().enumerate() {
             let Some(byte_offset) = u32::try_from(index)
@@ -1126,7 +1193,7 @@ impl TypedRegistry {
     }
 
     fn write_object_word(&mut self, object: u32, byte_offset: u32, value: i32) {
-        let Some(object) = self.objects.get_mut(&object) else {
+        let Some(object) = self.objects.get_mut(object) else {
             return;
         };
         if let TypedInstance::Generic(variable) = &mut object.value {
@@ -1165,7 +1232,7 @@ impl TypedRegistry {
             println!("error: read of instance({instance}) without a value slot");
             return -1;
         };
-        let Some(object) = self.objects.get(&instance) else {
+        let Some(object) = self.objects.get(instance) else {
             return -1;
         };
         if let TypedInstance::Generic(variable) = &object.value {
@@ -1194,7 +1261,7 @@ impl TypedRegistry {
         };
         let uses_reference = self
             .objects
-            .get(&instance)
+            .get(instance)
             .and_then(|object| object.value.class())
             .is_some_and(ClassKind::uses_reference_word);
         if byte_offset == 0 && uses_reference {
@@ -1210,7 +1277,7 @@ impl TypedRegistry {
             println!("error: read of instance({instance}) without a value slot");
             return -1;
         };
-        let Some(object) = self.objects.get(&instance) else {
+        let Some(object) = self.objects.get(instance) else {
             return -1;
         };
         let Some(entry) = self.member(object.source, member) else {
@@ -1250,7 +1317,7 @@ impl TypedRegistry {
             println!("error: write of instance({instance}) without a value slot");
             return;
         };
-        let Some(source) = self.objects.get(&instance).map(|object| object.source) else {
+        let Some(source) = self.objects.get(instance).map(|object| object.source) else {
             return;
         };
         let Some(entry) = self.member(source, member) else {
@@ -1259,7 +1326,7 @@ impl TypedRegistry {
         let offset = entry.address_or_offset;
         let info_npc = self
             .objects
-            .get(&instance)
+            .get(instance)
             .and_then(|object| object.value.class())
             == Some(ClassKind::Info)
             && element == 0

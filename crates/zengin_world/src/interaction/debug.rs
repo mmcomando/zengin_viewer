@@ -19,7 +19,6 @@ pub fn seed_test_journal_on_start(connection: Res<SimConnection>) {
         warn!("sim control stream is closed, test journal not seeded");
         return;
     }
-    info!("Requested the test journal seed");
 }
 
 /// Grants the debug equipment once the player entity appears.

@@ -55,10 +55,6 @@ fn load_stats_menu_data(world: &mut World) {
     }
 
     let data = StatsMenuData(definition);
-    info!(
-        "Status menu loaded with {} item(s)",
-        data.definition().map_or(0, |menu| menu.items.len())
-    );
     world.insert_resource(data);
 
     let text = load_stats_menu_text(world);
