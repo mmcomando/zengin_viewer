@@ -633,7 +633,8 @@ impl NpcFlow {
         killer: Option<InstanceId>,
     ) -> Result<(), ScriptCallError> {
         let instance = self.instance;
-        // The death state runs the previous state's end hook itself.
+        // Unlike `end_current`, the death path skips the previous state's end
+        // hook, like the engine's `onNoHealth`.
         context
             .worker()
             .submit(move |script| {

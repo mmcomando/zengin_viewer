@@ -6,9 +6,11 @@ use tracing::warn;
 use crate::InstanceId;
 
 impl super::ScriptManager {
-    /// Runs the `ZS_DEAD` state for a dying npc. The previous state's end hook
-    /// runs first (with the killer bound as `other`), then the death state is
-    /// installed as the current state and its init and one loop step run.
+    /// Runs the `ZS_DEAD` state for a dying npc. The engine's `onNoHealth`
+    /// discards the previous state without running its end hook
+    /// (`clearState` with `noFinalize`), so the dead npc never performs
+    /// fight-end behavior. The death state is installed as the current state
+    /// and its init and one loop step run.
     ///
     /// The npc position is still valid during the calls so scripts can measure
     /// distances; the caller clears it afterwards. `None` clears `other`, like
@@ -21,14 +23,6 @@ impl super::ScriptManager {
         self.set_victim(None);
 
         let death = self.try_get_function_id("zs_dead");
-        let previous = self
-            .npc_state(npc)
-            .and_then(|state| state.routine.current_state)
-            .filter(|previous| Some(*previous) != death);
-        if let Some(previous) = previous {
-            let functions = self.resolve_routine_functions(previous);
-            self.call_routine_end(npc, functions);
-        }
 
         // Liveness checks (`Npc_IsDead`, `c_npcisdown`) read this.
         self.npc_state_mut(npc).live.dead = true;
