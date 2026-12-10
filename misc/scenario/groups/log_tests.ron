@@ -19,6 +19,7 @@
     "tests/player_2h_combo.ron",
     "tests/player_dialog_dodge.ron",
     "tests/player_draw_weapon.ron",
+    "tests/player_finish_hit.ron",
     "tests/player_move_after_dialog.ron",
     "tests/quicksave.ron",
 ]

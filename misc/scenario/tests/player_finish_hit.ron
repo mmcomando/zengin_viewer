@@ -10,19 +10,15 @@
     ZenginSetDebugNpc(name: "hero", log_position: true),
     Wait(frame_dt: 50),
 
-    // One swing knocks the victim out; the released key does not start the
-    // finishing move.
+    // One swing knocks the victim out; holding the key finishes it.
     TestClearLogBuffer,
     PressRelease(action: Gameplay(DealDamage)),
-    Wait(frame_dt: 80),
-
-    // Start the finishing move and hit the player while it runs, then again
-    // after the first hit reaction resumed the finisher.
     Press(action: Gameplay(DealDamage)),
-    Wait(frame_dt: 30),
-    ZenginDamagePlayer,
-    Wait(frame_dt: 60),
-    ZenginDamagePlayer,
+    Wait(frame_dt: 40),
+    // Hit the player inside the finishing move, then twice more.
+    ZenginDamageNpc(name: "pc_hero"),
+    Wait(frame_dt: 40),
+    ZenginDamageNpc(name: "pc_hero"),
     Wait(frame_dt: 80),
     Release(action: Gameplay(DealDamage)),
     Wait(frame_dt: 120),
@@ -31,10 +27,11 @@
     Axis(action: Gameplay(Move), value: (0.0, 0.0)),
     Wait(frame_dt: 60),
 
-    // Assert: the finisher ran, the player was hit during it, and it regained
-    // control afterwards.
+    // Assert: the finisher ran, the hit canceled it instead of resuming it, and
+    // the player regained control.
     TestLogExists(regex: "current=HUMANS-T_1HSFINISH"),
     TestLogExists(regex: "current=HUMANS-T_GOTHIT"),
+    TestLogNotExists(regex: "T_GOTHIT next=HUMANS-T_1HSFINISH"),
     TestLogExists(regex: "DebugNPC: health .*hitpoints now 1"),
     TestLogExists(regex: "DebugNPC: state position=\\(-?[0-9]+\\.[0-9]+, -?[0-9]+\\.[0-9]+, -[2-9]\\.[0-9]+\\)"),
 

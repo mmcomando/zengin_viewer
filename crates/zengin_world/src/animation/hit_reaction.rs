@@ -18,6 +18,16 @@ use dev_util::perf_debug;
 #[derive(Component)]
 pub struct NpcHitReaction {
     resume: Handle<AnimationData>,
+    /// The reaction animation itself, to detect a reaction that another
+    /// animation interrupted (the end message never arrives then).
+    reaction: Handle<AnimationData>,
+}
+
+impl NpcHitReaction {
+    /// Whether the reaction is still playing or queued on `controller`.
+    pub(crate) fn is_playing(&self, controller: &AnimationController) -> bool {
+        controller.current() == &self.reaction || controller.next() == Some(&self.reaction)
+    }
 }
 
 /// Interrupts the npc animation with the `T_GOTHIT` hit reaction one-shot,
@@ -34,36 +44,69 @@ pub fn play_hit_reaction(
     files: &AnimationFiles,
     handles: &mut CachedAssetHandles,
     asset_server: &AssetServer,
+    // The hit cancels the running action (the finishing move), so the reaction
+    // resumes the standing idle instead of the interrupted animation.
+    cancels_action: bool,
 ) {
-    if reaction.is_some() {
-        return;
-    }
     let Some(mut controller) = controller else {
         return;
     };
-    let Some(scheme) = npc_model.animation_scheme.as_deref() else {
+    let Some(base_scheme) = npc_model.animation_scheme.as_deref() else {
         return;
     };
     // Base scheme reaction: the weapon overlays have no own `T_GOTHIT`
     let overlay = overlay.and_then(|overlay| overlay.0.as_deref());
-    let scheme = choose_animation_scheme(scheme, overlay, "T_GOTHIT", &files.0);
+    let scheme = choose_animation_scheme(base_scheme, overlay, "T_GOTHIT", &files.0);
     // Only humans and stone guardians ship a hit reaction; the engine plays
     // nothing for the other schemes instead of failing to load a missing file.
     if !files.0.contains(&animation_file_name(scheme, "T_GOTHIT")) {
         return;
     }
+    // A reaction still playing (or queued) ignores the new hit, no flinch
+    // stacking. A reaction that another animation interrupted never ends, so
+    // it is replaced instead of blocking every later hit.
+    if let Some(reaction) = reaction
+        && reaction.is_playing(&controller)
+    {
+        return;
+    }
+    let resume = if cancels_action {
+        standing_animation(npc_model, overlay, files, handles, asset_server)
+            .unwrap_or_else(|| controller.current().clone())
+    } else {
+        controller.current().clone()
+    };
     let path = get_animation_path(scheme, "T_GOTHIT");
-    let resume = controller.current().clone();
-    controller.queue_next(handles.get_animation_handle(asset_server, &path), true);
+    let reaction_animation = handles.get_animation_handle(asset_server, &path);
+    controller.queue_next(reaction_animation.clone(), true);
     // The npc can be despawned before this applies (killed by another hit the
     // same frame), a reaction on a corpse is pointless
-    commands.entity(npc).try_insert(NpcHitReaction { resume });
+    commands.entity(npc).try_insert(NpcHitReaction {
+        resume,
+        reaction: reaction_animation,
+    });
 }
 
-/// Restores the interrupted animation when the `T_GOTHIT` hit reaction of an
-/// npc ends (see [`play_hit_reaction`]). Without a matching end (the reaction
-/// switch was dropped, e.g. the animation asset was still loading) the next
-/// end of any animation clears the stale flag.
+/// Standing idle handle of the npc scheme, the pose a canceled action falls
+/// back to.
+fn standing_animation(
+    npc_model: &NpcModel,
+    overlay: Option<&str>,
+    files: &AnimationFiles,
+    handles: &mut CachedAssetHandles,
+    asset_server: &AssetServer,
+) -> Option<Handle<AnimationData>> {
+    let base_scheme = npc_model.animation_scheme.as_deref()?;
+    let stand = npc_model.stand_animation.as_deref()?;
+    let scheme = choose_animation_scheme(base_scheme, overlay, stand, &files.0);
+    let path = get_animation_path(scheme, stand);
+    Some(handles.get_animation_handle(asset_server, &path))
+}
+
+/// Restores the interrupted animation when the npc's `T_GOTHIT` reaction ends
+/// (see [`play_hit_reaction`]). Only the reaction's own end counts; a reaction
+/// that another animation interrupted never ends and is replaced by the next
+/// hit instead.
 #[allow(clippy::type_complexity)]
 pub fn npc_hit_reaction_end(
     mut ends: MessageReader<AnimationEnds>,
@@ -82,6 +125,12 @@ pub fn npc_hit_reaction_end(
         else {
             continue;
         };
+        // Only the reaction's own end restores the interrupted animation; a
+        // stale reaction left behind by an interruption must not fire on the
+        // end of whatever animation replaced it.
+        if end.what_animation != reaction.reaction {
+            continue;
+        }
         // A knocked-out npc keeps its wounded transition: restoring the pre-hit
         // pose would stand it up before the knockdown plays. A corpse has its
         // death animation queued instead.

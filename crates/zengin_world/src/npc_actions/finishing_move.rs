@@ -10,7 +10,9 @@ use crate::npc_routines::{
 };
 use crate::resources::CachedAssetHandles;
 use crate::sim_port::{SimPort, SimRequest};
-use crate::{AnimationController, AnimationData, AnimationEnds, AutoAnimSequencer, GameNpc};
+use crate::{
+    AnimationController, AnimationData, AnimationEnds, AutoAnimSequencer, GameNpc, NpcHitReaction,
+};
 use dev_util::perf_debug;
 use zengin_protocol::WeaponClass;
 
@@ -40,7 +42,7 @@ impl FinishingMoveAction {
     }
 }
 
-#[allow(clippy::type_complexity)]
+#[allow(clippy::type_complexity, clippy::cognitive_complexity)]
 pub fn start_finishing_move_action(
     mut commands: Commands,
     files: Res<AnimationFiles>,
@@ -126,33 +128,98 @@ pub fn start_finishing_move_action(
 pub fn advance_finishing_move_action(
     mut commands: Commands,
     mut ends: MessageReader<AnimationEnds>,
-    npcs: Query<(Entity, &FinishingMoveAction, &AnimationController)>,
+    npcs: Query<(Entity, &FinishingMoveAction)>,
 ) {
     let _perf = perf_debug!();
     for end in ends.read() {
-        let Ok((entity, action, controller)) = npcs.get(end.who) else {
+        let Ok((entity, action)) = npcs.get(end.who) else {
             continue;
         };
         if action.animation.as_ref() != Some(&end.what_animation) {
             continue;
         }
-        if controller.current() != &end.what_animation {
-            continue;
-        }
+        // The end message is the finisher's own completion. The controller may
+        // have switched to the queued next animation already (the sequencer
+        // queues the held attack idle at the same end), so comparing the
+        // current animation here would leave the action marker behind forever
+        // and lock the player's input.
         commands.entity(entity).remove::<ExecutingActionMarker>();
     }
 }
 
 pub fn end_finishing_move_action(
     mut removed: RemovedComponents<FinishingMoveAction>,
-    mut npcs: Query<(&mut AutoAnimSequencer, &mut AnimationController)>,
+    mut npcs: Query<(
+        &mut AutoAnimSequencer,
+        &mut AnimationController,
+        Option<&NpcHitReaction>,
+    )>,
 ) {
     let _perf = perf_debug!();
     for entity in removed.read() {
-        let Ok((mut sequencer, mut controller)) = npcs.get_mut(entity) else {
+        let Ok((mut sequencer, mut controller, reaction)) = npcs.get_mut(entity) else {
             continue;
         };
         controller.set_root_motion(false);
+        // A hit canceled the finisher: the reaction owns the animation and
+        // resumes the standing idle when it ends.
+        if reaction.is_some_and(|reaction| reaction.is_playing(&controller)) {
+            continue;
+        }
         queue_stand_unless_wounded(&mut sequencer, &controller);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::animation::AnimationSample;
+    use bevy::ecs::system::RunSystemOnce;
+
+    fn animation(assets: &mut Assets<AnimationData>) -> Handle<AnimationData> {
+        assets.add(AnimationData::new(
+            vec![AnimationSample::default(); 4],
+            vec![0],
+            2,
+            25.0,
+        ))
+    }
+
+    /// The end message is the finisher's own completion even when the
+    /// controller already switched to the animation queued at the same end.
+    #[test]
+    fn finisher_completes_after_the_controller_switched() {
+        let mut world = World::new();
+        let mut assets = Assets::<AnimationData>::default();
+        let finisher = animation(&mut assets);
+        let queued_next = animation(&mut assets);
+        world.insert_resource(assets);
+        world.init_resource::<Messages<AnimationEnds>>();
+
+        let entity = world
+            .spawn((
+                FinishingMoveAction {
+                    target: Entity::PLACEHOLDER,
+                    animation: Some(finisher.clone()),
+                },
+                ExecutingActionMarker,
+                AnimationController::new(queued_next),
+            ))
+            .id();
+        world
+            .resource_mut::<Messages<AnimationEnds>>()
+            .write(AnimationEnds {
+                who: entity,
+                what_animation: finisher,
+            });
+
+        world
+            .run_system_once(advance_finishing_move_action)
+            .expect("advance system runs");
+
+        assert!(
+            world.get::<ExecutingActionMarker>(entity).is_none(),
+            "the finisher action has to end"
+        );
     }
 }

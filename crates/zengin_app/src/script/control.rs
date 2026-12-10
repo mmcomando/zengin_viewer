@@ -12,8 +12,8 @@ use std::sync::{Mutex, PoisonError};
 use bevy::prelude::*;
 use dev_util::warn_unimplemented;
 use zengin_protocol::{
-    ControlReceiver, DebugCommand, ItemSpawnFacts, ItemVisual, MobBodyState, MobRoutine,
-    NpcSpawnFacts, NpcSpawnRoutine, PlayerSpawnFacts, SimControl, SimEffect,
+    AttackKind, ControlReceiver, DebugCommand, HitEvent, ItemSpawnFacts, ItemVisual, MobBodyState,
+    MobRoutine, NpcSpawnFacts, NpcSpawnRoutine, PlayerSpawnFacts, SimControl, SimEffect,
 };
 
 use crate::debug::{grant_debug_equipment, grant_test_items, seed_test_journal};
@@ -26,7 +26,9 @@ use zengin_sim::StringCanon;
 use zengin_sim::manager::ScriptManager;
 use zengin_sim::state::{RoutineEntry, ScriptFreePoint, ScriptMob, WeaponKind};
 use zengin_world::messages::{PrintLine, SetGameTime, UseMobChange};
-use zengin_world::{NpcFlowRegistry, SavedObjectBuilder, SimConnection, SpawnFromSavedObject};
+use zengin_world::{
+    NpcFlowRegistry, SavedObjectBuilder, SimConnection, SimPort, SimRequest, SpawnFromSavedObject,
+};
 
 /// Receiving half of the app -> sim control stream.
 ///
@@ -53,10 +55,11 @@ impl ScriptControlInbox {
 }
 
 /// Applies every queued control command once per frame.
-#[allow(clippy::cognitive_complexity)]
+#[allow(clippy::cognitive_complexity, clippy::too_many_arguments)]
 pub(crate) fn handle_sim_control(
     inbox: Res<ScriptControlInbox>,
     connection: Res<SimConnection>,
+    port: Res<SimPort>,
     scripts: Option<Res<ScriptResource>>,
     messages: Option<Res<ScriptMessages>>,
     flows: Option<Res<ScriptFlowRuntime>>,
@@ -346,6 +349,7 @@ pub(crate) fn handle_sim_control(
             }
             SimControl::Debug(command) => handle_debug_command(
                 command,
+                &port,
                 scripts.as_deref(),
                 messages.as_deref(),
                 flows.as_deref(),
@@ -506,6 +510,7 @@ fn resolve_player_spawn(scripts: Option<&ScriptResource>) -> Option<PlayerSpawnF
 #[allow(clippy::cognitive_complexity)]
 fn handle_debug_command(
     command: DebugCommand,
+    port: &SimPort,
     scripts: Option<&ScriptResource>,
     messages: Option<&ScriptMessages>,
     flows: Option<&ScriptFlowRuntime>,
@@ -660,6 +665,23 @@ fn handle_debug_command(
                 text: format!("Seeded {count} test journal topic(s)"),
             });
         }
+        DebugCommand::DamageNpc { name } => {
+            let Some(instance) = script.symbol_object(&name.to_lowercase()) else {
+                warn!("no npc instance named {name:?}");
+                return;
+            };
+            let is_player = script.player_instance() == Some(instance);
+            drop(script);
+            // Self damage runs the regular combat flow, so the hit reaction and
+            // the player hitpoint floor apply like any other hit.
+            port.send(SimRequest::ForwardDamage(HitEvent {
+                target: instance,
+                shooter: instance,
+                attack: AttackKind::Melee,
+                is_player,
+                position: Vec3::ZERO,
+            }));
+        }
         DebugCommand::NpcGotoWaypoint { name, waypoint } => {
             let Some(instance) = script.symbol_object(&name) else {
                 warn!("no npc instance named {name:?}");
@@ -754,6 +776,7 @@ mod tests {
         let (effects_out, effects_in) = effect_channel();
         let (control, _control_in) = control_channel();
         app.insert_resource(SimConnection::new(effects_out, effects_in, control));
+        app.init_resource::<SimPort>();
         app
     }
 

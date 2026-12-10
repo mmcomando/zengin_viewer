@@ -214,6 +214,9 @@ pub(crate) enum ReplayCommand {
     /// Kills the npc instance `name` through `Npc_ChangeAttribute`, exercising
     /// the script driven death flow.
     ZenginKillNpc { name: String },
+    /// Deal a melee hit to the npc instance `name` through the combat damage
+    /// flow.
+    ZenginDamageNpc { name: String },
     /// Spawns the npc instance `name` (case-insensitive script symbol name) at
     /// `translation` with `rotation` in axis labeled degrees
     /// `(x = pitch, y = yaw, z = roll)`, matching the camera info overlay.
@@ -635,6 +638,9 @@ pub(super) fn apply_replay_command(
         }
         ReplayCommand::ZenginKillNpc { name } => {
             send_control(connection, SimControl::KillNpc { name: name.clone() });
+        }
+        ReplayCommand::ZenginDamageNpc { name } => {
+            debug_command(connection, DebugCommand::DamageNpc { name: name.clone() });
         }
         ReplayCommand::ZenginSetDebugNpc {
             name,

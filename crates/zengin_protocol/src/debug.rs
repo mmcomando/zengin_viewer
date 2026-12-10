@@ -69,6 +69,12 @@ pub enum DebugCommand {
     },
     /// Seed the hardcoded test journal topics.
     SeedTestJournal,
+    /// Deal a melee hit to the npc instance `name` through the combat damage
+    /// flow, exercising the hit reaction and the damage handling of any npc.
+    DamageNpc {
+        /// Npc script name, matched case-insensitively.
+        name: String,
+    },
     /// Send a `Goto` command to the npc flow named `name`.
     NpcGotoWaypoint {
         /// Npc script name.

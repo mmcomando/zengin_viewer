@@ -31,7 +31,7 @@ use crate::sim_port::{NpcPortEvent, SimPort, SimRequest};
 use crate::{
     GameNpc, NpcCorpseMarker, NpcKnockoutDeathMarker, NpcUnconsciousMarker, VisibilityRefresh,
 };
-use crate::{NpcHitReaction, play_hit_reaction};
+use crate::{NpcHitReaction, npc_actions::FinishingMoveAction, play_hit_reaction};
 use dev_util::perf_debug;
 use zengin_protocol::{DamageOutcome, HitEvent, SimControl, SimEffect};
 
@@ -45,6 +45,7 @@ pub type NpcHitQueryData = (
     Option<&'static mut AnimationController>,
     Option<&'static NpcHitReaction>,
     Has<NpcUnconsciousMarker>,
+    Has<FinishingMoveAction>,
     Has<PlayerCharacter>,
 );
 
@@ -242,7 +243,7 @@ fn apply_damage_outcome_one(
         return;
     };
     let mut was_unconscious = false;
-    if let Ok((_, _, model, overlay, controller, reaction, unconscious, _)) =
+    if let Ok((_, _, model, overlay, controller, reaction, unconscious, finishing, _)) =
         targets.get_mut(target_entity)
     {
         was_unconscious = unconscious;
@@ -256,7 +257,15 @@ fn apply_damage_outcome_one(
             files,
             handles,
             asset_server,
+            finishing,
         );
+        if finishing {
+            // The hit cancels the finishing move: its victim is already dead,
+            // and leaving the marker would block the attacker's input.
+            commands
+                .entity(target_entity)
+                .remove::<ExecutingActionMarker>();
+        }
     }
     if !message.is_player && message.knocked_out {
         // Mark the entity now, so the hit reaction end does not restore the
