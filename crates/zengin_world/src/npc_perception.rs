@@ -15,6 +15,7 @@ use crate::AppState;
 use crate::GameNpc;
 use crate::NpcCorpseMarker;
 use crate::NpcScriptStats;
+use crate::NpcUnconsciousMarker;
 use crate::STATIC_OBJECT;
 use crate::common::{DEFAULT_SIGHT_RANGE_METERS, to_world_units};
 use crate::instance_index::InstanceIndexUpdated;
@@ -102,7 +103,11 @@ type SightNpcQuery<'w, 's> = Query<
         &'static GlobalTransform,
         &'static NpcScriptStats,
     ),
-    (Without<NpcCorpseMarker>, Without<ChildOf>),
+    (
+        Without<NpcCorpseMarker>,
+        Without<NpcUnconsciousMarker>,
+        Without<ChildOf>,
+    ),
 >;
 
 /// Active observers, a subset of [`SightNpcQuery`].
@@ -119,6 +124,7 @@ type SightObserverQuery<'w, 's> = Query<
         With<AnimationController>,
         Without<ChildOf>,
         Without<NpcCorpseMarker>,
+        Without<NpcUnconsciousMarker>,
     ),
 >;
 

@@ -25,6 +25,9 @@ pub enum DesiredAnimation {
     /// Death: the final lying pose, reached through the scheme's death
     /// transition when one exists.
     Dead,
+    /// Knocked out: the wounded lying pose, reached through the scheme's
+    /// wounded transition when one exists.
+    Unconscious,
     /// Sideways run loop that keeps the facing.
     StrafeLeft,
     /// Sideways run loop that keeps the facing.
@@ -124,6 +127,7 @@ impl DesiredAnimation {
             DesiredAnimation::MeleeAttack(kind) => kind.candidates(weapon_mode, melee_class),
             DesiredAnimation::Turn(direction) => direction.candidates(),
             DesiredAnimation::Dead => &["S_DEAD", "S_DEADB"],
+            DesiredAnimation::Unconscious => &["S_WOUNDED", "S_WOUNDEDB"],
             DesiredAnimation::StrafeLeft => strafe_candidates("L", weapon_mode),
             DesiredAnimation::StrafeRight => strafe_candidates("R", weapon_mode),
         }

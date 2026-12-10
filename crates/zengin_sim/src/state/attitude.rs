@@ -85,6 +85,9 @@ impl ImportCallState {
     pub fn nearest_enemy(&self, npc: InstanceId) -> Option<InstanceId> {
         let (position, seen) = {
             let state = self.npc_state(npc)?;
+            if state.live.dead || state.live.knocked_out {
+                return None;
+            }
             (state.live.position?, state.perception.seen.clone())
         };
         let senses_range = self
@@ -107,7 +110,7 @@ impl ImportCallState {
             }
             let candidate_position = {
                 let runtime = runtime.read().unwrap_or_else(PoisonError::into_inner);
-                if runtime.live.dead {
+                if runtime.live.dead || runtime.live.knocked_out {
                     continue;
                 }
                 let Some(candidate_position) = runtime.live.position else {

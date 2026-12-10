@@ -148,6 +148,8 @@ pub struct DamageOutcome {
     pub damage: i32,
     /// Remaining hitpoints.
     pub hitpoints: i32,
+    /// The hit knocked the target out instead of killing it.
+    pub knocked_out: bool,
     /// Attacker is the player.
     pub shooter_is_player: bool,
     /// Target is the player.

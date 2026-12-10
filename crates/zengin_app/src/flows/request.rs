@@ -57,6 +57,11 @@ pub(crate) fn apply_sim_request(
         SimRequest::FinishDeath { instance, killer } => {
             worker.run(move |script| script.finish_death(instance, killer));
         }
+        SimRequest::KnockOut { instance, killer } => {
+            worker.run(move |script| {
+                script.call_unconscious_state(instance, killer);
+            });
+        }
         SimRequest::PicklockResult {
             player,
             success,
@@ -103,6 +108,7 @@ pub(crate) fn apply_sim_request(
                 NpcPortEvent::ActionsFlushed { request } => NpcEvent::ActionsFlushed { request },
                 NpcPortEvent::ActionFinished { seq } => NpcEvent::ActionFinished { seq },
                 NpcPortEvent::Died { killer } => NpcEvent::Died { killer },
+                NpcPortEvent::KnockedOut { killer } => NpcEvent::KnockedOut { killer },
             };
             runtime.send_npc_event(instance, event);
         }

@@ -39,8 +39,8 @@ use zengin_world::{GameTime, advance_game_time};
 use zengin_world::{InstanceIndex, InstanceIndexUpdated};
 use zengin_world::{
     NpcArmorItem, NpcArmorVisual, NpcEquippedWeapon, NpcHealth, NpcLookAt, NpcOverlay,
-    NpcRoutineSchedule, NpcTalentOverlay, NpcWalkMode, NpcWeaponMode, overlay_scheme,
-    talent_overlay,
+    NpcRoutineSchedule, NpcTalentOverlay, NpcUnconsciousMarker, NpcWalkMode, NpcWeaponMode,
+    overlay_scheme, talent_overlay,
 };
 use zengin_world::{
     ScriptChangesApplied, ScriptOutputFlush, SimConnection, SimEffects, pump_sim_effects,
@@ -161,6 +161,15 @@ impl Plugin for ScriptBridgePlugin {
                 .in_set(ScriptChangesApplied)
                 .after(advance_game_time)
                 .after(InstanceIndexUpdated),
+        );
+        app.add_systems(
+            Update,
+            sync_npc_knocked_out
+                .in_set(ScriptChangesApplied)
+                .after(expand_npc_changes)
+                .after(advance_game_time)
+                .after(InstanceIndexUpdated)
+                .run_if(in_state(AppState::InGame)),
         );
         app.add_systems(
             Update,
@@ -945,6 +954,34 @@ fn sync_npc_health(
             commands
                 .entity(entity)
                 .try_insert(NpcHealth::new(hitpoints, hitpoints_max));
+        }
+    }
+}
+
+/// Adds or removes the unconscious marker from the entities of a changed npc.
+fn sync_npc_knocked_out(
+    mut commands: Commands,
+    mut changes: MessageReader<NpcEntitiesChanged>,
+    npcs: Query<Has<NpcUnconsciousMarker>>,
+) {
+    let _perf = perf_debug!();
+    for change in changes.read() {
+        let knocked_out = change
+            .handle
+            .runtime()
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .live
+            .knocked_out;
+        for &entity in &change.entities {
+            if npcs.get(entity) == Ok(knocked_out) {
+                continue;
+            }
+            if knocked_out {
+                commands.entity(entity).try_insert(NpcUnconsciousMarker);
+            } else {
+                commands.entity(entity).try_remove::<NpcUnconsciousMarker>();
+            }
         }
     }
 }

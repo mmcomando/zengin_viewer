@@ -26,7 +26,7 @@ fn script_worker(script: &mut ScriptManager, event: HitEvent) -> Option<DamageOu
     if !event.is_player
         && script
             .npc_state(event.target)
-            .is_some_and(|npc| npc.live.dead)
+            .is_some_and(|npc| npc.live.dead || npc.live.knocked_out)
     {
         return None;
     }
@@ -54,6 +54,18 @@ fn script_worker(script: &mut ScriptManager, event: HitEvent) -> Option<DamageOu
     } else {
         hitpoints
     };
+    let knocked_out = !event.is_player
+        && script.is_knockout(event.target, event.shooter, event.attack, hitpoints);
+    let hitpoints = if knocked_out {
+        script
+            .change_hitpoints(event.target, 1 - hitpoints)
+            .unwrap_or(1)
+    } else {
+        hitpoints
+    };
+    if knocked_out {
+        script.set_knocked_out(event.target, true);
+    }
     if !event.is_player && hitpoints > 0 {
         script.run_damage_perception(event.target, event.shooter);
     }
@@ -62,6 +74,7 @@ fn script_worker(script: &mut ScriptManager, event: HitEvent) -> Option<DamageOu
         shooter: event.shooter,
         damage,
         hitpoints,
+        knocked_out,
         shooter_is_player,
         is_player: event.is_player,
         position: event.position,

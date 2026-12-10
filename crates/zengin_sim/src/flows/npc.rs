@@ -55,6 +55,8 @@ struct RunningState {
     way_point: StringCanon,
     end_at: Option<u32>,
     next_loop_at: f64,
+    /// This is the `zs_unconscious` state; its end clears the sim flag.
+    knocked_out: bool,
 }
 
 #[allow(clippy::struct_excessive_bools)]
@@ -214,6 +216,10 @@ impl NpcFlow {
                 self.clear_actions(context);
                 self.die(context, killer).await?;
                 return Ok(false);
+            }
+            NpcEvent::KnockedOut { killer } => {
+                self.clear_actions(context);
+                self.knock_out(context, killer).await?;
             }
         }
         Ok(true)
@@ -423,7 +429,10 @@ impl NpcFlow {
         let result = context
             .worker()
             .submit(move |script| {
-                if script.npc_state(instance).is_some_and(|npc| npc.live.dead) {
+                if script
+                    .npc_state(instance)
+                    .is_some_and(|npc| npc.live.dead || npc.live.knocked_out)
+                {
                     return None;
                 }
                 if let Some((functions, other)) = previous {
@@ -458,6 +467,7 @@ impl NpcFlow {
             way_point: entry.way_point.clone(),
             end_at,
             next_loop_at: 0.0,
+            knocked_out: false,
         });
         self.after_start(context);
         Ok(())
@@ -485,7 +495,10 @@ impl NpcFlow {
         let functions = context
             .worker()
             .submit(move |script| {
-                if script.npc_state(instance).is_some_and(|npc| npc.live.dead) {
+                if script
+                    .npc_state(instance)
+                    .is_some_and(|npc| npc.live.dead || npc.live.knocked_out)
+                {
                     return None;
                 }
                 if let Some((functions, previous_other)) = previous {
@@ -515,6 +528,7 @@ impl NpcFlow {
             way_point: StringCanon::default(),
             end_at,
             next_loop_at: 0.0,
+            knocked_out: false,
         });
         self.after_start(context);
         Ok(())
@@ -528,7 +542,10 @@ impl NpcFlow {
         let state = context
             .worker()
             .submit(move |script| {
-                if script.npc_state(instance).is_some_and(|npc| npc.live.dead) {
+                if script
+                    .npc_state(instance)
+                    .is_some_and(|npc| npc.live.dead || npc.live.knocked_out)
+                {
                     return None;
                 }
                 let npc = script.npc_data(instance.value() as u32)?;
@@ -559,6 +576,7 @@ impl NpcFlow {
             way_point: StringCanon::default(),
             end_at: Some(context.absolute_minutes() + START_AISTATE_END_MINUTES),
             next_loop_at: 0.0,
+            knocked_out: false,
         });
         self.after_start(context);
         Ok(true)
@@ -615,11 +633,15 @@ impl NpcFlow {
         let instance = self.instance;
         let functions = running.functions;
         let other = running.other;
+        let knocked_out = running.knocked_out;
         context
             .worker()
             .submit(move |script| {
                 script.set_state_other(other);
                 script.call_routine_end(instance, functions);
+                if knocked_out {
+                    script.set_knocked_out(instance, false);
+                }
             })
             .await?;
         self.send_state_ended(context);
@@ -648,6 +670,39 @@ impl NpcFlow {
         context.send_output(crate::ScriptOutput::NpcFlow(NpcFlowCommand::FlowStopped {
             instance,
         }));
+        Ok(())
+    }
+
+    /// Installs and starts `zs_unconscious`, skipping the previous state's end
+    /// hook like the engine's `onNoHealth`. The flow keeps looping the state so
+    /// its wake-up timer can end it.
+    async fn knock_out(
+        &mut self,
+        context: &ScriptRuntimeContext,
+        killer: Option<InstanceId>,
+    ) -> Result<(), ScriptCallError> {
+        let instance = self.instance;
+        let functions = context
+            .worker()
+            .submit(move |script| script.call_unconscious_state(instance, killer))
+            .await?;
+        let Some(functions) = functions else {
+            warn!(
+                "No zs_unconscious script function, npc({instance}) stays knocked out without state"
+            );
+            return Ok(());
+        };
+        self.running = Some(RunningState {
+            functions,
+            ai_state: true,
+            other: killer,
+            state_time: 0.0,
+            way_point: StringCanon::default(),
+            end_at: None,
+            next_loop_at: 0.0,
+            knocked_out: true,
+        });
+        self.after_start(context);
         Ok(())
     }
 

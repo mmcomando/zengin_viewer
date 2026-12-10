@@ -192,6 +192,10 @@ pub struct NpcLiveState {
     /// The npc died and its entity was despawned (`Npc_IsDead`).
     #[serde(default)]
     pub dead: bool,
+    /// The npc is knocked out (`ZS_UNCONSCIOUS`) but alive. Rebuilt by the
+    /// unconscious state, so it is not saved.
+    #[serde(skip)]
+    pub knocked_out: bool,
     /// Npc currently looked at (`AI_LookAtNPC`/`AI_StopLookAt`).
     pub look_at: Option<InstanceId>,
     /// Npc the ai targets (`Npc_SetTarget`), the entity `AI_Attack` attacks.

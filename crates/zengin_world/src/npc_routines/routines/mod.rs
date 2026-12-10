@@ -18,6 +18,7 @@ use bevy::prelude::*;
 use crate::AutoAnimSequencer;
 use crate::GameNpc;
 use crate::NpcCorpseMarker;
+use crate::NpcUnconsciousMarker;
 use crate::SimConnection;
 use crate::gameplay::game_time::GameTime;
 use crate::npc_actions::NpcItemUse;
@@ -159,11 +160,16 @@ pub fn restore_routine_stand(
             Changed<NpcFlowStateMarker>,
             With<NpcFlowStateMarker>,
             Without<NpcCorpseMarker>,
+            Without<NpcUnconsciousMarker>,
         ),
     >,
     mut removed_npcs: Query<
         &mut AutoAnimSequencer,
-        (Without<NpcFlowStateMarker>, Without<NpcCorpseMarker>),
+        (
+            Without<NpcFlowStateMarker>,
+            Without<NpcCorpseMarker>,
+            Without<NpcUnconsciousMarker>,
+        ),
     >,
 ) {
     let _perf = perf_debug!();

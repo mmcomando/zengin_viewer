@@ -140,10 +140,23 @@ impl crate::manager::ScriptManager {
             data.hitpoints = changed;
             changed
         };
+        self.mark_npc_runtime_changed(npc);
+        Some(changed)
+    }
+
+    /// Sets or clears the knocked out flag of an npc and queues an npc change
+    /// for the ECS bridge.
+    pub fn set_knocked_out(&mut self, npc: InstanceId, knocked_out: bool) {
+        if self.npc_state(npc).is_none() {
+            return;
+        }
+        self.npc_state_mut(npc).live.knocked_out = knocked_out;
+    }
+
+    fn mark_npc_runtime_changed(&mut self, npc: InstanceId) {
         if self.pending_changes().npc_changed.insert(npc) {
             self.output().signals().mark_npc_changed();
         }
-        Some(changed)
     }
 
     pub fn get_item_visual(&mut self, symbol_id: SymbolId) -> Option<String> {

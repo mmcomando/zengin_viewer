@@ -8,6 +8,8 @@ use daedalus_typed::{
 use crate::state::WeaponMode;
 use crate::{InstanceId, ItemObjectId};
 
+use crate::host::ATT_HOSTILE;
+
 use super::ScriptManager;
 
 /// Gothic II floors every hit at this damage after protection.
@@ -168,6 +170,29 @@ impl ScriptManager {
                 Some(ranged_damage(&stats, &weapon, &protection))
             }
         }
+    }
+
+    /// Whether a hit knocks the victim out instead of killing it, following
+    /// `Npc::checkHealth`: a human victim at or below one hitpoint survives a
+    /// non-lethal (melee) hit when its permanent attitude to the attacker is
+    /// not hostile. Ranged hits are lethal.
+    pub fn is_knockout(
+        &self,
+        victim: InstanceId,
+        attacker: InstanceId,
+        kind: AttackKind,
+        hitpoints: i32,
+    ) -> bool {
+        if hitpoints > 1 || !matches!(kind, AttackKind::Melee) {
+            return false;
+        }
+        let Some(npc) = self.npc_data(victim.value() as u32) else {
+            return false;
+        };
+        if npc.guild >= GIL_SEPARATOR_HUMAN {
+            return false;
+        }
+        self.store.data().npc_attitude(victim, attacker, false) != ATT_HOSTILE
     }
 
     fn damage_stats(&self, npc: InstanceId) -> Option<DamageStats> {

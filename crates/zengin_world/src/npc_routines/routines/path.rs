@@ -1,6 +1,7 @@
 use bevy::prelude::*;
 
 use crate::NpcCorpseMarker;
+use crate::NpcUnconsciousMarker;
 use crate::common::face_direction_quat;
 use crate::gameplay::character::NpcPhysicsMarker;
 use crate::waypoint_graph::WaypointGraph;
@@ -69,7 +70,7 @@ pub fn move_along_path(
             Option<&NpcWalkMode>,
             Option<&NpcPhysicsMarker>,
         ),
-        Without<NpcCorpseMarker>,
+        (Without<NpcCorpseMarker>, Without<NpcUnconsciousMarker>),
     >,
 ) {
     let perf = perf_debug!();

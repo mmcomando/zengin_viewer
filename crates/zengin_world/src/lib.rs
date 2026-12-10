@@ -267,7 +267,7 @@ pub(crate) use crate::resources::CachedAssetHandles;
 pub(crate) use crate::resources::NPC_BODY;
 pub(crate) use crate::resources::SELECTABLE;
 
-pub(crate) use crate::world_entity::NpcCorpseMarker;
+pub use crate::world_entity::{NpcCorpseMarker, NpcUnconsciousMarker};
 pub(crate) use crate::world_plugin::{LoadingWorld, NewGame, begin_world_load};
 pub(crate) use crate::world_spawn::CurrentWorld;
 pub(crate) use daedalus_typed::{

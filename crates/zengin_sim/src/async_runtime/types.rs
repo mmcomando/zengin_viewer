@@ -68,6 +68,9 @@ pub enum NpcEvent {
     ActionsFlushed { request: u64 },
     /// The npc died; the flow runs the death state and stops.
     Died { killer: Option<InstanceId> },
+    /// The npc was knocked out; the flow runs the unconscious state and keeps
+    /// looping it until the script ends it.
+    KnockedOut { killer: Option<InstanceId> },
     /// An entity of the instance gained a visual, with the entry active at that
     /// moment.
     Activated {

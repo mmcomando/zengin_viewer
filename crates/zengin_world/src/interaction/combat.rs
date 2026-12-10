@@ -28,7 +28,7 @@ use zengin_protocol::InstanceId;
 use zengin_protocol::WeaponMode;
 
 use crate::sim_port::{NpcPortEvent, SimPort, SimRequest};
-use crate::{GameNpc, NpcCorpseMarker, VisibilityRefresh};
+use crate::{GameNpc, NpcCorpseMarker, NpcUnconsciousMarker, VisibilityRefresh};
 use crate::{NpcHitReaction, play_hit_reaction};
 use dev_util::perf_debug;
 use zengin_protocol::{DamageOutcome, HitEvent, SimControl, SimEffect};
@@ -182,6 +182,7 @@ pub fn apply_damage_outcome(
     asset_server: Res<AssetServer>,
     mut game_log: ResMut<GameLog>,
     mut npc_died: MessageWriter<NpcDied>,
+    port: Res<SimPort>,
 ) {
     let _perf = perf_debug!();
     for effect in effects.read().flat_map(|batch| batch.0.iter()) {
@@ -199,6 +200,7 @@ pub fn apply_damage_outcome(
             &asset_server,
             &mut game_log,
             &mut npc_died,
+            &port,
         );
     }
 }
@@ -215,6 +217,7 @@ fn apply_damage_outcome_one(
     asset_server: &AssetServer,
     game_log: &mut GameLog,
     npc_died: &mut MessageWriter<NpcDied>,
+    port: &SimPort,
 ) {
     if message.is_player {
         game_log.add(format!("Took {} damage", message.damage));
@@ -239,6 +242,21 @@ fn apply_damage_outcome_one(
             handles,
             asset_server,
         );
+    }
+    if !message.is_player && message.knocked_out {
+        let killer = Some(message.shooter);
+        if flows.is_some_and(|flows| flows.contains(message.target)) {
+            port.send(SimRequest::SendNpcEvent {
+                instance: message.target,
+                event: NpcPortEvent::KnockedOut { killer },
+            });
+        } else {
+            port.send(SimRequest::KnockOut {
+                instance: message.target,
+                killer,
+            });
+        }
+        return;
     }
     if !message.is_player && message.hitpoints <= 0 {
         npc_died.write(NpcDied {
@@ -403,6 +421,7 @@ pub fn handle_npc_death(
                 NpcHitReaction,
                 NpcEquippedWeapon,
                 NpcWeaponMode,
+                NpcUnconsciousMarker,
                 NpcLookAt,
             )>();
         if selection.target == Some(death.entity) {

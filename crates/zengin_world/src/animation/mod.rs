@@ -9,6 +9,7 @@ pub(crate) mod hit_reaction;
 pub(crate) mod locomotion;
 pub(crate) mod player_melee_combo;
 pub(crate) mod send_desired;
+pub(crate) mod unconscious;
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -39,6 +40,7 @@ pub use corpse::apply_corpse_animation;
 pub use data::{AnimationData, AnimationSample};
 pub use hit_reaction::{NpcHitReaction, npc_hit_reaction_end, play_hit_reaction};
 pub use player_melee_combo::PlayerMeleeCombo;
+pub use unconscious::{apply_unconscious_animation, restore_after_unconscious};
 
 /// Root plugin of the animation module.
 #[derive(Default)]
@@ -84,7 +86,13 @@ impl Plugin for SkeletalAnimations {
         // queued last and is not replaced by a stale desired animation.
         app.add_systems(
             Update,
-            apply_corpse_animation
+            (
+                apply_corpse_animation,
+                apply_unconscious_animation
+                    .after(crate::npc_routines::routines::restore_routine_stand),
+                restore_after_unconscious
+                    .after(crate::npc_routines::routines::restore_routine_stand),
+            )
                 .after(AutoAnimSequencerSet)
                 .run_if(in_state(AppState::InGame)),
         );

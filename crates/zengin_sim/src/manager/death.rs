@@ -25,7 +25,10 @@ impl super::ScriptManager {
         let death = self.try_get_function_id("zs_dead");
 
         // Liveness checks (`Npc_IsDead`, `c_npcisdown`) read this.
-        self.npc_state_mut(npc).live.dead = true;
+        let mut state = self.npc_state_mut(npc);
+        state.live.dead = true;
+        state.live.knocked_out = false;
+        drop(state);
 
         let Some(death) = death else {
             warn!(
@@ -39,6 +42,28 @@ impl super::ScriptManager {
         // The engine keeps looping the dead state while the corpse exists. The
         // viewer despawns the npc, one step is enough for its one-time work.
         self.call_routine_loop(npc, functions);
+    }
+
+    /// Installs and starts the `ZS_UNCONSCIOUS` state, the knockout counterpart
+    /// of [`Self::call_death_state`]. The previous state's end hook is skipped
+    /// like the engine's `onNoHealth`. Returns the state functions so the npc
+    /// flow can keep looping it.
+    pub fn call_unconscious_state(
+        &mut self,
+        npc: InstanceId,
+        killer: Option<InstanceId>,
+    ) -> Option<crate::state::RoutineFunctions> {
+        match killer {
+            Some(killer) => self.set_other(killer),
+            None => self.clear_other(),
+        }
+        self.set_victim(None);
+        self.set_knocked_out(npc, true);
+
+        let state = self.try_get_function_id("zs_unconscious")?;
+        let functions = self.resolve_routine_functions(state);
+        self.call_routine_start(npc, functions);
+        Some(functions)
     }
 
     /// Runs the death state and clears the state the corpse no longer owns: its

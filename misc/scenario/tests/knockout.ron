@@ -1,0 +1,25 @@
+[
+    // Setup
+    ZenginFilterSpawnWithPosition(points: [(center: (0, 0, 0), radius: 10.0)]),
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    ZenginSetPlayerAttribute(attribute: "strength", value: 300),
+    ZenginSetPlayerFightSkill(talent: 1, value: 100),
+    ZenginEquipWeapon(item: "itmw_1h_mil_sword"),
+    Wait(frame_dt: 50),
+    ZenginSpawnNpc(name: "djg_713_biff", translation: (0.0, 0.0, -3.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSetDebugNpc(name: "biff"),
+    Wait(frame_dt: 50),
+
+    // Act
+    TestClearLogBuffer,
+    Press(action: Gameplay(DealDamage)),
+    Wait(frame_dt: 600),
+    Release(action: Gameplay(DealDamage)),
+
+    // Assert
+    TestLogExists(regex: "DebugNPC: health .*hitpoints now 1"),
+    TestLogExists(regex: "DebugNPC: animation .*current=HUMANS-T_STAND_2_WOUNDED"),
+    TestLogNotExists(regex: "DebugNPC: animation .*current=HUMANS-(T_DEAD|S_DEAD)"),
+
+    ExitGame,
+]

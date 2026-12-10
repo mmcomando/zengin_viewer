@@ -50,6 +50,11 @@ pub enum NpcPortEvent {
         /// Last hitter, `None` when unknown.
         killer: Option<InstanceId>,
     },
+    /// The npc was knocked out, with the recorded killer.
+    KnockedOut {
+        /// Last hitter, `None` when unknown.
+        killer: Option<InstanceId>,
+    },
 }
 
 /// Dialog event the world sends to the dialog flow.
@@ -245,6 +250,13 @@ pub enum SimRequest {
     },
     /// Run the script death state.
     FinishDeath {
+        /// Npc instance.
+        instance: InstanceId,
+        /// Killer, `None` when unknown.
+        killer: Option<InstanceId>,
+    },
+    /// Run the script unconscious state for an npc without an active flow.
+    KnockOut {
         /// Npc instance.
         instance: InstanceId,
         /// Killer, `None` when unknown.

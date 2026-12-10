@@ -71,6 +71,11 @@ impl GameNpc {
 #[derive(Component)]
 pub struct NpcCorpseMarker;
 
+/// Npc knocked out (`ZS_UNCONSCIOUS`) but alive. Routine, perception and action
+/// systems leave it alone until it wakes up.
+#[derive(Component)]
+pub struct NpcUnconsciousMarker;
+
 /// Identifies Entity with the shared data of a Zengin script item instance.
 #[derive(Debug, Component, Clone)]
 #[require(WorldEntityMarker)]
