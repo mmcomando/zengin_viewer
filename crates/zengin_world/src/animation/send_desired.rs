@@ -36,6 +36,7 @@ pub fn send_desired_animations(
             Option<&NpcWeaponMode>,
             &GlobalTransform,
             &AnimationController,
+            &AutoAnimSequencer,
             Option<&NpcMobUse>,
             Option<&ExecutingActionMarker>,
         ),
@@ -48,7 +49,7 @@ pub fn send_desired_animations(
     mut writer: MessageWriter<SetDesiredAnimation>,
 ) {
     let _perf = perf_debug!();
-    let Ok((entity, weapon_mode, player_tr, controller, mob_use, executing_action)) =
+    let Ok((entity, weapon_mode, player_tr, controller, sequencer, mob_use, executing_action)) =
         players.single()
     else {
         return;
@@ -69,6 +70,11 @@ pub fn send_desired_animations(
     // locomotion loop running would keep its root motion driving the player,
     // walking them away while the dialog (or another screen) is open.
     if !views.enabled() {
+        // A suspended sequencer means a scripted pose (`AI_PlayAni`) owns the
+        // player; forcing the stand would cut it during the dialog.
+        if sequencer.desired.is_none() {
+            return;
+        }
         set_forced_stand_animation(entity, &mut writer);
         return;
     }
