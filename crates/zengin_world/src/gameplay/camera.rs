@@ -102,6 +102,11 @@ impl CameraResource {
     pub fn set_free_camera(&mut self) {
         self.current_camera = CurrentCamera::Free;
     }
+
+    /// Whether the free (editor) camera currently owns the view.
+    pub fn is_free_camera(&self) -> bool {
+        self.current_camera == CurrentCamera::Free
+    }
 }
 /// Which controller currently owns the camera transform. The free camera
 /// controller is enabled only in `Free` mode and the cursor is locked and

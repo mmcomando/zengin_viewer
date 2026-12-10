@@ -1,5 +1,7 @@
 use bevy::prelude::*;
-use bevy_egui::{EguiContexts, EguiGlobalSettings, EguiPlugin, EguiPrimaryContextPass, egui};
+use bevy_egui::{
+    EguiContexts, EguiGlobalSettings, EguiPlugin, EguiPreUpdateSet, EguiPrimaryContextPass, egui,
+};
 use bevy_inspector_egui::DefaultInspectorConfigPlugin;
 
 use crate::gui_debug::entity_details::{DetailsAction, entity_details_ui};
@@ -21,11 +23,37 @@ impl Plugin for GameDebugUI {
         app.add_plugins(DefaultInspectorConfigPlugin);
         app.init_resource::<DebugUiState>();
         app.init_resource::<DebugSnapshots>();
-        app.world_mut()
-            .resource_mut::<EguiGlobalSettings>()
-            .enable_absorb_bevy_input_system = true;
+        // bevy_egui's absorb system resets the whole `ButtonInput` state while it
+        // wants input, which turns a held gameplay key into repeated one-frame
+        // presses. Disable egui input outside the free camera instead, so the
+        // debug UI only takes input while it is actually being used.
+        app.add_systems(
+            PreUpdate,
+            gate_egui_input.before(EguiPreUpdateSet::ProcessInput),
+        );
         app.add_systems(Update, receive_debug_snapshot);
         app.add_systems(EguiPrimaryContextPass, debug_ui_system);
+    }
+}
+
+fn gate_egui_input(camera: Res<CameraResource>, mut settings: ResMut<EguiGlobalSettings>) {
+    let enabled = camera.is_free_camera();
+    let input = &mut settings.input_system_settings;
+    input.run_write_modifiers_keys_state_system = enabled;
+    input.run_write_window_pointer_moved_messages = enabled;
+    input.run_write_pointer_button_messages = enabled;
+    input.run_write_window_touch_messages_system = enabled;
+    input.run_write_non_window_pointer_moved_messages_system = enabled;
+    input.run_write_mouse_wheel_messages_system = enabled;
+    input.run_write_pinch_gesture_messages_system = enabled;
+    input.run_write_non_window_touch_messages_system = enabled;
+    input.run_write_keyboard_input_messages_system = enabled;
+    input.run_write_ime_messages_system = enabled;
+    input.run_write_file_dnd_messages_system = enabled;
+    #[cfg(target_arch = "wasm32")]
+    {
+        input.run_write_text_agent_channel_messages_system = enabled;
+        input.run_write_web_clipboard_messages_system = enabled;
     }
 }
 
