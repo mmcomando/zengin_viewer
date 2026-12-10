@@ -10,6 +10,7 @@ use crate::{
 };
 
 use super::{AnimationController, AnimationData, AnimationEnds};
+use crate::{NpcCorpseMarker, NpcUnconsciousMarker};
 use dev_util::perf_debug;
 
 /// Npc currently playing the `T_GOTHIT` hit reaction; carries the animation
@@ -63,17 +64,30 @@ pub fn play_hit_reaction(
 /// npc ends (see [`play_hit_reaction`]). Without a matching end (the reaction
 /// switch was dropped, e.g. the animation asset was still loading) the next
 /// end of any animation clears the stale flag.
+#[allow(clippy::type_complexity)]
 pub fn npc_hit_reaction_end(
     mut ends: MessageReader<AnimationEnds>,
     mut commands: Commands,
-    mut npcs: Query<(Entity, &NpcHitReaction, &mut AnimationController)>,
+    mut npcs: Query<(
+        Entity,
+        &NpcHitReaction,
+        &mut AnimationController,
+        Has<NpcUnconsciousMarker>,
+        Has<NpcCorpseMarker>,
+    )>,
 ) {
     let _perf = perf_debug!();
     for end in ends.read() {
-        let Ok((entity, reaction, mut controller)) = npcs.get_mut(end.who) else {
+        let Ok((entity, reaction, mut controller, unconscious, corpse)) = npcs.get_mut(end.who)
+        else {
             continue;
         };
-        controller.queue_next(reaction.resume.clone(), true);
+        // A knocked-out npc keeps its wounded transition: restoring the pre-hit
+        // pose would stand it up before the knockdown plays. A corpse has its
+        // death animation queued instead.
+        if !unconscious && !corpse {
+            controller.queue_next(reaction.resume.clone(), true);
+        }
         // Silenced: the npc can be despawned before this applies (died the
         // same frame), removing the reaction from a corpse is pointless
         commands.queue_silenced(move |world: &mut World| {

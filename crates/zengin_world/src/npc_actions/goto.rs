@@ -2,7 +2,7 @@ use avian3d::prelude::SpatialQuery;
 use bevy::prelude::*;
 
 use crate::npc_actions::action::ExecutingActionMarker;
-use crate::npc_routines::{NPC_BODY_Y_OFFSET, NpcPath, WayPoints, queue_stand_animation};
+use crate::npc_routines::{NPC_BODY_Y_OFFSET, NpcPath, WayPoints, queue_stand_unless_wounded};
 use crate::waypoint_graph::{WaypointGraph, WaypointNodeIndex, nearest_waypoint_node};
 use crate::{AnimationController, AutoAnimSequencer};
 use dev_util::perf_debug;
@@ -92,7 +92,7 @@ pub fn end_goto_action(
         }
         commands.entity(entity).remove::<NpcPath>();
         controller.set_root_motion(false);
-        queue_stand_animation(&mut sequencer);
+        queue_stand_unless_wounded(&mut sequencer, &controller);
     }
 }
 

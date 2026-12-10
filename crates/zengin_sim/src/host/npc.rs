@@ -159,15 +159,21 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
             self.mark_npc_changed(npc);
         }
         if changed && atr == ATR_HITPOINTS && value < 0 && hitpoints <= 0 {
-            let (dead, killer) = self.npc_state(npc).map_or((false, None), |state| {
-                (state.live.dead, state.live.last_hitter)
-            });
+            let (dead, knocked_out, killer) =
+                self.npc_state(npc).map_or((false, false, None), |state| {
+                    (
+                        state.live.dead,
+                        state.live.knocked_out,
+                        state.live.last_hitter,
+                    )
+                });
             if !dead {
                 self.pending.npc_deaths.entry(npc).or_insert(killer);
                 self.output.signals().mark_npc_deaths();
                 self.output.send(ScriptOutput::NpcDied {
                     instance: npc,
                     killer,
+                    knocked_out,
                 });
             }
         }

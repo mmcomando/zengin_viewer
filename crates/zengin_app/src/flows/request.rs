@@ -62,6 +62,11 @@ pub(crate) fn apply_sim_request(
                 script.call_unconscious_state(instance, killer);
             });
         }
+        SimRequest::FinishKnockout { target, killer } => {
+            worker.run(move |script| {
+                script.finish_knockout(target, killer);
+            });
+        }
         SimRequest::PicklockResult {
             player,
             success,

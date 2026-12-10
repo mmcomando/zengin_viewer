@@ -13,6 +13,7 @@ pub enum QueuedAction {
     GoTo(StringCanon),
     GotoNpc(InstanceId),
     Attack(InstanceId),
+    FinishingMove(InstanceId),
     UseMob {
         scheme: StringCanon,
         state: i32,
@@ -152,6 +153,12 @@ impl ActionQueue {
     /// Attacks always append; the AI-state loop gate prevents duplicates.
     pub fn push_attack(&mut self, target: InstanceId) -> bool {
         self.push_back(QueuedAction::Attack(target))
+    }
+
+    /// A finishing move appends like an attack; the script guards the target
+    /// state and the caller does not re-issue it.
+    pub fn push_finishing_move(&mut self, target: InstanceId) -> bool {
+        self.push_back(QueuedAction::FinishingMove(target))
     }
 
     /// One barrier per dialog call; the line batch itself is played by the dialog

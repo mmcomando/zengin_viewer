@@ -113,6 +113,11 @@ pub enum ScriptOutput {
         instance_id: InstanceId,
         target: InstanceId,
     },
+    /// `AI_FinishingMove`.
+    FinishingMove {
+        instance_id: InstanceId,
+        target: InstanceId,
+    },
     /// Barrier for the dialog lines of the current dialog script call.
     DialogOutput { instance_id: InstanceId },
     /// `Npc_ClearAIQueue`.
@@ -165,6 +170,9 @@ pub enum ScriptOutput {
         instance: InstanceId,
         /// Last hitter recorded by the sim, `None` when unknown.
         killer: Option<InstanceId>,
+        /// The npc was knocked out when it died, so it has to fall from the
+        /// wounded pose instead of the standing death animation.
+        knocked_out: bool,
     },
 }
 

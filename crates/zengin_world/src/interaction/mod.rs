@@ -24,7 +24,7 @@ impl Plugin for PlayerInteractionPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<NpcDied>();
         app.add_message::<MeleeHit>();
-        app.add_message::<combat::NpcDeathResolved>();
+        app.add_message::<combat::NpcWeaponDrop>();
         app.init_resource::<crate::ChestAccessChannel>();
         app.add_systems(OnEnter(AppState::InGame), debug::seed_test_journal_on_start);
         app.add_systems(
@@ -33,7 +33,7 @@ impl Plugin for PlayerInteractionPlugin {
                 combat::npc_melee_swing_hit,
                 combat::apply_damage_outcome.after(ScriptChangesApplied),
                 crate::npc_hit_reaction_end,
-                combat::drop_npc_death_weapon,
+                combat::drop_npc_weapon,
                 player_mob::start_auto_end_release
                     .before(player_mob::stand_up_player_from_mob)
                     .before(player_mob::advance_player_mob_release),

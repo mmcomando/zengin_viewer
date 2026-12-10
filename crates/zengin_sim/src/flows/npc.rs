@@ -312,6 +312,9 @@ impl NpcFlow {
             ActionCommand::Attack(target) => {
                 self.queue.push_attack(target);
             }
+            ActionCommand::FinishingMove(target) => {
+                self.queue.push_finishing_move(target);
+            }
             ActionCommand::DialogOutput => {
                 self.queue.push_dialog_output();
             }
@@ -735,10 +738,12 @@ impl NpcFlow {
         };
         let ai_state = running.ai_state;
         let state = running.functions.start;
+        let knocked_out = running.knocked_out;
         context.send_output(crate::ScriptOutput::NpcFlow(NpcFlowCommand::StateStarted {
             instance: self.instance,
             ai_state,
             state,
+            knocked_out,
         }));
         self.flush_actions(context);
     }
@@ -749,6 +754,7 @@ fn action_command(action: &QueuedAction) -> Option<ActionCommand> {
         QueuedAction::GoTo(way_point) => ActionCommand::Goto(way_point.clone()),
         QueuedAction::GotoNpc(target) => ActionCommand::GotoNpc(*target),
         QueuedAction::Attack(target) => ActionCommand::Attack(*target),
+        QueuedAction::FinishingMove(target) => ActionCommand::FinishingMove(*target),
         QueuedAction::UseMob { scheme, state } => ActionCommand::UseMob {
             scheme: scheme.clone(),
             state: *state,

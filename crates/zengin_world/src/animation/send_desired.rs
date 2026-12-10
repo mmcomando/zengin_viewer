@@ -30,12 +30,12 @@ use dev_util::perf_debug;
 pub fn send_desired_animations(
     action_state: Single<&ActionState<GameplayAction>, With<GameplayInputMarker>>,
     views: WorldInputViews,
-    players: Query<
+    mut players: Query<
         (
             Entity,
             Option<&NpcWeaponMode>,
             &GlobalTransform,
-            &AnimationController,
+            &mut AnimationController,
             &AutoAnimSequencer,
             Option<&NpcMobUse>,
             Option<&ExecutingActionMarker>,
@@ -49,8 +49,8 @@ pub fn send_desired_animations(
     mut writer: MessageWriter<SetDesiredAnimation>,
 ) {
     let _perf = perf_debug!();
-    let Ok((entity, weapon_mode, player_tr, controller, sequencer, mob_use, executing_action)) =
-        players.single()
+    let Ok((entity, weapon_mode, player_tr, mut controller, sequencer, mob_use, executing_action)) =
+        players.single_mut()
     else {
         return;
     };
@@ -79,13 +79,17 @@ pub fn send_desired_animations(
         return;
     }
 
+    // Input-driven locomotion is root-motion driven. Actions and mob poses turn
+    // it off; re-enable it once they no longer own the player.
+    controller.set_root_motion(true);
+
     let mode = weapon_mode.map_or(WeaponMode::Fists, |mode| mode.0);
 
     // A directional press is a one-shot swing: it is only started when no
     // swing is played or queued, so mashing does not chain swings.
     if let Some(kind) = directional_attack(&action_state)
         && mode == WeaponMode::Melee
-        && !swing_is_playing(controller)
+        && !swing_is_playing(&controller)
     {
         set_attack_animation(
             entity,

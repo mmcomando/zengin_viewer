@@ -7,6 +7,7 @@ mod path;
 
 pub use animation::{
     has_animation, queue_named_animation, queue_root_motion_animation, queue_stand_animation,
+    queue_stand_unless_wounded,
 };
 pub use look_at::{NpcLookAt, apply_look_at, apply_turn_to_npc};
 pub use path::{NpcPath, NpcWalkMode, move_along_path};
@@ -20,6 +21,7 @@ use crate::GameNpc;
 use crate::NpcCorpseMarker;
 use crate::NpcUnconsciousMarker;
 use crate::SimConnection;
+use crate::animation::AnimationController;
 use crate::gameplay::game_time::GameTime;
 use crate::npc_actions::NpcItemUse;
 use crate::npc_flow::NpcFlowStateMarker;
@@ -155,7 +157,12 @@ pub fn restore_routine_stand(
     mut commands: Commands,
     mut removed: RemovedComponents<NpcFlowStateMarker>,
     mut changed: Query<
-        (Entity, &mut AutoAnimSequencer),
+        (
+            Entity,
+            &NpcFlowStateMarker,
+            &mut AutoAnimSequencer,
+            Option<&AnimationController>,
+        ),
         (
             Changed<NpcFlowStateMarker>,
             With<NpcFlowStateMarker>,
@@ -164,7 +171,7 @@ pub fn restore_routine_stand(
         ),
     >,
     mut removed_npcs: Query<
-        &mut AutoAnimSequencer,
+        (&mut AutoAnimSequencer, Option<&AnimationController>),
         (
             Without<NpcFlowStateMarker>,
             Without<NpcCorpseMarker>,
@@ -173,18 +180,26 @@ pub fn restore_routine_stand(
     >,
 ) {
     let _perf = perf_debug!();
-    for (entity, mut sequencer) in &mut changed {
+    for (entity, state, mut sequencer, controller) in &mut changed {
         // A new routine state drops the previous item pose (`Npc::clearState`
-        // does `putState(0,0)`), the standing idle follows below.
+        // does `putState(0,0)`), the standing idle follows below. The knocked-out
+        // state keeps its wounded animation instead of being cut to standing, and
+        // a knockdown in progress is not cut either.
         commands.entity(entity).remove::<NpcItemUse>();
+        if state.knocked_out || controller.is_some_and(animation::is_wounded_animation_state) {
+            continue;
+        }
         queue_stand_animation(&mut sequencer);
     }
     for entity in removed.read() {
-        let Ok(mut sequencer) = removed_npcs.get_mut(entity) else {
+        let Ok((mut sequencer, controller)) = removed_npcs.get_mut(entity) else {
             // Despawned npcs drop their item pose with the entity.
             continue;
         };
         commands.entity(entity).remove::<NpcItemUse>();
+        if controller.is_some_and(animation::is_wounded_animation_state) {
+            continue;
+        }
         queue_stand_animation(&mut sequencer);
     }
 }

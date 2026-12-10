@@ -26,8 +26,8 @@ use zengin_sim::state::{
 use zengin_sim::{ItemHandle, JournalAction, JournalSection, JournalStatus, NpcHandle};
 use zengin_world::messages::{
     AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
-    DialogOutputChange, DodgeChange, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain,
-    NpcFlowMessage, OverlayChange, PassivePerception, PrintLine, ProcessInfosChange,
+    DialogOutputChange, DodgeChange, FinishingMoveChange, GotoChange, GotoFpChange, GotoNpcChange,
+    InventoryGain, NpcFlowMessage, OverlayChange, PassivePerception, PrintLine, ProcessInfosChange,
     RefreshJournalTopics, ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange,
     StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
 };
@@ -67,6 +67,7 @@ impl Plugin for ScriptBridgePlugin {
             goto_fp: app.add_external_message::<GotoFpChange>(),
             goto_npc: app.add_external_message::<GotoNpcChange>(),
             attack: app.add_external_message::<AttackChange>(),
+            finishing_move: app.add_external_message::<FinishingMoveChange>(),
             dialog_output: app.add_external_message::<DialogOutputChange>(),
             turn_to_npc: app.add_external_message::<TurnToNpcChange>(),
             process_infos: app.add_external_message::<ProcessInfosChange>(),
@@ -966,13 +967,20 @@ fn sync_npc_knocked_out(
 ) {
     let _perf = perf_debug!();
     for change in changes.read() {
-        let knocked_out = change
-            .handle
-            .runtime()
-            .read()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .live
-            .knocked_out;
+        let (knocked_out, dead) = {
+            let runtime = change
+                .handle
+                .runtime()
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            (runtime.live.knocked_out, runtime.live.dead)
+        };
+        // A corpse drops the marker in the death handling together with the
+        // corpse marker. Removing it here first would make
+        // `restore_after_unconscious` stand it up on the way to the ground.
+        if dead {
+            continue;
+        }
         for &entity in &change.entities {
             if npcs.get(entity) == Ok(knocked_out) {
                 continue;

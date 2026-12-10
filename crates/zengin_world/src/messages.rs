@@ -26,6 +26,8 @@ pub struct ScriptNpcDeath {
     pub instance_id: InstanceId,
     /// Last hitter recorded by the sim, `None` when unknown.
     pub killer: Option<InstanceId>,
+    /// The npc was knocked out when it died; the corpse keeps the wounded death.
+    pub knocked_out: bool,
 }
 
 /// Signal that a script requested an animation for an npc
@@ -159,6 +161,13 @@ pub struct ProcessInfosChange {
 pub struct AttackChange {
     pub instance_id: InstanceId,
     /// Target set via `Npc_SetTarget`, the entity to attack.
+    pub target: InstanceId,
+}
+
+/// Signal that an instance requested `AI_FinishingMove` on a knocked-out npc.
+#[derive(Message)]
+pub struct FinishingMoveChange {
+    pub instance_id: InstanceId,
     pub target: InstanceId,
 }
 

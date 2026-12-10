@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use crate::GameNpc;
 use crate::common::horizontal_offset;
 use crate::npc_actions::action::ExecutingActionMarker;
-use crate::npc_routines::{NpcWalkMode, queue_root_motion_animation, queue_stand_animation};
+use crate::npc_routines::{NpcWalkMode, queue_root_motion_animation, queue_stand_unless_wounded};
 use crate::{AnimationController, AutoAnimSequencer, DesiredAnimation, SetDesiredAnimation};
 use dev_util::perf_debug;
 
@@ -97,6 +97,6 @@ pub fn end_goto_npc_action(
             continue;
         };
         controller.set_root_motion(false);
-        queue_stand_animation(&mut sequencer);
+        queue_stand_unless_wounded(&mut sequencer, &controller);
     }
 }

@@ -7,13 +7,13 @@ use bevy::prelude::*;
 
 use crate::instance_index::InstanceIndex;
 use crate::messages::{
-    AlignToWpChange, AttackChange, ClearAiQueueChange, DialogOutputChange, DodgeChange, GotoChange,
-    GotoFpChange, GotoNpcChange, NpcFlowMessage, StandUpChange, StartStateChange,
-    UseItemStateChange, UseMobChange, WaitChange,
+    AlignToWpChange, AttackChange, ClearAiQueueChange, DialogOutputChange, DodgeChange,
+    FinishingMoveChange, GotoChange, GotoFpChange, GotoNpcChange, NpcFlowMessage, StandUpChange,
+    StartStateChange, UseItemStateChange, UseMobChange, WaitChange,
 };
 use crate::npc_actions::{
-    AttackAction, DodgeAction, ExecutingActionMarker, GoToNpcAction, GoToWaypointAction,
-    StandUpAction, UseItemStateAction, UseMobAction, WaitAction,
+    AttackAction, DodgeAction, ExecutingActionMarker, FinishingMoveAction, GoToNpcAction,
+    GoToWaypointAction, StandUpAction, UseItemStateAction, UseMobAction, WaitAction,
 };
 use crate::npc_routines::RoutineEntry;
 use crate::sim_bridge::ScriptOutputFlush;
@@ -34,6 +34,8 @@ const MAX_PENDING_COMMANDS: usize = 8;
 pub struct NpcFlowStateMarker {
     pub ai_state: bool,
     pub state: FunctionId,
+    /// The state is the knocked-out (`zs_unconscious`) state.
+    pub knocked_out: bool,
 }
 
 struct FlowEntry {
@@ -297,6 +299,7 @@ fn forward_ai_commands(
     mut goto_fp: MessageReader<GotoFpChange>,
     mut goto_npc: MessageReader<GotoNpcChange>,
     mut attack: MessageReader<AttackChange>,
+    mut finishing_move: MessageReader<FinishingMoveChange>,
     mut use_mob: MessageReader<UseMobChange>,
     mut use_item: MessageReader<UseItemStateChange>,
     mut wait: MessageReader<WaitChange>,
@@ -365,6 +368,13 @@ fn forward_ai_commands(
             ActionCommand::Attack(change.target),
         );
     }
+    for change in finishing_move.read() {
+        registry.route(
+            &port,
+            change.instance_id,
+            ActionCommand::FinishingMove(change.target),
+        );
+    }
     for change in use_mob.read() {
         registry.route(
             &port,
@@ -412,11 +422,13 @@ fn handle_npc_flow_commands(
                 instance,
                 ai_state,
                 state,
+                knocked_out,
             } => {
                 if let Some(entity) = registry.entity(*instance) {
                     commands.entity(entity).insert(NpcFlowStateMarker {
                         ai_state: *ai_state,
                         state: *state,
+                        knocked_out: *knocked_out,
                     });
                 }
             }
@@ -509,6 +521,18 @@ fn begin_action(
             commands
                 .entity(entity)
                 .insert((AttackAction::new(target), ExecutingActionMarker));
+        }
+        ActionCommand::FinishingMove(target) => {
+            let Some(&target) = index.npcs(*target).first() else {
+                port.send(SimRequest::SendNpcEvent {
+                    instance,
+                    event: NpcPortEvent::ActionFinished { seq },
+                });
+                return;
+            };
+            commands
+                .entity(entity)
+                .insert((FinishingMoveAction::new(target), ExecutingActionMarker));
         }
         ActionCommand::UseMob { scheme, state } => {
             commands.entity(entity).insert((

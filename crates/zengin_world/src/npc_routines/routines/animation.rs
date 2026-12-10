@@ -4,7 +4,10 @@ use crate::common::{animation_file_name, choose_animation_scheme, get_animation_
 use crate::gameplay::objects::NpcModel;
 use crate::npc_routines::overlay::{AnimationFiles, NpcOverlay};
 use crate::resources::CachedAssetHandles;
-use crate::{AnimationController, AutoAnimSequencer, DesiredAnimation, SetDesiredAnimation};
+use crate::{
+    AnimationController, AnimationData, AutoAnimSequencer, DesiredAnimation, SetDesiredAnimation,
+    animation_name_from_path,
+};
 
 /// Queues an animation resolved through the npc scheme and its overlay.
 pub fn queue_named_animation(
@@ -45,6 +48,30 @@ pub fn has_animation(
 /// Switches the npc back to its standing idle after a path.
 pub fn queue_stand_animation(sequencer: &mut AutoAnimSequencer) {
     sequencer.set_desired_now(DesiredAnimation::Stand);
+}
+
+/// Queues the standing idle unless a knockdown owns the npc animation. The
+/// knockout interrupts the action it ended; forcing the stand here would get
+/// the npc up before its wounded animation plays.
+pub fn queue_stand_unless_wounded(
+    sequencer: &mut AutoAnimSequencer,
+    controller: &AnimationController,
+) {
+    if is_wounded_animation_state(controller) {
+        return;
+    }
+    queue_stand_animation(sequencer);
+}
+
+pub(super) fn is_wounded_animation_state(controller: &AnimationController) -> bool {
+    let is_wounded = |handle: &Handle<AnimationData>| {
+        let Some(path) = Handle::path(handle) else {
+            return false;
+        };
+        animation_name_from_path(path.path())
+            .is_some_and(crate::animation::unconscious::is_wounded_animation)
+    };
+    is_wounded(controller.current()) || controller.next().is_some_and(is_wounded)
 }
 
 /// Enables root motion and requests `animation`, which is re-issued every frame

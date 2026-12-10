@@ -1,0 +1,25 @@
+[
+    // Setup
+    ZenginFilterSpawnWithPosition(points: [(center: (0, 0, 0), radius: 10.0)]),
+    ZenginFilterNpcWithName(filters: ["biff"]),
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    ZenginSpawnNpc(name: "djg_713_biff", translation: (0.0, 0.0, -0.7), rotation: (0.0, 0.0, 0.0)),
+    ZenginSetDebugNpc(name: "hero", log_position: true),
+    Wait(frame_dt: 50),
+
+    // Act: open a dialog (the talk state dodges the player), close it and run.
+    PressRelease(action: Gameplay(Interact)),
+    Wait(frame_dt: 80),
+    PressRelease(action: Shared(Back)),
+    Wait(frame_dt: 30),
+    TestClearLogBuffer,
+    Axis(action: Gameplay(Move), value: (0.0, 1.0)),
+    Wait(frame_dt: 60),
+    Axis(action: Gameplay(Move), value: (0.0, 0.0)),
+    Wait(frame_dt: 10),
+
+    // Assert: root motion carried the player forward after the dialog.
+    TestLogExists(regex: "DebugNPC: state position=\\(-?[0-9]+\\.[0-9]+, -?[0-9]+\\.[0-9]+, -[2-9]\\.[0-9]+\\)"),
+
+    ExitGame,
+]

@@ -76,6 +76,11 @@ pub struct NpcCorpseMarker;
 #[derive(Component)]
 pub struct NpcUnconsciousMarker;
 
+/// Corpse of an npc killed while knocked out. It dies from the wounded pose
+/// instead of standing up for the regular death animation.
+#[derive(Component)]
+pub struct NpcKnockoutDeathMarker;
+
 /// Identifies Entity with the shared data of a Zengin script item instance.
 #[derive(Debug, Component, Clone)]
 #[require(WorldEntityMarker)]

@@ -28,7 +28,9 @@ use zengin_protocol::InstanceId;
 use zengin_protocol::WeaponMode;
 
 use crate::sim_port::{NpcPortEvent, SimPort, SimRequest};
-use crate::{GameNpc, NpcCorpseMarker, NpcUnconsciousMarker, VisibilityRefresh};
+use crate::{
+    GameNpc, NpcCorpseMarker, NpcKnockoutDeathMarker, NpcUnconsciousMarker, VisibilityRefresh,
+};
 use crate::{NpcHitReaction, play_hit_reaction};
 use dev_util::perf_debug;
 use zengin_protocol::{DamageOutcome, HitEvent, SimControl, SimEffect};
@@ -42,6 +44,7 @@ pub type NpcHitQueryData = (
     Option<&'static NpcOverlay>,
     Option<&'static mut AnimationController>,
     Option<&'static NpcHitReaction>,
+    Has<NpcUnconsciousMarker>,
     Has<PlayerCharacter>,
 );
 
@@ -63,6 +66,8 @@ pub struct NpcDied {
     pub killer: Option<InstanceId>,
     /// Position where the dropped weapon is placed.
     pub position: Vec3,
+    /// The npc died while knocked out, so the corpse plays the wounded death.
+    pub from_knockout: bool,
 }
 
 /// Horizontal distance within which an npc swing can connect. Slightly larger
@@ -183,6 +188,8 @@ pub fn apply_damage_outcome(
     mut game_log: ResMut<GameLog>,
     mut npc_died: MessageWriter<NpcDied>,
     port: Res<SimPort>,
+    equipment: Query<(&NpcEquippedWeapon, Option<&NpcWeaponMode>)>,
+    mut weapon_drops: MessageWriter<NpcWeaponDrop>,
 ) {
     let _perf = perf_debug!();
     for effect in effects.read().flat_map(|batch| batch.0.iter()) {
@@ -201,6 +208,8 @@ pub fn apply_damage_outcome(
             &mut game_log,
             &mut npc_died,
             &port,
+            &equipment,
+            &mut weapon_drops,
         );
     }
 }
@@ -218,6 +227,8 @@ fn apply_damage_outcome_one(
     game_log: &mut GameLog,
     npc_died: &mut MessageWriter<NpcDied>,
     port: &SimPort,
+    equipment: &Query<(&NpcEquippedWeapon, Option<&NpcWeaponMode>)>,
+    weapon_drops: &mut MessageWriter<NpcWeaponDrop>,
 ) {
     if message.is_player {
         game_log.add(format!("Took {} damage", message.damage));
@@ -230,7 +241,11 @@ fn apply_damage_outcome_one(
     let Some(target_entity) = target_entity else {
         return;
     };
-    if let Ok((_, _, model, overlay, controller, reaction, _)) = targets.get_mut(target_entity) {
+    let mut was_unconscious = false;
+    if let Ok((_, _, model, overlay, controller, reaction, unconscious, _)) =
+        targets.get_mut(target_entity)
+    {
+        was_unconscious = unconscious;
         play_hit_reaction(
             commands,
             target_entity,
@@ -244,6 +259,9 @@ fn apply_damage_outcome_one(
         );
     }
     if !message.is_player && message.knocked_out {
+        // Mark the entity now, so the hit reaction end does not restore the
+        // pre-hit pose before the script state sync adds the marker.
+        commands.entity(target_entity).insert(NpcUnconsciousMarker);
         let killer = Some(message.shooter);
         if flows.is_some_and(|flows| flows.contains(message.target)) {
             port.send(SimRequest::SendNpcEvent {
@@ -256,6 +274,15 @@ fn apply_damage_outcome_one(
                 killer,
             });
         }
+        let dropped = equipment
+            .get(target_entity)
+            .ok()
+            .and_then(|(equipped, mode)| dropped_weapon(Some(equipped), mode));
+        weapon_drops.write(NpcWeaponDrop {
+            npc_id: message.target,
+            position: message.position,
+            dropped_weapon: dropped,
+        });
         return;
     }
     if !message.is_player && message.hitpoints <= 0 {
@@ -264,6 +291,7 @@ fn apply_damage_outcome_one(
             instance_id: message.target,
             killer: Some(message.shooter),
             position: message.position,
+            from_knockout: was_unconscious,
         });
     }
 }
@@ -297,20 +325,42 @@ fn drop_drawn_weapon(
             .build(),
         residency: None,
     });
+    info!(
+        "Npc({}) dropped its drawn weapon({})",
+        npc_id.value(),
+        item.value()
+    );
 }
 
-/// A death that already ran the script death state and cleared the corpse's
-/// equipment. The remaining jobs consume it in later systems.
+/// A drawn weapon that should be dropped on the ground (death or knockout).
+/// The remaining jobs consume it in later systems.
 #[derive(Message)]
-pub struct NpcDeathResolved {
+pub struct NpcWeaponDrop {
     pub npc_id: InstanceId,
     pub position: Vec3,
     pub dropped_weapon: Option<InstanceId>,
 }
 
+/// Drops the npc's currently drawn weapon from its inventory and spawns it on
+/// the ground. Sheathed weapons stay in the inventory.
+fn dropped_weapon(
+    equipped: Option<&NpcEquippedWeapon>,
+    weapon_mode: Option<&NpcWeaponMode>,
+) -> Option<InstanceId> {
+    match weapon_mode.map_or(WeaponMode::Fists, |mode| mode.0) {
+        WeaponMode::Melee => equipped
+            .and_then(|equipped| equipped.melee)
+            .map(crate::ItemObjectId::instance),
+        WeaponMode::Ranged => equipped
+            .and_then(|equipped| equipped.ranged)
+            .map(crate::ItemObjectId::instance),
+        WeaponMode::Fists => None,
+    }
+}
+
 /// Handles npc death: runs the script death state, clears the corpse's
 /// equipment and marks the entity as a corpse. Dropping the drawn weapon is a
-/// separate job fed by [`NpcDeathResolved`].
+/// separate job fed by [`NpcWeaponDrop`].
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 /// Forwards script driven deaths (`Npc_ChangeAttribute` reaching zero hitpoints)
 /// into the regular death flow.
@@ -341,13 +391,14 @@ pub fn script_npc_deaths(
             instance_id,
             killer,
             position,
+            from_knockout: death.knocked_out,
         });
     }
 }
 
 pub fn handle_npc_death(
     mut deaths: MessageReader<NpcDied>,
-    mut resolved: MessageWriter<NpcDeathResolved>,
+    mut resolved: MessageWriter<NpcWeaponDrop>,
     mut visibility: MessageWriter<VisibilityRefresh>,
     mut selection: ResMut<Selection>,
     port: Res<SimPort>,
@@ -391,19 +442,11 @@ pub fn handle_npc_death(
         let position = death.position;
         // Only the drawn weapon drops on the ground; sheathed weapons stay in
         // the corpse inventory.
-        let dropped = match weapon_mode.map_or(WeaponMode::Fists, |mode| mode.0) {
-            WeaponMode::Melee => equipped
-                .and_then(|equipped| equipped.melee)
-                .map(crate::ItemObjectId::instance),
-            WeaponMode::Ranged => equipped
-                .and_then(|equipped| equipped.ranged)
-                .map(crate::ItemObjectId::instance),
-            WeaponMode::Fists => None,
-        };
+        let dropped = dropped_weapon(equipped, weapon_mode);
 
         perf.increment_tag("handled", 1);
         info!("Npc({}) died", npc_id);
-        resolved.write(NpcDeathResolved {
+        resolved.write(NpcWeaponDrop {
             npc_id,
             position,
             dropped_weapon: dropped,
@@ -424,6 +467,9 @@ pub fn handle_npc_death(
                 NpcUnconsciousMarker,
                 NpcLookAt,
             )>();
+        if death.from_knockout {
+            commands.entity(death.entity).insert(NpcKnockoutDeathMarker);
+        }
         if selection.target == Some(death.entity) {
             selection.target = None;
             selection.kind = None;
@@ -432,10 +478,10 @@ pub fn handle_npc_death(
     }
 }
 
-/// Drops the drawn weapon of a dead npc on the ground.
-pub fn drop_npc_death_weapon(
+/// Drops drawn weapons queued by deaths and knockouts.
+pub fn drop_npc_weapon(
     connection: Res<SimConnection>,
-    mut resolved: MessageReader<NpcDeathResolved>,
+    mut resolved: MessageReader<NpcWeaponDrop>,
     mut spawn_items: MessageWriter<SpawnFromSavedObject>,
 ) {
     let _perf = perf_debug!();

@@ -9,11 +9,11 @@ use zengin_sim::{NpcFlowCommand, ScriptOutput, ScriptOutputPort, ScriptSignals, 
 
 use super::bevy_messages::ScriptMessages;
 use zengin_world::messages::{
-    AnimationChange, AttackChange, ClearAiQueueChange, DialogOutputChange, DodgeChange, GotoChange,
-    GotoFpChange, GotoNpcChange, InventoryGain, NpcFlowMessage, OverlayChange, PassivePerception,
-    PrintLine, ProcessInfosChange, ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime,
-    StandUpChange, StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange,
-    WaitChange,
+    AnimationChange, AttackChange, ClearAiQueueChange, DialogOutputChange, DodgeChange,
+    FinishingMoveChange, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, NpcFlowMessage,
+    OverlayChange, PassivePerception, PrintLine, ProcessInfosChange, ScreenMessage, ScriptNpcDeath,
+    ScriptSound, SetGameTime, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange,
+    UseItemStateChange, UseMobChange, WaitChange,
 };
 use zengin_world::{SavedObjectBuilder, SpawnFromSavedObject};
 
@@ -189,6 +189,15 @@ impl ScriptOutputPort for BevyScriptOutput {
                     target,
                 });
             }
+            ScriptOutput::FinishingMove {
+                instance_id,
+                target,
+            } => {
+                self.messages.finishing_move.send(FinishingMoveChange {
+                    instance_id,
+                    target,
+                });
+            }
             ScriptOutput::DialogOutput { instance_id } => {
                 self.messages
                     .dialog_output
@@ -263,10 +272,15 @@ impl ScriptOutputPort for BevyScriptOutput {
                     .journal_changes
                     .send(super::messages::JournalChange { topic, action });
             }
-            ScriptOutput::NpcDied { instance, killer } => {
+            ScriptOutput::NpcDied {
+                instance,
+                killer,
+                knocked_out,
+            } => {
                 self.messages.npc_deaths.send(ScriptNpcDeath {
                     instance_id: instance,
                     killer,
+                    knocked_out,
                 });
             }
         }

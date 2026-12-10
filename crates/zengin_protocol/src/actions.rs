@@ -14,6 +14,8 @@ pub enum ActionCommand {
     GotoNpc(InstanceId),
     /// Attack another npc.
     Attack(InstanceId),
+    /// Kill a knocked-out npc with a finishing move.
+    FinishingMove(InstanceId),
     /// Use an interactive mob.
     UseMob {
         /// Pose scheme.
@@ -74,6 +76,8 @@ pub enum NpcFlowCommand {
         instance: InstanceId,
         /// The state is an AI state.
         ai_state: bool,
+        /// The state is the knocked-out (`zs_unconscious`) state.
+        knocked_out: bool,
         /// State function.
         state: FunctionId,
     },

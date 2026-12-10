@@ -14,10 +14,10 @@ use super::messages::JournalChange;
 use zengin_world::SpawnFromSavedObject;
 use zengin_world::messages::{
     AlignToWpChange, AnimationChange, AttackChange, ClearAiQueueChange, DialogOutputChange,
-    DodgeChange, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, NpcFlowMessage,
-    OverlayChange, PassivePerception, PrintLine, ProcessInfosChange, RefreshJournalTopics,
-    ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange, StartStateChange,
-    SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
+    DodgeChange, FinishingMoveChange, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain,
+    NpcFlowMessage, OverlayChange, PassivePerception, PrintLine, ProcessInfosChange,
+    RefreshJournalTopics, ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange,
+    StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
 };
 
 /// Queues of the changes the script produces for the ECS. They live alongside
@@ -37,6 +37,8 @@ pub struct ScriptMessages {
     pub goto_npc: ExternalMessageSender<GotoNpcChange>,
     /// `AI_Attack` requests produced by the script.
     pub attack: ExternalMessageSender<AttackChange>,
+    /// `AI_FinishingMove` requests produced by the script.
+    pub finishing_move: ExternalMessageSender<FinishingMoveChange>,
     /// Dialog output barrier emitted at the first `AI_Output` of a dialog call.
     pub dialog_output: ExternalMessageSender<DialogOutputChange>,
     /// `AI_TurnToNPC` requests produced by the script.

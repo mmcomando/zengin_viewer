@@ -8,6 +8,7 @@
     Wait(frame_dt: 50),
     ZenginSpawnNpc(name: "djg_713_biff", translation: (0.0, 0.0, -3.0), rotation: (0.0, 0.0, 0.0)),
     ZenginSetDebugNpc(name: "biff"),
+    ZenginSetDebugNpc(name: "hero"),
     Wait(frame_dt: 50),
 
     // Act
@@ -16,10 +17,15 @@
     Wait(frame_dt: 600),
     Release(action: Gameplay(DealDamage)),
 
-    // Assert
+    // Assert: knocked out first, then finished while the key is held. The
+    // victim dies from the lying pose, it must not stand up for `T_DEAD`.
     TestLogExists(regex: "DebugNPC: health .*hitpoints now 1"),
     TestLogExists(regex: "DebugNPC: animation .*current=HUMANS-T_STAND_2_WOUNDED"),
-    TestLogNotExists(regex: "DebugNPC: animation .*current=HUMANS-(T_DEAD|S_DEAD)"),
+    TestLogExists(regex: "DebugNPC: animation .*current=HUMANS-T_1HSFINISH"),
+    TestLogExists(regex: "DebugNPC: health .*hitpoints now 0"),
+    TestLogExists(regex: "DebugNPC: animation .*current=HUMANS-T_WOUNDED_2_DEAD"),
+    TestLogExists(regex: "DebugNPC: animation .*current=HUMANS-S_DEAD"),
+    TestLogNotExists(regex: "T_WOUNDED_2_STAND"),
 
     ExitGame,
 ]

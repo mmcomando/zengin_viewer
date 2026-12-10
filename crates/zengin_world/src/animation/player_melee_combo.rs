@@ -14,9 +14,11 @@ use super::AnimationGraph;
 use crate::PlayerCharacter;
 use crate::gameplay::objects::NpcModel;
 use crate::gui::WorldInputViews;
+use crate::npc_actions::finishing_move::FINISH_RANGE;
+use crate::npc_actions::{ExecutingActionMarker, FinishingMoveAction};
 use crate::{
-    CachedAssetHandles, NpcEquippedWeapon, NpcMobUse, NpcTalentOverlay, NpcWeaponMode, Selection,
-    WeaponClass, WeaponMode,
+    CachedAssetHandles, NpcEquippedWeapon, NpcMobUse, NpcTalentOverlay, NpcUnconsciousMarker,
+    NpcWeaponMode, Selection, WeaponClass, WeaponMode,
 };
 use dev_util::perf_debug;
 use input_core::{GameplayAction, GameplayInputMarker};
@@ -79,9 +81,11 @@ pub fn player_melee_combo(
             Option<&NpcTalentOverlay>,
             Option<&NpcEquippedWeapon>,
             Option<&NpcMobUse>,
+            Option<&ExecutingActionMarker>,
         ),
         With<PlayerCharacter>,
     >,
+    unconscious: Query<(), With<NpcUnconsciousMarker>>,
 ) {
     let _perf = perf_debug!();
     let Some(graph) = graph else {
@@ -99,6 +103,7 @@ pub fn player_melee_combo(
         talent_overlay,
         equipped,
         mob_use,
+        executing_action,
     )) = players.single_mut()
     else {
         return;
@@ -110,7 +115,7 @@ pub fn player_melee_combo(
         return;
     };
 
-    if !views.enabled() || mob_use.is_some() {
+    if !views.enabled() || mob_use.is_some() || executing_action.is_some() {
         combo.combo_len = 0;
         combo.timeline = None;
         return;
@@ -135,6 +140,25 @@ pub fn player_melee_combo(
     // starts the next one, while chaining inside it still needs a fresh press.
     let held = action_state.pressed(&GameplayAction::Interact)
         || action_state.pressed(&GameplayAction::DealDamage);
+
+    // A knocked-out selected npc in reach is finished instead of attacked.
+    if held
+        && let Some(target) = selection.target
+        && unconscious.contains(target)
+        && transforms.get(target).is_ok_and(|target_tr| {
+            (target_tr.translation() - player_tr.translation())
+                .with_y(0.0)
+                .length()
+                <= FINISH_RANGE
+        })
+    {
+        commands
+            .entity(entity)
+            .insert((FinishingMoveAction::new(target), ExecutingActionMarker));
+        combo.combo_len = 0;
+        combo.timeline = None;
+        return;
+    }
 
     let Some((scheme, animation)) = combo_ident else {
         combo.combo_len = 0;

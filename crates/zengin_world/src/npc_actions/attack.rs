@@ -12,7 +12,7 @@ use rand_mt::Mt;
 
 use crate::common::horizontal_offset;
 use crate::npc_actions::action::ExecutingActionMarker;
-use crate::npc_routines::{NpcHealth, queue_root_motion_animation, queue_stand_animation};
+use crate::npc_routines::{NpcHealth, queue_root_motion_animation, queue_stand_unless_wounded};
 use crate::sim_port::{SimPort, SimRequest};
 use crate::{
     AnimationController, AnimationEnds, AutoAnimSequencer, DesiredAnimation, MeleeAttackKind,
@@ -179,7 +179,7 @@ pub fn end_attack_action(
             continue;
         };
         controller.set_root_motion(false);
-        queue_stand_animation(&mut sequencer);
+        queue_stand_unless_wounded(&mut sequencer, &controller);
     }
 }
 

@@ -262,6 +262,13 @@ pub enum SimRequest {
         /// Killer, `None` when unknown.
         killer: Option<InstanceId>,
     },
+    /// Kill a knocked-out npc from a finishing move.
+    FinishKnockout {
+        /// Knocked-out target.
+        target: InstanceId,
+        /// Attacker, the last hitter.
+        killer: Option<InstanceId>,
+    },
     /// Report the player's lockpick result.
     PicklockResult {
         /// Player instance.

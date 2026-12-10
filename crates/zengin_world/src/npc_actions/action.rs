@@ -3,6 +3,7 @@ use bevy::prelude::*;
 
 use crate::npc_actions::attack::AttackAction;
 use crate::npc_actions::dodge::DodgeAction;
+use crate::npc_actions::finishing_move::FinishingMoveAction;
 use crate::npc_actions::goto::GoToWaypointAction;
 use crate::npc_actions::goto_npc::GoToNpcAction;
 use crate::npc_actions::item_state::NpcItemUse;
@@ -26,6 +27,7 @@ pub fn drop_item_pose_for_action(
             Added<ExecutingActionMarker>,
             Or<(
                 With<AttackAction>,
+                With<FinishingMoveAction>,
                 With<UseMobAction>,
                 With<StandUpAction>,
                 With<DodgeAction>,
@@ -53,6 +55,7 @@ pub fn remove_actions_on_marker_removed(
                 GoToWaypointAction,
                 GoToNpcAction,
                 AttackAction,
+                FinishingMoveAction,
                 UseMobAction,
                 UseItemStateAction,
                 WaitAction,

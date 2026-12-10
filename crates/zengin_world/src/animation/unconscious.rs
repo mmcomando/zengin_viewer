@@ -8,7 +8,6 @@ use super::{
     animation_name_from_path,
 };
 use crate::gameplay::objects::NpcModel;
-use crate::npc_routines::queue_stand_animation;
 use crate::{
     AnimationFiles, CachedAssetHandles, NpcCorpseMarker, NpcUnconsciousMarker, animation_file_name,
     get_animation_path,
@@ -16,8 +15,8 @@ use crate::{
 use dev_util::perf_debug;
 use dev_util::warn_once;
 
-const WOUNDED_TRANSITIONS: &[&str] = &["T_STAND_2_WOUNDED", "T_STAND_2_WOUNDEDB"];
-const WOUNDED_POSES: &[&str] = &["S_WOUNDED", "S_WOUNDEDB"];
+pub(crate) const WOUNDED_TRANSITIONS: &[&str] = &["T_STAND_2_WOUNDED", "T_STAND_2_WOUNDEDB"];
+pub(crate) const WOUNDED_POSES: &[&str] = &["S_WOUNDED", "S_WOUNDEDB"];
 
 pub fn apply_unconscious_animation(
     files: Res<AnimationFiles>,
@@ -78,7 +77,7 @@ pub fn restore_after_unconscious(
             continue;
         };
         let Some(current) = handle_animation_name(controller.current()) else {
-            queue_stand_animation(&mut sequencer);
+            request_standing_idle(&mut sequencer);
             continue;
         };
         let Some(scheme) = model.animation_scheme.as_deref() else {
@@ -99,8 +98,15 @@ pub fn restore_after_unconscious(
             sequencer.force_change = false;
             continue;
         }
-        queue_stand_animation(&mut sequencer);
+        request_standing_idle(&mut sequencer);
     }
+}
+
+/// Requests the standing idle without cutting the current animation. Used when
+/// a wake-up has no get-up transition to play.
+fn request_standing_idle(sequencer: &mut AutoAnimSequencer) {
+    sequencer.desired = Some(DesiredAnimation::Stand);
+    sequencer.force_change = false;
 }
 
 fn handle_animation_name(handle: &Handle<AnimationData>) -> Option<&str> {
@@ -108,8 +114,19 @@ fn handle_animation_name(handle: &Handle<AnimationData>) -> Option<&str> {
     animation_name_from_path(path.path())
 }
 
-fn is_wounded_animation(name: &str) -> bool {
-    WOUNDED_TRANSITIONS.contains(&name) || WOUNDED_POSES.contains(&name)
+pub(crate) fn is_wounded_animation(name: &str) -> bool {
+    is_wounded_transition(name) || is_wounded_pose(name)
+}
+
+/// `T_STAND_2_WOUNDED` style animation: the npc is still falling to the lying
+/// pose.
+pub(crate) fn is_wounded_transition(name: &str) -> bool {
+    WOUNDED_TRANSITIONS.contains(&name)
+}
+
+/// `S_WOUNDED` style animation: the npc lies down.
+pub(crate) fn is_wounded_pose(name: &str) -> bool {
+    WOUNDED_POSES.contains(&name)
 }
 
 fn set_unconscious_desired(sequencer: &mut AutoAnimSequencer) {

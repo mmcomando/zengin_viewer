@@ -8,7 +8,7 @@ use crate::move_back_candidates;
 use crate::npc_actions::action::ExecutingActionMarker;
 use crate::npc_routines::{
     AnimationFiles, NpcEquippedWeapon, NpcOverlay, NpcWalkMode, NpcWeaponMode, has_animation,
-    queue_stand_animation,
+    queue_stand_unless_wounded,
 };
 use crate::resources::CachedAssetHandles;
 use crate::{AnimationController, AnimationData, AnimationEnds, AutoAnimSequencer};
@@ -116,7 +116,7 @@ pub fn end_dodge_action(
             continue;
         };
         controller.set_root_motion(false);
-        queue_stand_animation(&mut sequencer);
+        queue_stand_unless_wounded(&mut sequencer, &controller);
     }
 }
 

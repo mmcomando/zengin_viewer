@@ -17,14 +17,15 @@ use crate::sim_bridge::{ScriptChangesApplied, ScriptOutputFlush};
 
 use crate::npc_actions::WaitAction;
 use crate::npc_actions::{
-    AttackAction, DodgeAction, GoToNpcAction, GoToWaypointAction, StandUpAction,
-    UseItemStateAction, UseMobAction, advance_dodge_action, advance_item_use_animations,
-    advance_mob_use_pose, advance_npc_attack_swings, drop_item_pose_for_action, end_attack_action,
-    end_dodge_action, end_goto_action, end_goto_npc_action, end_use_mob_action,
+    AttackAction, DodgeAction, FinishingMoveAction, GoToNpcAction, GoToWaypointAction,
+    StandUpAction, UseItemStateAction, UseMobAction, advance_dodge_action,
+    advance_finishing_move_action, advance_item_use_animations, advance_mob_use_pose,
+    advance_npc_attack_swings, drop_item_pose_for_action, end_attack_action, end_dodge_action,
+    end_finishing_move_action, end_goto_action, end_goto_npc_action, end_use_mob_action,
     release_mob_use_actions, remove_actions_on_marker_removed, run_attack_action, run_goto_action,
     run_goto_npc_action, run_use_item_state_action, run_use_mob_action, run_wait_action,
-    start_attack_action, start_dodge_action, start_goto_action, start_goto_npc_action,
-    start_stand_up_action, start_use_mob_action, sync_npc_item_body_state,
+    start_attack_action, start_dodge_action, start_finishing_move_action, start_goto_action,
+    start_goto_npc_action, start_stand_up_action, start_use_mob_action, sync_npc_item_body_state,
     warn_direct_action_removal,
 };
 use armor::{materialize_armor_visuals, sync_npc_armor_visual};
@@ -45,7 +46,7 @@ pub use overlay::{AnimationFiles, NpcOverlay, NpcTalentOverlay, talent_overlay};
 pub use routines::{
     NPC_BODY_Y_OFFSET, NpcLookAt, NpcPath, NpcRoutineSchedule, NpcWalkMode, RoutineEntry,
     WayPoints, has_animation, queue_named_animation, queue_root_motion_animation,
-    queue_stand_animation,
+    queue_stand_animation, queue_stand_unless_wounded,
 };
 pub use weapons::{NpcEquippedWeapon, NpcWeaponMode, NpcWeaponSlots};
 
@@ -64,6 +65,7 @@ impl Plugin for NpcRoutinesPlugin {
                 warn_direct_action_removal::<GoToWaypointAction>,
                 warn_direct_action_removal::<GoToNpcAction>,
                 warn_direct_action_removal::<AttackAction>,
+                warn_direct_action_removal::<FinishingMoveAction>,
                 warn_direct_action_removal::<UseMobAction>,
                 warn_direct_action_removal::<UseItemStateAction>,
                 warn_direct_action_removal::<WaitAction>,
@@ -90,6 +92,7 @@ impl Plugin for NpcRoutinesPlugin {
                             end_attack_action,
                             end_use_mob_action,
                             end_dodge_action,
+                            end_finishing_move_action,
                         ),
                     ),
                     (
@@ -100,6 +103,7 @@ impl Plugin for NpcRoutinesPlugin {
                         start_use_mob_action,
                         start_stand_up_action,
                         start_dodge_action,
+                        start_finishing_move_action,
                     ),
                     (
                         run_goto_action,
@@ -110,7 +114,12 @@ impl Plugin for NpcRoutinesPlugin {
                         run_wait_action,
                     )
                         .before(AutoAnimSequencerSet),
-                    (advance_npc_attack_swings, advance_dodge_action).after(AutoAnimSequencerSet),
+                    (
+                        advance_npc_attack_swings,
+                        advance_dodge_action,
+                        advance_finishing_move_action,
+                    )
+                        .after(AutoAnimSequencerSet),
                 )
                     .chain()
                     .after(ScriptOutputFlush),

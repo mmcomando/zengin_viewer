@@ -376,7 +376,24 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
             target,
         });
     }
-    fake_impl!(ai_finishingmove(_0, _1));
+    /// Requests a finishing move on a knocked-out npc, applied by the ECS side.
+    fn ai_finishingmove(&mut self, npc: i32, other: i32) {
+        let Some(npc) = self.symbol_table.instance(npc) else {
+            warn!("AI_FinishingMove with invalid npc instance({npc})");
+            return;
+        };
+        let Some(other) = self.symbol_table.instance(other) else {
+            warn!(
+                "AI_FinishingMove npc({}) with invalid other({other})",
+                npc.value()
+            );
+            return;
+        };
+        self.output.send(ScriptOutput::FinishingMove {
+            instance_id: npc,
+            target: other,
+        });
+    }
     /// Requests one backward step, applied by the ECS side.
     fn ai_dodge(&mut self, npc: i32) {
         let Some(npc) = self.symbol_table.instance(npc) else {

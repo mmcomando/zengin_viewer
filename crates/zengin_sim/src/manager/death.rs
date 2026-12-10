@@ -3,7 +3,8 @@
 
 use tracing::warn;
 
-use crate::InstanceId;
+use crate::{InstanceId, ScriptOutput};
+use daedalus_typed::PERC_ASSESSMURDER;
 
 impl super::ScriptManager {
     /// Runs the `ZS_DEAD` state for a dying npc. The engine's `onNoHealth`
@@ -66,6 +67,39 @@ impl super::ScriptManager {
         Some(functions)
     }
 
+    /// Kills a knocked-out npc from a finishing move. The downed damage guard
+    /// does not apply, the death request goes through the regular
+    /// `Npc_ChangeAttribute`-style output so the corpse flow runs normally.
+    pub fn finish_knockout(&mut self, npc: InstanceId, killer: Option<InstanceId>) -> bool {
+        let Some(hitpoints) = self.npc_data(npc.value() as u32).map(|npc| npc.hitpoints) else {
+            return false;
+        };
+        let Some(state) = self.npc_state(npc) else {
+            return false;
+        };
+        if state.live.dead || !state.live.knocked_out {
+            return false;
+        }
+        drop(state);
+
+        self.npc_state_mut(npc).live.last_hitter = killer;
+        self.change_hitpoints(npc, -hitpoints);
+        self.pending_changes()
+            .npc_deaths
+            .entry(npc)
+            .or_insert(killer);
+        self.output().signals().mark_npc_deaths();
+        self.output().send(ScriptOutput::NpcDied {
+            instance: npc,
+            killer,
+            knocked_out: true,
+        });
+        if let Some(killer) = killer {
+            self.broadcast_fight_perception(npc, killer, PERC_ASSESSMURDER);
+        }
+        true
+    }
+
     /// Runs the death state and clears the state the corpse no longer owns: its
     /// position becomes invalid and the weapons leave its hands.
     pub fn finish_death(&mut self, npc: InstanceId, killer: Option<InstanceId>) {
@@ -73,6 +107,7 @@ impl super::ScriptManager {
         let mut state = self.npc_state_mut(npc);
         state.live.position = None;
         state.live.room = None;
+        state.live.knocked_out = false;
         // The corpse keeps its armor visual, but no weapon stays in its hand:
         // the drawn one drops and the rest stays in the inventory.
         state.equipment.melee = None;
