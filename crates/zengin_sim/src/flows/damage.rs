@@ -6,6 +6,9 @@ use tracing::warn;
 use crate::async_runtime::ScriptRuntimeContext;
 use crate::manager::ScriptManager;
 use crate::worker::ScriptCallError;
+use daedalus_typed::{
+    PERC_ASSESSDEFEAT, PERC_ASSESSFIGHTSOUND, PERC_ASSESSMURDER, PERC_ASSESSOTHERSDAMAGE,
+};
 use zengin_protocol::{DamageOutcome, HitEvent, SimEffect};
 
 /// Runs the single damage flow until the channel closes.
@@ -69,6 +72,15 @@ fn script_worker(script: &mut ScriptManager, event: HitEvent) -> Option<DamageOu
     if !event.is_player && hitpoints > 0 {
         script.run_damage_perception(event.target, event.shooter);
     }
+    script.broadcast_fight_perception(event.target, event.shooter, PERC_ASSESSFIGHTSOUND);
+    let reaction = if knocked_out {
+        PERC_ASSESSDEFEAT
+    } else if hitpoints <= 0 {
+        PERC_ASSESSMURDER
+    } else {
+        PERC_ASSESSOTHERSDAMAGE
+    };
+    script.broadcast_fight_perception(event.target, event.shooter, reaction);
     Some(DamageOutcome {
         target: event.target,
         shooter: event.shooter,

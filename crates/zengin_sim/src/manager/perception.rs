@@ -6,9 +6,10 @@ use std::collections::HashSet;
 use tracing::warn;
 
 use super::ScriptManager;
-use crate::state::{NpcCheckInfo, PERC_ASSESSDAMAGE, PERC_ASSESSENEMY, PERC_ASSESSPLAYER};
+use crate::state::NpcCheckInfo;
 use crate::units::to_world_units;
-use crate::{FunctionId, InstanceId};
+use crate::{FunctionId, InstanceId, ScriptOutput};
+use daedalus_typed::{PERC_ASSESSDAMAGE, PERC_ASSESSENEMY, PERC_ASSESSPLAYER};
 
 /// Scan cadence before a state calls `Npc_SetPercTime`, matching the engine
 /// constructor default of five seconds.
@@ -81,6 +82,24 @@ impl ScriptManager {
         self.call_perception(victim, attacker, None, callback);
     }
 
+    /// Broadcasts a fight perception about `victim` being hit by `attacker`
+    /// (`Npc::takeDamage` -> `sendPassivePerc`). The world delivers it to the
+    /// nearby npcs; each receiver's registered callback and perception range
+    /// decide the reaction.
+    pub fn broadcast_fight_perception(
+        &mut self,
+        victim: InstanceId,
+        attacker: InstanceId,
+        perception: i32,
+    ) {
+        self.output().send(ScriptOutput::PassivePerception {
+            source: victim,
+            other: attacker,
+            victim: Some(victim),
+            perception,
+        });
+    }
+
     /// Dispatches a passive perception broadcast by `source`
     /// (`Npc_SendPassivePerc`) to `receiver` when it has the callback
     /// registered for `perception` and the source is within its perception
@@ -105,7 +124,7 @@ impl ScriptManager {
             let Some(state) = data.npc_state(receiver) else {
                 return;
             };
-            if state.live.dead {
+            if state.live.dead || state.live.knocked_out {
                 return;
             }
             let Some(receiver_position) = state.live.position else {

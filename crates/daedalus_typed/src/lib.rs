@@ -21,6 +21,7 @@ mod item;
 mod menu;
 mod menu_item;
 mod npc;
+mod perception;
 mod registry;
 mod symbol;
 
@@ -65,6 +66,10 @@ pub use npc::{
     AIVAR_MAX, ATR_DEXTERITY, ATR_HITPOINTS, ATR_HITPOINTS_MAX, ATR_INDEX_MAX, ATR_MANA,
     ATR_MANA_MAX, ATR_REGENERATE_HP, ATR_REGENERATE_MANA, ATR_STRENGTH, HITCHANCE_MAX, MISSION_MAX,
     Npc, TALENT_1H, TALENT_2H, TALENT_UNKNOWN,
+};
+pub use perception::{
+    PERC_ASSESSDAMAGE, PERC_ASSESSDEFEAT, PERC_ASSESSENEMY, PERC_ASSESSFIGHTSOUND,
+    PERC_ASSESSMURDER, PERC_ASSESSOTHERSDAMAGE, PERC_ASSESSPLAYER,
 };
 pub use registry::{ClassKind, TypedInstance, TypedRegistry};
 pub use symbol::{SymbolDecl, SymbolKind};

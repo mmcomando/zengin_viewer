@@ -28,7 +28,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
-use daedalus_typed::TypedRegistry;
+use daedalus_typed::{PERC_ASSESSENEMY, TypedRegistry};
 use glam::Vec3;
 use serde::{Deserialize, Serialize};
 use tracing::warn;
@@ -71,17 +71,6 @@ pub struct RoutineExchange {
     /// Routine name with its original case (symbol names compare exactly).
     pub routine_name: String,
 }
-
-/// `PERC_ASSESSPLAYER` script constant, the perception whose callback
-/// (`b_assessplayer`) starts npc initiated dialogs.
-pub const PERC_ASSESSPLAYER: i32 = 1;
-
-/// `PERC_ASSESSENEMY` script constant, the perception that starts a fight.
-pub const PERC_ASSESSENEMY: i32 = 2;
-
-/// `PERC_ASSESSDAMAGE` script constant, the perception delivered to the victim
-/// of a damage event.
-pub const PERC_ASSESSDAMAGE: i32 = 8;
 
 /// Cosine of the `Npc_CanSeeNpc` ±100° view range.
 const VIEW_CONE_COS: f32 = -0.173_648_18;

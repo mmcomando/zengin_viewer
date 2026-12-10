@@ -596,8 +596,8 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
         self.npc_state_mut(npc).perception.interval = (interval > 0.0).then_some(interval);
     }
     /// Registers the script callback the engine calls when the npc perceives
-    /// `perception` (`Npc_PercEnable`). Only `PERC_ASSESSENEMY` is scanned for
-    /// now, the other ids are stored but never fired.
+    /// `perception` (`Npc_PercEnable`). The scanned ids (`PERC_ASSESSENEMY`,
+    /// `PERC_ASSESSPLAYER`) and the event/broadcast ids share this registry.
     fn npc_percenable(&mut self, npc: i32, perception: i32, function: i32) {
         let Some(npc) = self.symbol_table.instance(npc) else {
             warn!("Npc_PercEnable with invalid npc instance({npc})");
