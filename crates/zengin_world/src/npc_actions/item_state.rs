@@ -393,9 +393,8 @@ pub fn advance_item_use_animations(
         else {
             continue;
         };
-        if controller.current() != &end.what_animation {
-            continue;
-        }
+        // `expected` is the end's identity; the controller may already be on the
+        // follow-up animation when this end is consumed.
         let Some(path) = Handle::path(&end.what_animation) else {
             continue;
         };

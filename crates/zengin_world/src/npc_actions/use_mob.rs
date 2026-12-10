@@ -138,9 +138,8 @@ pub fn advance_mob_use_pose(
         let Ok((mut controller, model, overlay, entry)) = npcs.get_mut(end.who) else {
             continue;
         };
-        if controller.current() != &end.what_animation {
-            continue;
-        }
+        // The transition name is the end's identity; the controller may already
+        // be on the follow-up pose when this end is consumed.
         let Some(path) = Handle::path(&end.what_animation) else {
             continue;
         };
