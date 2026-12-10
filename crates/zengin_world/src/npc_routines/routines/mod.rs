@@ -127,12 +127,8 @@ pub fn release_npc_freepoints(
     npcs: Query<&GameNpc>,
 ) {
     let _perf = perf_debug!();
-    let mut removed_entities: Vec<Entity> = removed.read().collect();
-    if changed.is_empty() && removed_entities.is_empty() {
-        return;
-    }
     let mut instances: Vec<InstanceId> = changed.iter().map(GameNpc::instance_id).collect();
-    for entity in removed_entities.drain(..) {
+    for entity in removed.read() {
         let Ok(npc) = npcs.get(entity) else {
             continue;
         };

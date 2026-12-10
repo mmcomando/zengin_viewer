@@ -71,13 +71,14 @@ pub fn remove_actions_on_marker_removed(
 /// marker that blocks the queue.
 pub fn warn_direct_action_removal<A: Component>(
     mut removed: RemovedComponents<A>,
-    mut markers_removed: RemovedComponents<ExecutingActionMarker>,
     markers: Query<(), With<ExecutingActionMarker>>,
+    added_markers: Query<(), Added<ExecutingActionMarker>>,
 ) {
     let _perf = perf_debug!();
-    let cancelled: Vec<Entity> = markers_removed.read().collect();
     for entity in removed.read() {
-        if cancelled.contains(&entity) {
+        // A marker removed and re-added in one frame is an orderly cancel plus a
+        // fresh action, not a direct action removal.
+        if added_markers.contains(entity) {
             continue;
         }
         if markers.get(entity).is_err() {

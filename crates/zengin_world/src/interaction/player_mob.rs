@@ -382,7 +382,35 @@ pub fn advance_player_mob_release(
     )>,
 ) {
     let _perf = perf_debug!();
-    let mut ended: Vec<(Entity, String)> = Vec::new();
+    let delta = time.delta_secs();
+
+    // Timeouts run first and take priority over a same-frame end. The deferred
+    // component removal keeps an expired npc in the end pass below, so it skips
+    // anything past the timeout.
+    for (entity, npc, mob_use, mut release, mut controller, _model, _overlay, mut sequencer) in
+        &mut players
+    {
+        release.elapsed += delta;
+        if release.elapsed <= RELEASE_TIMEOUT_SECS {
+            continue;
+        }
+        warn!(
+            "Player({}) stand-up transition({:?}) timed out",
+            npc.instance_id(),
+            release.expected
+        );
+        finish_player_mob_release(
+            &mut commands,
+            entity,
+            npc,
+            mob_use,
+            &mut controller,
+            &mut sequencer,
+            &mut mobs,
+            &worker,
+        );
+    }
+
     for end in ends.read() {
         let Some(path) = Handle::path(&end.what_animation) else {
             continue;
@@ -390,54 +418,39 @@ pub fn advance_player_mob_release(
         let Some(name) = animation_name_from_path(path.path()) else {
             continue;
         };
-        ended.push((end.who, name.to_string()));
-    }
-
-    let delta = time.delta_secs();
-    for (entity, npc, mob_use, mut release, mut controller, model, overlay, mut sequencer) in
-        &mut players
-    {
-        release.elapsed += delta;
-        let timed_out = release.elapsed > RELEASE_TIMEOUT_SECS;
-        let played = release.elapsed >= release.hold
-            && release.expected.as_ref().is_some_and(|expected| {
-                ended
-                    .iter()
-                    .any(|(who, name)| *who == entity && name == expected)
-            });
-        let finished = if timed_out {
-            warn!(
-                "Player({}) stand-up transition({:?}) timed out",
-                npc.instance_id(),
-                release.expected
-            );
-            true
-        } else if played {
-            advance_release(
-                &mut release,
-                mob_use,
-                &mut controller,
-                model,
-                overlay,
-                &files,
-                &mut handles,
-                &asset_server,
-            )
-        } else {
-            false
+        let Ok((entity, npc, mob_use, mut release, mut controller, model, overlay, mut sequencer)) =
+            players.get_mut(end.who)
+        else {
+            continue;
         };
-        if finished {
-            finish_player_mob_release(
-                &mut commands,
-                entity,
-                npc,
-                mob_use,
-                &mut controller,
-                &mut sequencer,
-                &mut mobs,
-                &worker,
-            );
+        if release.elapsed > RELEASE_TIMEOUT_SECS || release.elapsed < release.hold {
+            continue;
         }
+        if release.expected.as_deref() != Some(name) {
+            continue;
+        }
+        if !advance_release(
+            &mut release,
+            mob_use,
+            &mut controller,
+            model,
+            overlay,
+            &files,
+            &mut handles,
+            &asset_server,
+        ) {
+            continue;
+        }
+        finish_player_mob_release(
+            &mut commands,
+            entity,
+            npc,
+            mob_use,
+            &mut controller,
+            &mut sequencer,
+            &mut mobs,
+            &worker,
+        );
     }
 }
 
