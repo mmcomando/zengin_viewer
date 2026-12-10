@@ -8,7 +8,6 @@ impl crate::manager::ScriptManager {
             .unwrap();
     }
 
-
     /// Binds the given instance as `self` for subsequent script calls
     pub fn set_self(&mut self, instance_index: InstanceId) {
         self.write_well_known("self", instance_index);
@@ -18,18 +17,15 @@ impl crate::manager::ScriptManager {
             .unwrap();
     }
 
-
     /// Binds the given instance as `other` for subsequent script calls
     pub fn set_other(&mut self, instance_index: InstanceId) {
         self.write_well_known("other", instance_index);
     }
 
-
     /// Clears the `other` global for subsequent script calls.
     pub fn clear_other(&mut self) {
         self.write_well_known_value("other", 0);
     }
-
 
     /// Binds the `other` global of a state hook call, clearing it when the state
     /// has no partner.
@@ -40,13 +36,11 @@ impl crate::manager::ScriptManager {
         }
     }
 
-
     /// Binds the given instance as `victim` for subsequent script calls, `None`
     /// clears it.
     pub fn set_victim(&mut self, instance_index: Option<InstanceId>) {
         self.write_well_known_value("victim", instance_index.map_or(0, InstanceId::value));
     }
-
 
     /// Writes a well known instance variable into the host symbol store, the
     /// guest export only updates its cached instance id used by
@@ -54,7 +48,6 @@ impl crate::manager::ScriptManager {
     pub fn write_well_known(&mut self, name: &str, instance_index: InstanceId) {
         self.write_well_known_value(name, instance_index.value());
     }
-
 
     fn write_well_known_value(&mut self, name: &str, value: i32) {
         let well_known = self.store.data().well_known_symbols;
@@ -74,5 +67,4 @@ impl crate::manager::ScriptManager {
             .typed
             .write_symbol(symbol as u32, 0, value);
     }
-
 }

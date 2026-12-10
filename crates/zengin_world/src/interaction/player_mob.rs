@@ -2,10 +2,10 @@
 //! attached.
 //!
 //! The attach itself is the shared npc [`UseMobAction`](super::super::npc_actions::UseMobAction),
-//! so the pose, occupancy and body state come from the npc path. Leaving the
-//! mob plays the release transition `T_<SCHEME>[_<POS>]_S<n>_2_STAND` (stepping
-//! down a state when the scheme has no direct one) and only then restores the
-//! standing idle, mirroring the `AI_UseItemToState` release.
+//! so the pose, occupancy and body state come from the npc path. Leaving a
+//! regular pose mob goes through the same `AI_UseMob(state = 0)` release as an
+//! npc. Switch-like mobs keep their use pose briefly and then play the release
+//! transition `T_<SCHEME>[_<POS>]_S<n>_2_STAND`.
 
 use avian3d::prelude::*;
 use bevy::prelude::*;
@@ -14,6 +14,7 @@ use leafwing_input_manager::prelude::ActionState;
 use crate::PlayerCharacter;
 use crate::gameplay::objects::NpcModel;
 use crate::gui::{LootClosed, LootSource};
+use crate::messages::UseMobChange;
 use crate::npc_actions::{
     ExecutingActionMarker, MobUsePose, UseMobAction, mob_animation_name, release_mob_use,
 };
@@ -27,8 +28,8 @@ use crate::{GameMob, GameNpc, MobPose, NpcMobUse};
 use dev_util::perf_debug;
 use input_core::{GameplayAction, GameplayInputMarker};
 
-/// Player is playing the stand-up transition; the mob use is released when it
-/// ends.
+/// Player is auto-ending a switch-like mob use; the mob is released when the
+/// pose transition ends.
 #[derive(Component, Debug)]
 pub struct PlayerMobRelease {
     /// Animation whose end advances the release, `None` finishes immediately.
@@ -261,29 +262,17 @@ pub fn release_stale_player_mob_use(
     }
 }
 
-/// Starts the player's stand-up when it asks to leave the mob. Movement and
-/// attack input also cancel a use that has not attached yet.
+/// Leaves the used mob through the same `AI_UseMob(state = 0)` path as an npc.
+/// Switch-like mobs keep their own transition release.
 #[allow(clippy::type_complexity)]
 pub fn stand_up_player_from_mob(
     mut commands: Commands,
     action_state: Single<&ActionState<GameplayAction>, With<GameplayInputMarker>>,
-    files: Option<Res<AnimationFiles>>,
-    mut handles: ResMut<CachedAssetHandles>,
-    asset_server: Res<AssetServer>,
     pending: Query<Entity, (With<PlayerCharacter>, With<UseMobAction>)>,
-    mut mobs: Query<(Option<&GameMob>, &mut MobPose)>,
-    worker: Res<SimPort>,
-    mut players: Query<
-        (
-            Entity,
-            &GameNpc,
-            &NpcMobUse,
-            Option<&PlayerMobRelease>,
-            Option<&mut AnimationController>,
-            Option<&mut AutoAnimSequencer>,
-            Option<&NpcModel>,
-            Option<&NpcOverlay>,
-        ),
+    mut use_mob: MessageWriter<UseMobChange>,
+    mobs: Query<(Option<&GameMob>, &MobPose)>,
+    players: Query<
+        (Entity, &GameNpc, &NpcMobUse, Option<&PlayerMobRelease>),
         With<PlayerCharacter>,
     >,
 ) {
@@ -302,59 +291,29 @@ pub fn stand_up_player_from_mob(
             commands.entity(entity).remove::<ExecutingActionMarker>();
         }
     }
+    if !(interacting || moving || attacking) {
+        return;
+    }
 
-    for (entity, npc, mob_use, release, controller, sequencer, model, overlay) in &mut players {
+    for (entity, npc, mob_use, release) in &players {
         if release.is_some() {
             continue;
         }
-        if !(interacting || moving || attacking) {
+        // Switch-like mobs keep their state and are released when their pose
+        // auto-ends.
+        let auto_end = mobs
+            .get(mob_use.mob)
+            .is_ok_and(|(mob, _)| mob.is_some_and(|mob| mob.auto_end));
+        if auto_end {
             continue;
         }
-        let (Some(mut controller), Some(mut sequencer)) = (controller, sequencer) else {
-            continue;
-        };
-        let mut release = PlayerMobRelease {
-            expected: None,
-            state: mob_use.state.max(0),
-            elapsed: 0.0,
-            hold: 0.0,
-        };
-        let finished = match (model, files.as_deref()) {
-            (Some(model), Some(files)) => advance_release(
-                &mut release,
-                mob_use,
-                &mut controller,
-                model,
-                overlay,
-                files,
-                &mut handles,
-                &asset_server,
-            ),
-            _ => true,
-        };
-        if finished {
-            finish_player_mob_release(
-                &mut commands,
-                entity,
-                npc,
-                mob_use,
-                &mut controller,
-                &mut sequencer,
-                &mut mobs,
-                &worker,
-            );
-            continue;
-        }
-        info!(
-            "Player({}) stands up from mob({}) transition({:?})",
-            npc.instance_id(),
-            mob_use.mob,
-            release.expected
-        );
-        // The stand-up replaces the entering transition, its pose must not
-        // follow afterwards.
         commands.entity(entity).remove::<MobUsePose>();
-        commands.entity(entity).insert(release);
+        use_mob.write(UseMobChange {
+            instance_id: npc.instance_id(),
+            mob_name: mob_use.scheme.clone(),
+            state: 0,
+        });
+        info!("Player({}) leaves mob({})", npc.instance_id(), mob_use.mob);
     }
 }
 
@@ -532,6 +491,7 @@ pub fn sync_player_mob_physics(
     added: Query<Entity, (With<PlayerCharacter>, Added<NpcMobUse>)>,
     mut removed: RemovedComponents<NpcMobUse>,
     mut velocities: Query<&mut LinearVelocity, With<PlayerCharacter>>,
+    mut controllers: Query<&mut AnimationController, With<PlayerCharacter>>,
 ) {
     let _perf = perf_debug!();
     for entity in &added {
@@ -542,6 +502,11 @@ pub fn sync_player_mob_physics(
     }
     for entity in removed.read() {
         commands.entity(entity).try_remove::<ColliderDisabled>();
+        // The shared mob-use release queues the standing idle but leaves root
+        // motion off; player locomotion is root-motion driven.
+        if let Ok(mut controller) = controllers.get_mut(entity) {
+            controller.set_root_motion(true);
+        }
     }
 }
 

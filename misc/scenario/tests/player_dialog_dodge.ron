@@ -1,0 +1,20 @@
+[
+    // Setup
+    ZenginFilterSpawnWithPosition(points: [(center: (0, 0, 0), radius: 10.0)]),
+    ZenginFilterNpcWithName(filters: ["biff"]),
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    ZenginSpawnNpc(name: "djg_713_biff", translation: (0.0, 0.0, -0.7), rotation: (0.0, 0.0, 0.0)),
+    ZenginSetDebugNpc(name: "hero"),
+    Wait(frame_dt: 50),
+
+    // Act
+    TestClearLogBuffer,
+    PressRelease(action: Gameplay(Interact)),
+    Wait(frame_dt: 100),
+
+    // Assert
+    TestLogExists(regex: "DebugNPC: actions Dodge"),
+    TestLogExists(regex: "DebugNPC: animation .*current=HUMANS-T_FISTPARADEJUMPB"),
+
+    ExitGame,
+]

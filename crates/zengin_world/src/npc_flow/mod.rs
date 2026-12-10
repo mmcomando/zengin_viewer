@@ -18,7 +18,7 @@ use crate::npc_actions::{
 use crate::npc_routines::RoutineEntry;
 use crate::sim_bridge::ScriptOutputFlush;
 use crate::sim_port::{NpcPortEvent, SimPort, SimRequest};
-use crate::{AnimationController, DialogUiState, GameNpc, NpcCorpseMarker, PlayerCharacter};
+use crate::{AnimationController, DialogUiState, GameNpc, NpcCorpseMarker};
 use dev_util::perf_debug;
 use zengin_protocol::ActionCommand;
 use zengin_protocol::NpcFlowCommand;
@@ -138,6 +138,9 @@ impl Plugin for NpcFlowPlugin {
     }
 }
 
+/// Spawns a flow for every near npc. The player gets one too: script actions
+/// on the hero (`AI_Dodge` during a talk, `AI_StandUp`, ...) use the same queue
+/// and action components as npc actions.
 #[allow(clippy::type_complexity)]
 fn spawn_npc_flows(
     mut registry: ResMut<NpcFlowRegistry>,
@@ -147,7 +150,6 @@ fn spawn_npc_flows(
         (
             Added<AnimationController>,
             Without<ChildOf>,
-            Without<PlayerCharacter>,
             Without<NpcCorpseMarker>,
         ),
     >,

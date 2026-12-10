@@ -20,6 +20,9 @@ const COLLISION_MARGIN: f32 = 0.3;
 /// Smallest distance of the camera from the look-at point, keeps the camera
 /// from ending up inside the viewed character when a shot is squeezed.
 const MIN_DISTANCE: f32 = 0.5;
+/// Character movement that invalidates the cached shot frames. Scripted actions
+/// (the jump-back in `zs_talk`) move a character after the dialog opened.
+const REBUILD_DISTANCE: f32 = 0.15;
 
 /// Camera position and look-at point of a dialog shot.
 #[derive(Clone, Copy, Debug)]
@@ -51,13 +54,15 @@ const ALL_SHOTS: [DialogShot; SHOT_COUNT] = [
 const SHOT_LIMIT: u32 = 2;
 
 /// Shots cached for the current dialog, indexed by `[viewed_is_player][shot]`.
-/// The character transforms are assumed to stay put for the whole dialog, so
-/// the (camera position, look-at point) pairs are computed only on open.
+/// The character transforms are cached with the frames; when a scripted action
+/// moves a character the frames are recomputed for the current shot.
 #[derive(Resource)]
 pub struct DialogCameraShots {
     frames: [[Option<DialogShotPose>; SHOT_COUNT]; 2],
     /// Npc the cached frames were built for
     npc: Option<Entity>,
+    /// Character positions the cached frames were built from
+    built_positions: Option<(Vec3, Vec3)>,
     /// Whether the camera system already saw the dialog open
     was_open: bool,
     /// Shot picking randomness, seeded per dialog so replays stay deterministic
@@ -66,6 +71,10 @@ pub struct DialogCameraShots {
     shot_counter: u32,
     /// Line/option serial the applied shot was picked for
     applied_serial: Option<u64>,
+    /// Shot currently applied, re-used when the frames are rebuilt
+    applied_shot: Option<DialogShot>,
+    /// Shot to apply once after rebuilding the frames
+    reapply_shot: Option<DialogShot>,
 }
 
 impl Default for DialogCameraShots {
@@ -73,12 +82,15 @@ impl Default for DialogCameraShots {
         Self {
             frames: [[None; SHOT_COUNT]; 2],
             npc: None,
+            built_positions: None,
             was_open: false,
             // Replaced with a per-dialog seed on open
             rng: Mt::new(0),
             previous_shot: DialogShot::Full,
             shot_counter: 0,
             applied_serial: None,
+            applied_shot: None,
+            reapply_shot: None,
         }
     }
 }
@@ -105,7 +117,8 @@ pub fn aim_dialog_camera(
     };
 
     // The dialog open handler turns the characters to face each other before
-    // this system runs, so the positions are final for the whole dialog.
+    // this system runs. Scripted actions can still move them, so the frames are
+    // rebuilt once a character moved noticeably.
     if !shots.was_open || shots.npc != Some(npc) {
         let seed = dialog_seed(&dialog_ui);
         rebuild(
@@ -117,6 +130,17 @@ pub fn aim_dialog_camera(
             &spatial_query,
         );
         shots.was_open = true;
+    } else if shots.built_positions.is_some_and(|(npc_pos, player_pos)| {
+        npc_pos.distance_squared(npc_tr.translation()) > REBUILD_DISTANCE * REBUILD_DISTANCE
+            || player_pos.distance_squared(player_tr.translation())
+                > REBUILD_DISTANCE * REBUILD_DISTANCE
+    }) {
+        refresh_frames(
+            &mut shots,
+            npc_tr.translation(),
+            player_tr.translation(),
+            &spatial_query,
+        );
     }
 
     let viewed_is_player = dialog_ui
@@ -128,7 +152,11 @@ pub fn aim_dialog_camera(
     }
     shots.applied_serial = Some(serial);
 
-    let shot = shots.pick_shot(viewed_is_player);
+    let shot = match shots.reapply_shot.take() {
+        Some(shot) => shot,
+        None => shots.pick_shot(viewed_is_player),
+    };
+    shots.applied_shot = Some(shot);
     let Some(pose) = shots.frames[usize::from(viewed_is_player)][shot as usize] else {
         return;
     };
@@ -154,10 +182,27 @@ fn rebuild(
 ) {
     shots.frames = build_frames(npc_pos, player_pos, spatial_query);
     shots.npc = Some(npc);
+    shots.built_positions = Some((npc_pos, player_pos));
     shots.rng = Mt::new(seed);
     shots.previous_shot = DialogShot::Full;
     shots.shot_counter = 0;
     shots.applied_serial = None;
+    shots.applied_shot = None;
+    shots.reapply_shot = None;
+}
+
+/// Recomputes the shot frames for moved characters, keeping the shot progression
+/// and re-applying the shot that is currently on screen.
+fn refresh_frames(
+    shots: &mut DialogCameraShots,
+    npc_pos: Vec3,
+    player_pos: Vec3,
+    spatial_query: &SpatialQuery,
+) {
+    shots.frames = build_frames(npc_pos, player_pos, spatial_query);
+    shots.built_positions = Some((npc_pos, player_pos));
+    shots.applied_serial = None;
+    shots.reapply_shot = shots.applied_shot;
 }
 
 /// Builds all shots for both speaker directions, shortening every camera

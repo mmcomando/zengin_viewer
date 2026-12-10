@@ -1228,10 +1228,13 @@ impl TypedRegistry {
     /// Reads the object record word at `byte_offset`.
     #[must_use]
     pub fn read_instance_word(&self, instance: u32, byte_offset: u32) -> i32 {
-        let Some(instance) = self.resolve_object(instance) else {
-            println!("error: read of instance({instance}) without a value slot");
+        let Some(resolved) = self.resolve_object(instance) else {
+            if instance != 0 {
+                println!("error: read of instance({instance}) without a value slot");
+            }
             return -1;
         };
+        let instance = resolved;
         let Some(object) = self.objects.get(instance) else {
             return -1;
         };
@@ -1255,10 +1258,13 @@ impl TypedRegistry {
 
     /// Writes the object record word at `byte_offset`.
     pub fn write_instance_word(&mut self, instance: u32, byte_offset: u32, value: i32) {
-        let Some(instance) = self.resolve_object(instance) else {
-            println!("error: write of instance({instance}) without a value slot");
+        let Some(resolved) = self.resolve_object(instance) else {
+            if instance != 0 {
+                println!("error: write of instance({instance}) without a value slot");
+            }
             return;
         };
+        let instance = resolved;
         let uses_reference = self
             .objects
             .get(instance)
@@ -1273,10 +1279,13 @@ impl TypedRegistry {
     /// Reads a class member of an object.
     #[must_use]
     pub fn read_member(&self, instance: u32, member: u32, element: u32) -> i32 {
-        let Some(instance) = self.resolve_object(instance) else {
-            println!("error: read of instance({instance}) without a value slot");
+        let Some(resolved) = self.resolve_object(instance) else {
+            if instance != 0 {
+                println!("error: read of instance({instance}) without a value slot");
+            }
             return -1;
         };
+        let instance = resolved;
         let Some(object) = self.objects.get(instance) else {
             return -1;
         };
@@ -1313,10 +1322,13 @@ impl TypedRegistry {
 
     /// Writes a class member of an object.
     pub fn write_member(&mut self, instance: u32, member: u32, element: u32, value: i32) {
-        let Some(instance) = self.resolve_object(instance) else {
-            println!("error: write of instance({instance}) without a value slot");
+        let Some(resolved) = self.resolve_object(instance) else {
+            if instance != 0 {
+                println!("error: write of instance({instance}) without a value slot");
+            }
             return;
         };
+        let instance = resolved;
         let Some(source) = self.objects.get(instance).map(|object| object.source) else {
             return;
         };

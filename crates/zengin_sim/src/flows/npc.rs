@@ -542,6 +542,11 @@ impl NpcFlow {
         let state = context
             .worker()
             .submit(move |script| {
+                // The player flow only carries script actions; its
+                // `start_aistate` is the hero's idle state, not a routine.
+                if Some(instance) == script.player_instance() {
+                    return None;
+                }
                 if script
                     .npc_state(instance)
                     .is_some_and(|npc| npc.live.dead || npc.live.knocked_out)

@@ -9,6 +9,7 @@ use leafwing_input_manager::prelude::ActionState;
 use crate::PlayerCharacter;
 use crate::gameplay::camera::{CameraResource, CurrentCamera};
 use crate::gui::WorldInputViews;
+use crate::npc_actions::ExecutingActionMarker;
 use crate::{NpcMobUse, NpcWeaponMode, Selection, WeaponMode};
 use input_core::{GameplayAction, GameplayInputMarker};
 
@@ -36,6 +37,7 @@ pub fn send_desired_animations(
             &GlobalTransform,
             &AnimationController,
             Option<&NpcMobUse>,
+            Option<&ExecutingActionMarker>,
         ),
         (With<PlayerCharacter>, With<AutoAnimSequencer>),
     >,
@@ -46,12 +48,20 @@ pub fn send_desired_animations(
     mut writer: MessageWriter<SetDesiredAnimation>,
 ) {
     let _perf = perf_debug!();
-    let Ok((entity, weapon_mode, player_tr, controller, mob_use)) = players.single() else {
+    let Ok((entity, weapon_mode, player_tr, controller, mob_use, executing_action)) =
+        players.single()
+    else {
         return;
     };
     // The mob pose is queued directly by the shared npc `UseMobAction`; the
     // player's input driven animation must not override it.
     if mob_use.is_some() {
+        return;
+    }
+    // A script action (`AI_Dodge` during a talk, `AI_StandUp`, ...) owns the
+    // animation; forcing the stand would cut it immediately while a menu or
+    // dialog disables world input.
+    if executing_action.is_some() {
         return;
     }
 
