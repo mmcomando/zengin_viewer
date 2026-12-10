@@ -45,10 +45,6 @@ const ARROW_SPEED: f32 = 30.0;
 const BOW_HEIGHT: f32 = 0.9;
 /// Seconds after which an arrow that hit nothing despawns.
 const ARROW_LIFETIME: f32 = 10.0;
-/// Contacts hit before the arrow travels this far are ignored: at spawn the
-/// arrow is inside the shooter's own hit volume, this filters such
-/// self-contact out and lets the arrow keep flying.
-const ARROW_MIN_HIT_DISTANCE: f32 = 0.2;
 
 /// An arrow about to be spawned by the bow attack of the given shooter.
 #[derive(Message)]
@@ -150,7 +146,6 @@ fn spawn_shot(
         weapon,
         shooter,
         spawned_at: time.elapsed_secs(),
-        spawn_origin: origin,
     };
     let entity = spawn_arrow(commands, arrow, direction, transform);
 
@@ -207,7 +202,7 @@ fn spawn_arrow(
 #[allow(clippy::too_many_arguments)]
 fn arrow_hits(
     mut contacts: MessageReader<CollisionStart>,
-    arrows: Query<(&Arrow, &GlobalTransform)>,
+    arrows: Query<&Arrow>,
     hit_colliders: Query<&HitColliderOwner>,
     mut npcs: Query<NpcHitQueryData>,
     port: Res<SimPort>,
@@ -222,7 +217,7 @@ fn arrow_hits(
         } else {
             continue;
         };
-        let Ok((arrow, arrow_tr)) = arrows.get(arrow_entity) else {
+        let Ok(arrow) = arrows.get(arrow_entity) else {
             continue;
         };
         // The npc hit collider is a child entity, resolve it to the npc.
@@ -234,7 +229,7 @@ fn arrow_hits(
         };
         // Right after spawn the arrow overlaps the shooter's own hit volume,
         // ignore that contact instead of counting it as a hit.
-        if arrow_tr.translation().distance(arrow.spawn_origin) < ARROW_MIN_HIT_DISTANCE {
+        if npc.instance_id() == arrow.shooter {
             continue;
         }
         port.send(SimRequest::ForwardDamage(HitEvent {

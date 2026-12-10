@@ -140,9 +140,6 @@ pub struct Arrow {
     pub weapon: InstanceId,
     pub shooter: InstanceId,
     pub spawned_at: f32,
-    /// Shot origin, contacts hit before the arrow travels `ARROW_MIN_HIT_DISTANCE`
-    /// are ignored (the shooter's own hit volume).
-    pub spawn_origin: Vec3,
 }
 //
 // #[cfg(test)]
