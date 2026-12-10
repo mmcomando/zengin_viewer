@@ -60,7 +60,7 @@ impl WeaponKind {
 /// Weapon mode of an npc, drives the idle animation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum WeaponMode {
-    /// No weapon drawn (fists or sheathed).
+    /// Fists drawn (unarmed fight mode).
     Fists,
     /// Melee weapon drawn.
     Melee,

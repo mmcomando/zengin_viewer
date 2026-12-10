@@ -93,7 +93,8 @@ pub struct NpcEquipmentState {
     pub ranged: Option<ItemObjectId>,
     /// Armor equipped (`EquipItem` with an `itar_*` item).
     pub armor: Option<ItemObjectId>,
-    /// Weapon mode (`Npc_SetToFightMode`/`SetToFistMode`/weapon AI).
+    /// Weapon mode (`Npc_SetToFightMode`/`SetToFistMode`/weapon AI), `None`
+    /// when no fight mode is active (weapon sheathed).
     pub weapon_mode: Option<WeaponMode>,
     /// Last non-fist weapon mode drawn, `None` when no weapon was drawn yet.
     pub last_weapon: Option<WeaponMode>,
@@ -108,12 +109,19 @@ impl NpcEquipmentState {
         self.weapon_mode = Some(mode);
     }
 
-    /// Unequips both weapon slots and sheathes to fists (`AI_UnEquipWeapons`
-    /// semantics). The items stay in the inventory and armor is untouched.
+    /// Clears the weapon mode to the sheathed state (`AI_RemoveWeapon`
+    /// semantics). The equipped items stay in the inventory.
+    pub fn sheathe_weapon(&mut self) {
+        self.weapon_mode = None;
+    }
+
+    /// Unequips both weapon slots and leaves no active fight mode
+    /// (`AI_UnEquipWeapons` semantics). The items stay in the inventory and
+    /// armor is untouched.
     pub fn unequip_weapons(&mut self) {
         self.melee = None;
         self.ranged = None;
-        self.set_weapon_mode(WeaponMode::Fists);
+        self.sheathe_weapon();
     }
 
     /// Weapon mode to draw next: the last drawn weapon when it is still
@@ -364,6 +372,6 @@ mod tests {
         assert_eq!(equipment.melee, None);
         assert_eq!(equipment.ranged, None);
         assert_eq!(equipment.armor, ItemObjectId::new(InstanceId::FIRST + 3));
-        assert_eq!(equipment.weapon_mode, Some(WeaponMode::Fists));
+        assert_eq!(equipment.weapon_mode, None);
     }
 }

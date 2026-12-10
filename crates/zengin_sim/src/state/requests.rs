@@ -9,6 +9,15 @@ impl ImportCallState {
         self.npc_state_mut(npc).equipment.set_weapon_mode(mode);
     }
 
+    /// Clears the drawn weapon mode of an npc (`AI_RemoveWeapon`), ignored when
+    /// the id is not an npc.
+    pub fn sheathe_weapon(&mut self, npc: i32) {
+        let Some(npc) = self.symbol_table.instance(npc) else {
+            return;
+        };
+        self.npc_state_mut(npc).equipment.sheathe_weapon();
+    }
+
     /// Queues an overlay apply or remove for an npc.
     pub fn set_overlay_request(&mut self, npc: i32, request: OverlayRequest) {
         let Some(npc) = self.symbol_table.instance(npc) else {

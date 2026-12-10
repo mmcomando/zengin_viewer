@@ -30,10 +30,11 @@ pub use held_items::{update_npc_item_use_items, update_npc_mob_use_items};
 #[derive(Debug, Clone, Copy, Component)]
 pub struct NpcWeaponMode(pub WeaponMode);
 
-/// Switches the idle animation of an npc when its weapon mode changes (drawn
-/// melee uses the armed idle `S_1H`, otherwise the scheme standing idle). Also
-/// applies once when the visual (animation controller) appears. The player is
-/// excluded: its idle is handled by the human animation sequencer.
+/// Switches the idle animation of an npc when its weapon mode changes or is
+/// cleared (sheathed). Drawn melee uses the armed idle `S_1H`, otherwise the
+/// scheme standing idle. Also applies once when the visual (animation
+/// controller) appears. The player is excluded: its idle is handled by the
+/// human animation sequencer.
 #[allow(clippy::type_complexity)]
 pub fn apply_weapon_mode(
     files: Res<AnimationFiles>,
@@ -43,36 +44,78 @@ pub fn apply_weapon_mode(
         (
             &NpcModel,
             Option<&NpcOverlay>,
-            &NpcWeaponMode,
+            Option<Ref<NpcWeaponMode>>,
             &mut AnimationController,
         ),
-        (
-            Or<(Changed<NpcWeaponMode>, Added<AnimationController>)>,
-            Without<PlayerCharacter>,
-        ),
+        Without<PlayerCharacter>,
     >,
+    mut removed: RemovedComponents<NpcWeaponMode>,
 ) {
     let _perf = perf_debug!();
     for (model, overlay, weapon_mode, mut controller) in &mut npcs {
-        let Some(scheme) = model.animation_scheme.as_deref() else {
+        let changed = weapon_mode.as_ref().is_some_and(|mode| mode.is_changed());
+        if !changed && !controller.is_added() {
             continue;
-        };
-        let animation = match weapon_mode.0 {
-            WeaponMode::Melee => armed_idle(model, overlay, &files, "S_1H"),
-            // Approximation: both ranged kinds use the bow idle, a per-kind
-            // scheme choice needs the weapon kind, not only the mode
-            WeaponMode::Ranged => armed_idle(model, overlay, &files, "S_BOW"),
-            WeaponMode::Fists => model.stand_animation.clone(),
-        };
-        // No resolved standing idle, keep the current animation
-        let Some(animation) = animation else {
-            continue;
-        };
-        let overlay = overlay.and_then(|overlay| overlay.0.as_deref());
-        let scheme = choose_animation_scheme(scheme, overlay, &animation, &files.0);
-        let path = get_animation_path(scheme, &animation);
-        controller.queue_next(handles.get_animation_handle(&asset_server, &path), true);
+        }
+        apply_weapon_mode_idle(
+            model,
+            overlay,
+            weapon_mode.as_ref().map(|mode| mode.0),
+            &mut controller,
+            &files,
+            &mut handles,
+            &asset_server,
+        );
     }
+    for entity in removed.read() {
+        let Ok((model, overlay, weapon_mode, mut controller)) = npcs.get_mut(entity) else {
+            continue;
+        };
+        // Re-inserted in the same frame, the changed pass above already ran.
+        if weapon_mode.is_some() {
+            continue;
+        }
+        apply_weapon_mode_idle(
+            model,
+            overlay,
+            None,
+            &mut controller,
+            &files,
+            &mut handles,
+            &asset_server,
+        );
+    }
+}
+
+/// Queues the idle animation matching the npc weapon mode, the standing idle
+/// when no fight mode is active.
+fn apply_weapon_mode_idle(
+    model: &NpcModel,
+    overlay: Option<&NpcOverlay>,
+    weapon_mode: Option<WeaponMode>,
+    controller: &mut AnimationController,
+    files: &AnimationFiles,
+    handles: &mut CachedAssetHandles,
+    asset_server: &AssetServer,
+) {
+    let Some(scheme) = model.animation_scheme.as_deref() else {
+        return;
+    };
+    let animation = match weapon_mode.unwrap_or(WeaponMode::Fists) {
+        WeaponMode::Melee => armed_idle(model, overlay, files, "S_1H"),
+        // Approximation: both ranged kinds use the bow idle, a per-kind
+        // scheme choice needs the weapon kind, not only the mode
+        WeaponMode::Ranged => armed_idle(model, overlay, files, "S_BOW"),
+        WeaponMode::Fists => model.stand_animation.clone(),
+    };
+    // No resolved standing idle, keep the current animation
+    let Some(animation) = animation else {
+        return;
+    };
+    let overlay = overlay.and_then(|overlay| overlay.0.as_deref());
+    let scheme = choose_animation_scheme(scheme, overlay, &animation, &files.0);
+    let path = get_animation_path(scheme, &animation);
+    controller.queue_next(handles.get_animation_handle(asset_server, &path), true);
 }
 
 /// Armed idle for the scheme when the archive has it (`S_1H`, `S_BOW`), the

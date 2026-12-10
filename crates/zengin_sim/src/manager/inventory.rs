@@ -117,14 +117,11 @@ impl super::ScriptManager {
         self.draw_weapon(npc, false);
     }
 
-    /// Sheathes the drawn weapon back to its stowed position
-    /// (`Npc_SetToFistMode`/`AI_RemoveWeapon` semantics). The weapon stays
-    /// equipped.
+    /// Sheathes the drawn weapon (`AI_RemoveWeapon` semantics), leaving no
+    /// active fight mode. The weapon stays equipped.
     #[allow(dead_code)] // used by the draw/sheathe weapon inputs
     pub fn sheathe_weapon(&mut self, npc: InstanceId) {
-        self.npc_state_mut(npc)
-            .equipment
-            .set_weapon_mode(WeaponMode::Fists);
+        self.npc_state_mut(npc).equipment.sheathe_weapon();
     }
 
     /// Unequips the npc's weapon of the given kind, sheathing it when it was
@@ -143,9 +140,7 @@ impl super::ScriptManager {
             }
         };
         if drawn_kind_matches {
-            self.npc_state_mut(npc)
-                .equipment
-                .set_weapon_mode(WeaponMode::Fists);
+            self.sheathe_weapon(npc);
         }
     }
 

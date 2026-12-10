@@ -248,7 +248,7 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
     fake_impl!(ai_dropitem(_0, _1));
     fake_impl!(ai_drawweapon(_0));
     fn ai_removeweapon(&mut self, npc: i32) {
-        self.set_weapon_mode(npc, WeaponMode::Fists);
+        self.sheathe_weapon(npc);
     }
     /// Opens the npc's dialog through the dialog systems, `other` is the talk
     /// partner bound by the calling script state.
