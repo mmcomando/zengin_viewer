@@ -1,0 +1,42 @@
+[
+    // Setup
+    ZenginFilterSpawnWithPosition(points: [(center: (0, 0, 0), radius: 10.0)]),
+    ZenginFilterNpcWithName(filters: ["biff"]),
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    ZenginSetPlayerAttribute(attribute: "strength", value: 2000),
+    ZenginSetPlayerFightSkill(talent: 1, value: 100),
+    ZenginEquipWeapon(item: "itmw_1h_mil_sword"),
+    ZenginSpawnNpc(name: "djg_713_biff", translation: (0.0, 0.0, -3.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSetDebugNpc(name: "hero", log_position: true),
+    Wait(frame_dt: 50),
+
+    // One swing knocks the victim out; the released key does not start the
+    // finishing move.
+    TestClearLogBuffer,
+    PressRelease(action: Gameplay(DealDamage)),
+    Wait(frame_dt: 80),
+
+    // Start the finishing move and hit the player while it runs, then again
+    // after the first hit reaction resumed the finisher.
+    Press(action: Gameplay(DealDamage)),
+    Wait(frame_dt: 30),
+    ZenginDamagePlayer,
+    Wait(frame_dt: 60),
+    ZenginDamagePlayer,
+    Wait(frame_dt: 80),
+    Release(action: Gameplay(DealDamage)),
+    Wait(frame_dt: 120),
+    Axis(action: Gameplay(Move), value: (0.0, 1.0)),
+    Wait(frame_dt: 60),
+    Axis(action: Gameplay(Move), value: (0.0, 0.0)),
+    Wait(frame_dt: 60),
+
+    // Assert: the finisher ran, the player was hit during it, and it regained
+    // control afterwards.
+    TestLogExists(regex: "current=HUMANS-T_1HSFINISH"),
+    TestLogExists(regex: "current=HUMANS-T_GOTHIT"),
+    TestLogExists(regex: "DebugNPC: health .*hitpoints now 1"),
+    TestLogExists(regex: "DebugNPC: state position=\\(-?[0-9]+\\.[0-9]+, -?[0-9]+\\.[0-9]+, -[2-9]\\.[0-9]+\\)"),
+
+    ExitGame,
+]
