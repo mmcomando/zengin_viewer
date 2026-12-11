@@ -1,0 +1,19 @@
+[
+    // Setup
+    ZenginFilterSpawnWithPosition(points: [(center: (-32.1, 7.6, 82.6), radius: 3.0)]),
+    SetCameraLocation(translation: (-32.1, 7.6, 82.6), rotation: (-30.0, -160, 0.0)),
+    IncludeScenario(path: "/common/new_world"),
+    ZenginSpawnNpc(name: "mil_315_kasernenwache", translation: (-32.1, 7.6, 85.0), rotation: (0.0, 180.0, 0.0)),
+    ZenginSetDebugNpc(name: "kasernenwache"),
+    ZenginSpawnPlayerCharacter(translation: (-32.1, 7.6, 82.6), rotation: (0.0, 0.0, 0.0)),
+    PressRelease(action: Editor(ToggleEditorMode)),
+    TestClearLogBuffer,
+
+    // Act
+    Wait(frame_dt: 450),
+
+    // Assert
+    TestLogExists(regex: "DebugNPC: actions Attack\\(target="),
+
+    ExitGame,
+]

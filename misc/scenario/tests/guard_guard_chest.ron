@@ -1,0 +1,39 @@
+[
+    // Setup
+    ZenginFilterSpawnWithPosition(points: [(center: (-68, 7, -56), radius: 8.0)]),
+    SetCameraLocation(translation: (-71, 6, -56), rotation: (-6, -76, 0)),
+    IncludeScenario(path: "/common/new_world"),
+    ZenginSetDebugNpc(name: "mil_325_miliz"),
+    ZenginSpawnPlayerCharacter(translation: (-73, 6, -55), rotation: (-6, -76, 0)),
+    PressRelease(action: Editor(ToggleEditorMode)),
+    TestClearLogBuffer,
+
+    // Act
+    Axis(action: Gameplay(Move), value: (0.0, 1.0)),
+    Wait(frame_dt: 40),
+    Axis(action: Gameplay(Move), value: (0.0, 0.0)),
+    PressRelease(action: Shared(SkipDialog)),
+    PressRelease(action: Shared(SkipDialog)),
+    PressRelease(action: Gui(Down)),
+    PressRelease(action: Gui(Confirm)),
+
+    // Act
+    Axis(action: Gameplay(Move), value: (0.0, 1.0)),
+    Wait(frame_dt: 40),
+    Axis(action: Gameplay(Move), value: (0.0, 0.0)),
+    PressRelease(action: Shared(SkipDialog)),
+    PressRelease(action: Shared(SkipDialog)),
+    PressRelease(action: Gui(Down)),
+    PressRelease(action: Gui(Confirm)),
+
+    // Act
+    Axis(action: Gameplay(Move), value: (0.0, 1.0)),
+    Wait(frame_dt: 40),
+    Axis(action: Gameplay(Move), value: (0.0, 0.0)),
+    Wait(frame_dt: 120),
+
+    // Assert
+    TestLogExists(regex: "DebugNPC: actions Attack\\(target="),
+
+    ExitGame,
+]

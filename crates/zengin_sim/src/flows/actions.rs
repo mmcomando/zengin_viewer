@@ -199,6 +199,14 @@ impl ActionQueue {
         self.actions.clear();
     }
 
+    /// Keeps only queued `AI_StartState` requests. Used when a dialog opens:
+    /// movement stops, but a state the dialog's own info asked for (a
+    /// `b_attack` hand-off) still has to run.
+    pub fn retain_start_states(&mut self) {
+        self.actions
+            .retain(|action| matches!(action, QueuedAction::StartState { .. }));
+    }
+
     fn push_back(&mut self, action: QueuedAction) -> bool {
         if self.actions.len() >= MAX_QUEUED_ACTIONS {
             return false;

@@ -40,6 +40,7 @@ pub async fn npc_flow(
         awaiting_flush: None,
         next_flush: 0,
         attack_after_flush: None,
+        resume_routine: false,
         activated: false,
         last_now,
     }
@@ -72,6 +73,10 @@ struct NpcFlow {
     awaiting_flush: Option<u64>,
     next_flush: u64,
     attack_after_flush: Option<InstanceId>,
+    /// An AI state ended; resume the scheduled routine once its pending
+    /// actions are drained. A queued AI state start (e.g. the `zs_attack` of
+    /// `b_attack`) has to win over that resumption.
+    resume_routine: bool,
     activated: bool,
     last_now: f64,
 }
@@ -81,6 +86,16 @@ impl NpcFlow {
         loop {
             self.accumulate_state_time(context);
             self.pump_actions(context).await?;
+
+            if self.resume_routine
+                && self.running.is_none()
+                && self.awaiting_flush.is_none()
+                && !self.busy()
+            {
+                self.resume_routine = false;
+                self.reconcile_entry(context).await?;
+                continue;
+            }
 
             if self.running.is_none()
                 && self.entry.is_none()
@@ -180,7 +195,11 @@ impl NpcFlow {
             NpcEvent::Talk(talking) => {
                 self.talking = talking;
                 if talking {
-                    self.clear_actions(context);
+                    // Stop movement, but keep a state start the dialog's own
+                    // info queued (`b_attack` -> `zs_attack`): clearing it here
+                    // makes the npc resume its routine and re-open the dialog.
+                    self.queue.retain_start_states();
+                    self.cancel_executing(context);
                 } else {
                     self.reconcile_entry(context).await?;
                 }
@@ -624,8 +643,11 @@ impl NpcFlow {
             let ai_state = running.ai_state;
             self.end_current(context).await?;
             if ai_state {
-                // The AI state returned control, resume the scheduled routine.
-                self.reconcile_entry(context).await?;
+                // The routine resumes after the flush, unless the state end
+                // queued a new AI state start (`b_attack`). Starting the
+                // routine here would queue its walk action ahead of that
+                // pending start and carry the npc out of the fight.
+                self.resume_routine = true;
             }
             return Ok(());
         }
