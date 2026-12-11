@@ -6,7 +6,7 @@ use zengin_protocol::{InstanceId, JournalSection, JournalStatus};
 use zengin_sim::manager::{ScriptManager, TALENT_PICKLOCK};
 
 /// Hardcoded test items granted by [`grant_test_items`]: one weapon of each
-/// kind, ammo, gold and a few extras worth testing with.
+/// kind, ammo, potions, the map, gold, and the items crafting mobs require.
 const TEST_ITEMS: &[(&str, i32)] = &[
     ("ITMW_1H_MIL_SWORD", 1),
     ("ITMW_2H_SLD_SWORD", 1),
@@ -21,12 +21,27 @@ const TEST_ITEMS: &[(&str, i32)] = &[
     ("ITAR_XARDAS", 1),
     ("ITPO_HEALTH_01", 5),
     ("ITPO_MANA_01", 5),
+    ("ITPO_PERM_STR", 1),
     ("ITRI_STR_01", 1),
     ("ITAM_HP_01", 1),
+    ("ITWR_MAP_NEWWORLD", 1),
     ("ITKE_LOCKPICK", 10),
     ("ITKE_KEY_01", 1),
     ("ItKe_Storage", 1),
     ("ITMISWORDRAW", 1),
+    ("ITMISWORDBLADE", 1),
+    ("ITMISWORDRAWHOT", 1),
+    ("ITMISWORDBLADEHOT", 1),
+    ("ITMI_HAMMER", 1),
+    ("ITMI_SAW", 1),
+    ("ITMI_PAN", 1),
+    ("ITMI_SCOOP", 1),
+    ("ITMI_STOMPER", 1),
+    ("ITMI_FLASK", 1),
+    ("ITMI_RUNEBLANK", 1),
+    ("ITFOMUTTONRAW", 1),
+    ("ITKE_PORTALTEMPELWALKTHROUGH_ADDON", 1),
+    ("ITMI_PORTALRING_ADDON", 1),
 ];
 
 /// Hardcoded journal topics seeded by [`seed_test_journal`], with the sections,
