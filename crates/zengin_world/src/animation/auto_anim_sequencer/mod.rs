@@ -73,6 +73,8 @@ impl Plugin for AutoAnimSequencerPlugin {
                 apply_desired_animations,
                 apply_forced_change,
                 advance_on_animation_ends,
+                apply_weapon_mode_change,
+                apply_weapon_sheathe,
                 player_melee_combo,
                 update_model_facing,
             )
@@ -259,6 +261,162 @@ fn apply_forced_change(
             interrupt,
         );
     }
+}
+
+/// Re-drives the desired locomotion animation of an entity when its weapon
+/// mode changes, so a drawn weapon is reached through the animation graph
+/// (playing the draw transition, e.g. `T_RUN_2_1H` -> `S_1H` ->
+/// `T_1H_2_1HRUN`) instead of cutting straight to the armed idle. Only entities
+/// whose animation is sequencer driven (`desired` is set) are handled; passive
+/// entities and the initial idle are covered by `apply_weapon_mode`.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn apply_weapon_mode_change(
+    graph: Option<Res<AnimationGraph>>,
+    asset_server: Res<AssetServer>,
+    mut handles: ResMut<CachedAssetHandles>,
+    mut sequencers: Query<
+        (
+            &AutoAnimSequencer,
+            &mut AnimationController,
+            &NpcModel,
+            Option<&NpcWeaponMode>,
+            Option<&NpcTalentOverlay>,
+            Option<&NpcEquippedWeapon>,
+        ),
+        Or<(Changed<NpcWeaponMode>, Added<AnimationController>)>,
+    >,
+) {
+    let _perf = perf_debug!();
+    let Some(graph) = graph else {
+        return;
+    };
+    let graph = graph.into_inner();
+    for (seq, mut controller, model, weapon_mode, talent_overlay, equipped) in &mut sequencers {
+        redrive_desired_animation(
+            graph,
+            &asset_server,
+            &mut handles,
+            seq,
+            &mut controller,
+            model,
+            weapon_mode,
+            talent_overlay,
+            equipped,
+        );
+    }
+}
+
+/// Re-drives the desired locomotion animation when a weapon mode is cleared
+/// (sheathed). The unarmed idle has no transition path back from the armed one,
+/// so this snaps to it; a still armed entity is left to
+/// [`apply_weapon_mode_change`].
+#[allow(clippy::too_many_arguments)]
+fn apply_weapon_sheathe(
+    graph: Option<Res<AnimationGraph>>,
+    asset_server: Res<AssetServer>,
+    mut handles: ResMut<CachedAssetHandles>,
+    mut removed: RemovedComponents<NpcWeaponMode>,
+    mut sequencers: Query<(
+        &AutoAnimSequencer,
+        &mut AnimationController,
+        &NpcModel,
+        Option<&NpcWeaponMode>,
+        Option<&NpcTalentOverlay>,
+        Option<&NpcEquippedWeapon>,
+    )>,
+) {
+    let _perf = perf_debug!();
+    let Some(graph) = graph else {
+        return;
+    };
+    let graph = graph.into_inner();
+    for entity in removed.read() {
+        let Ok((seq, mut controller, model, weapon_mode, talent_overlay, equipped)) =
+            sequencers.get_mut(entity)
+        else {
+            continue;
+        };
+        // Re-inserted in the same frame, the change pass already handled it.
+        if weapon_mode.is_some() {
+            continue;
+        }
+        redrive_desired_animation(
+            graph,
+            &asset_server,
+            &mut handles,
+            seq,
+            &mut controller,
+            model,
+            None,
+            talent_overlay,
+            equipped,
+        );
+    }
+}
+
+/// Walks the graph from the current animation towards the sequencer's desired
+/// locomotion animation, queueing the next hop immediately. Falls back to
+/// cutting directly to the desired animation when the graph has no path (the
+/// sheathe case).
+#[allow(clippy::too_many_arguments)]
+fn redrive_desired_animation(
+    graph: &AnimationGraph,
+    asset_server: &AssetServer,
+    handles: &mut CachedAssetHandles,
+    seq: &AutoAnimSequencer,
+    controller: &mut AnimationController,
+    model: &NpcModel,
+    weapon_mode: Option<&NpcWeaponMode>,
+    talent_overlay: Option<&NpcTalentOverlay>,
+    equipped: Option<&NpcEquippedWeapon>,
+) {
+    let Some(desired) = seq.desired else {
+        return;
+    };
+    if !is_locomotion_animation(desired) {
+        return;
+    }
+    let scheme = animation_scheme(model);
+    let melee_class = equipped.and_then(NpcEquippedWeapon::melee_class);
+    let Some(desired_index) = resolve_animation(
+        graph,
+        scheme,
+        talent_overlay,
+        desired,
+        weapon_mode,
+        melee_class,
+    ) else {
+        return;
+    };
+    let next = match animation_index(graph, controller.current()) {
+        Some(current) if current == desired_index => return,
+        Some(current) => graph
+            .next_animation(current, desired_index)
+            .unwrap_or(desired_index),
+        None => desired_index,
+    };
+    queue_animation(
+        controller,
+        handles,
+        asset_server,
+        graph.animation_name(next),
+        true,
+    );
+}
+
+/// Whether the desired animation is a locomotion/idle state, the ones a weapon
+/// mode change may redirect through the graph without interrupting an action.
+fn is_locomotion_animation(desired: DesiredAnimation) -> bool {
+    matches!(
+        desired,
+        DesiredAnimation::Stand
+            | DesiredAnimation::Run
+            | DesiredAnimation::Walk
+            | DesiredAnimation::Sneak
+            | DesiredAnimation::Turn(_)
+            | DesiredAnimation::StrafeLeft
+            | DesiredAnimation::StrafeRight
+    )
 }
 
 /// Advances the sequencer on [`AnimationEnds`]: walks the graph towards the
@@ -553,6 +711,51 @@ mod tests {
             melee_visual: None,
             ranged_visual: None,
         }
+    }
+
+    /// The standing idle follows the drawn weapon, and the graph walks from the
+    /// unarmed idle through the draw transition to reach it.
+    #[test]
+    fn armed_stand_walks_the_draw_transition() {
+        let (world, _model) = run_sequencer_world("S_RUN");
+        let graph = world.resource::<AnimationGraph>();
+        let melee = NpcWeaponMode(WeaponMode::Melee);
+
+        let armed = resolve_animation(
+            graph,
+            "HUMANS",
+            None,
+            DesiredAnimation::Stand,
+            Some(&melee),
+            None,
+        )
+        .expect("armed idle");
+        let armed_idle = graph.animation_index("HUMANS-S_1HRUN").expect("armed idle");
+        assert_eq!(armed, armed_idle);
+
+        let unarmed = graph.animation_index("HUMANS-S_RUN").expect("unarmed idle");
+        let next = graph.next_animation(unarmed, armed).expect("draw path");
+        assert_eq!(graph.animation_name(next), "HUMANS-T_RUN_2_1H");
+    }
+
+    /// A two-handed weapon uses the two-handed armed idle.
+    #[test]
+    fn two_handed_stand_uses_the_2h_armed_idle() {
+        let (world, _model) = run_sequencer_world("S_RUN");
+        let graph = world.resource::<AnimationGraph>();
+        let melee = NpcWeaponMode(WeaponMode::Melee);
+
+        let armed = resolve_animation(
+            graph,
+            "HUMANS",
+            None,
+            DesiredAnimation::Stand,
+            Some(&melee),
+            Some(WeaponClass::TwoHanded),
+        )
+        .expect("armed idle");
+
+        assert_eq!(graph.animation_name(armed), "HUMANS-S_2HRUN");
     }
 
     /// A minimal asset server for the sequencer tests; assets are never

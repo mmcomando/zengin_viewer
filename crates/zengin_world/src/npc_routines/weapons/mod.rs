@@ -14,7 +14,7 @@ use crate::npc_routines::routines::has_animation;
 use crate::resources::{CachedAssetHandles, ZenGinModelComponent};
 use crate::world_spawn::ItemTypeVisuals;
 use crate::{AnimationController, AnimationTriggers};
-use crate::{GameMob, NpcMobUse};
+use crate::{AutoAnimSequencer, GameMob, NpcMobUse};
 use dev_util::perf_debug;
 use zengin_protocol::InstanceId;
 use zengin_protocol::{WeaponClass, WeaponKind, WeaponMode};
@@ -31,10 +31,11 @@ pub use held_items::{update_npc_item_use_items, update_npc_mob_use_items};
 pub struct NpcWeaponMode(pub WeaponMode);
 
 /// Switches the idle animation of an npc when its weapon mode changes or is
-/// cleared (sheathed). Drawn melee uses the armed idle `S_1H`, otherwise the
+/// cleared (sheathed). Drawn melee uses the armed idle `S_1HRUN`, otherwise the
 /// scheme standing idle. Also applies once when the visual (animation
-/// controller) appears. The player is excluded: its idle is handled by the
-/// human animation sequencer.
+/// controller) appears. Only handles passive npcs (`desired` is unset); the
+/// animation sequencer drives the draw transition for active ones. The player
+/// is excluded: its idle is handled by the human animation sequencer.
 #[allow(clippy::type_complexity)]
 pub fn apply_weapon_mode(
     files: Res<AnimationFiles>,
@@ -46,13 +47,17 @@ pub fn apply_weapon_mode(
             Option<&NpcOverlay>,
             Option<Ref<NpcWeaponMode>>,
             &mut AnimationController,
+            Option<&AutoAnimSequencer>,
         ),
         Without<PlayerCharacter>,
     >,
     mut removed: RemovedComponents<NpcWeaponMode>,
 ) {
     let _perf = perf_debug!();
-    for (model, overlay, weapon_mode, mut controller) in &mut npcs {
+    for (model, overlay, weapon_mode, mut controller, sequencer) in &mut npcs {
+        if sequencer.is_some_and(|sequencer| sequencer.desired.is_some()) {
+            continue;
+        }
         let changed = weapon_mode.as_ref().is_some_and(|mode| mode.is_changed());
         if !changed && !controller.is_added() {
             continue;
@@ -68,9 +73,13 @@ pub fn apply_weapon_mode(
         );
     }
     for entity in removed.read() {
-        let Ok((model, overlay, weapon_mode, mut controller)) = npcs.get_mut(entity) else {
+        let Ok((model, overlay, weapon_mode, mut controller, sequencer)) = npcs.get_mut(entity)
+        else {
             continue;
         };
+        if sequencer.is_some_and(|sequencer| sequencer.desired.is_some()) {
+            continue;
+        }
         // Re-inserted in the same frame, the changed pass above already ran.
         if weapon_mode.is_some() {
             continue;
@@ -102,10 +111,10 @@ fn apply_weapon_mode_idle(
         return;
     };
     let animation = match weapon_mode.unwrap_or(WeaponMode::Fists) {
-        WeaponMode::Melee => armed_idle(model, overlay, files, "S_1H"),
+        WeaponMode::Melee => armed_idle(model, overlay, files, "S_1HRUN"),
         // Approximation: both ranged kinds use the bow idle, a per-kind
         // scheme choice needs the weapon kind, not only the mode
-        WeaponMode::Ranged => armed_idle(model, overlay, files, "S_BOW"),
+        WeaponMode::Ranged => armed_idle(model, overlay, files, "S_BOWRUN"),
         WeaponMode::Fists => model.stand_animation.clone(),
     };
     // No resolved standing idle, keep the current animation
@@ -118,9 +127,9 @@ fn apply_weapon_mode_idle(
     controller.queue_next(handles.get_animation_handle(asset_server, &path), true);
 }
 
-/// Armed idle for the scheme when the archive has it (`S_1H`, `S_BOW`), the
+/// Armed idle for the scheme when the archive has it (`S_1HRUN`, `S_BOWRUN`), the
 /// scheme standing idle otherwise. Many creatures have no armed idle of their
-/// own (e.g. `GOBBO` has no `S_1H`), so the missing file is not requested.
+/// own (e.g. `GOBBO` has no `S_1HRUN`), so the missing file is not requested.
 fn armed_idle(
     model: &NpcModel,
     overlay: Option<&NpcOverlay>,

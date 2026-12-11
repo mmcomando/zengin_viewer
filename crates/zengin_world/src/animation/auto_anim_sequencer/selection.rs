@@ -118,7 +118,7 @@ impl DesiredAnimation {
         melee_class: Option<WeaponClass>,
     ) -> &'static [&'static str] {
         match self {
-            DesiredAnimation::Stand => &["S_RUN", "S_FISTRUN", "S_FISTRUNL", "S_FISTWALK"],
+            DesiredAnimation::Stand => stand_candidates(weapon_mode, melee_class),
             DesiredAnimation::Run => &["S_RUNL", "S_FISTRUNL", "S_FISTRUN", "S_FISTWALK"],
             DesiredAnimation::Walk => walk_candidates(weapon_mode),
             DesiredAnimation::Sneak => sneak_candidates(weapon_mode),
@@ -131,6 +131,49 @@ impl DesiredAnimation {
             DesiredAnimation::StrafeLeft => strafe_candidates("L", weapon_mode),
             DesiredAnimation::StrafeRight => strafe_candidates("R", weapon_mode),
         }
+    }
+}
+
+/// Standing idle candidates for the drawn weapon, then the unarmed and fist
+/// fallbacks. The armed idle is the looping pose (`S_1HRUN`/`S_2HRUN`/
+/// `S_BOWRUN`); reaching it from the unarmed idle walks the draw transition
+/// (`T_RUN_2_1H` -> `S_1H` -> `T_1H_2_1HRUN`), so drawing a weapon plays the
+/// draw animation.
+fn stand_candidates(
+    weapon_mode: WeaponMode,
+    melee_class: Option<WeaponClass>,
+) -> &'static [&'static str] {
+    let two_handed =
+        weapon_mode == WeaponMode::Melee && melee_class == Some(WeaponClass::TwoHanded);
+    match weapon_mode {
+        WeaponMode::Melee if two_handed => &[
+            "S_2HRUN",
+            "S_2H",
+            "S_1HRUN",
+            "S_RUN",
+            "S_FISTRUN",
+            "S_FISTRUNL",
+            "S_FISTWALK",
+        ],
+        WeaponMode::Melee => &[
+            "S_1HRUN",
+            "S_1H",
+            "S_RUN",
+            "S_FISTRUN",
+            "S_FISTRUNL",
+            "S_FISTWALK",
+        ],
+        WeaponMode::Ranged => &[
+            "S_BOWRUN",
+            "S_BOW",
+            "S_CBOWRUN",
+            "S_CBOW",
+            "S_RUN",
+            "S_FISTRUN",
+            "S_FISTRUNL",
+            "S_FISTWALK",
+        ],
+        WeaponMode::Fists => &["S_RUN", "S_FISTRUN", "S_FISTRUNL", "S_FISTWALK"],
     }
 }
 
