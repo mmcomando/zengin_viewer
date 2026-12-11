@@ -10,10 +10,11 @@ use std::collections::HashSet;
 use std::sync::{Mutex, PoisonError};
 
 use bevy::prelude::*;
-use dev_util::warn_unimplemented;
+use dev_util::{test_log, warn_unimplemented};
 use zengin_protocol::{
-    AttackKind, ControlReceiver, DebugCommand, HitEvent, ItemSpawnFacts, ItemVisual, MobBodyState,
-    MobRoutine, NpcSpawnFacts, NpcSpawnRoutine, PlayerSpawnFacts, SimControl, SimEffect,
+    AttackKind, ControlReceiver, DebugCommand, HitEvent, ItemObjectId, ItemSpawnFacts, ItemVisual,
+    MobBodyState, MobRoutine, NpcSpawnFacts, NpcSpawnRoutine, PlayerSpawnFacts, SimControl,
+    SimEffect,
 };
 
 use crate::debug::{grant_debug_equipment, grant_test_items, seed_test_journal};
@@ -633,6 +634,20 @@ fn handle_debug_command(
         DebugCommand::SetTalentSkill { npc, talent, skill } => {
             script.npc_state_mut(npc).talents.set_skill(talent, skill);
         }
+        DebugCommand::UseItem { npc, item } => {
+            let Some(item_id) = script.symbol_object(&item.to_lowercase()) else {
+                warn!("no item instance named {item}");
+                return;
+            };
+            let object = script.item_type_object(item_id);
+            let before = object.map_or(0, |object| inventory_count(&mut script, npc, object));
+            let used = script.use_inventory_item(npc, item_id);
+            let after = object.map_or(0, |object| inventory_count(&mut script, npc, object));
+            test_log!(
+                "Player({}) used item({item}) ok({used}) before({before}) after({after})",
+                npc.value()
+            );
+        }
         DebugCommand::GrantTestItems { player } => {
             let Some(messages) = messages else {
                 warn!("test item grant requested without script messages");
@@ -722,6 +737,14 @@ fn handle_debug_command(
             });
         }
     }
+}
+
+fn inventory_count(script: &mut ScriptManager, npc: InstanceId, item: ItemObjectId) -> i32 {
+    script
+        .inventory(npc)
+        .iter()
+        .find(|(held, _)| *held == item)
+        .map_or(0, |(_, count)| *count)
 }
 
 /// Visual name of the named arrow item, resolved the same way the world loader

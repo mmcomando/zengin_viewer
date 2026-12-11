@@ -270,16 +270,20 @@ pub(crate) async fn inventory_flow(
                 log: Some(log),
             });
         }
-        InventoryRequest::Equip { player, entry } => {
-            let (equipped, log) = context
+        InventoryRequest::Use {
+            player,
+            entry,
+            player_selected,
+        } => {
+            let (player_window, equipped, log) = context
                 .worker()
-                .submit(move |script| equip_item(script, player, &entry))
+                .submit(move |script| use_inventory_item(script, player, &entry, player_selected))
                 .await?;
             channel.send(InventoryResult::Updated {
-                player: None,
+                player: player_window,
                 other: None,
                 chest: None,
-                equipped: Some(equipped),
+                equipped,
                 log,
             });
         }
@@ -306,6 +310,45 @@ type EquippedInstances = (
     Option<ItemObjectId>,
     Option<ItemObjectId>,
 );
+
+fn use_inventory_item(
+    script: &mut zengin_sim::manager::ScriptManager,
+    player: InstanceId,
+    entry: &InventoryEntry,
+    player_selected: usize,
+) -> (
+    Option<InventoryWindowState>,
+    Option<EquippedInstances>,
+    Option<String>,
+) {
+    let symbol = script
+        .get_name_by_id(entry.instance_id.value())
+        .unwrap_or_default()
+        .to_lowercase();
+    let equipable =
+        script.item_is_armor(entry.instance_id) || WeaponKind::from_symbol_name(&symbol).is_some();
+    if equipable {
+        let (equipped, log) = equip_item(script, player, entry);
+        return (None, Some(equipped), log);
+    }
+    if !script.use_inventory_item(player, entry.instance_id) {
+        return (None, None, Some(format!("{} cannot be used", entry.name)));
+    }
+    let mut window = npc_inventory_window(script, player, "Inventory".to_string(), false, false);
+    clamp_window(&mut window, player_selected);
+    let remaining = window
+        .items
+        .iter()
+        .find(|item| item.instance_id == entry.instance_id)
+        .map_or(0, |item| item.count);
+    test_log!(
+        "Player({}) used item({}) {} remaining({remaining})",
+        player.value(),
+        entry.instance_id.value(),
+        entry.name
+    );
+    (Some(window), None, Some(format!("Used {}", entry.name)))
+}
 
 fn equip_item(
     script: &mut zengin_sim::manager::ScriptManager,

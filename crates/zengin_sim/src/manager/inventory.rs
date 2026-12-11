@@ -3,6 +3,9 @@ use tracing::{debug, info, warn};
 use crate::state::{ITEM_MAINFLAG_ARMOR, WeaponKind, WeaponMode};
 use crate::{InstanceId, ItemObjectId};
 
+const ITEM_MAINFLAG_FOOD: i32 = 32;
+const ITEM_MAINFLAG_POTIONS: i32 = 128;
+
 impl super::ScriptManager {
     pub fn add_inventory(&mut self, npc: InstanceId, item: InstanceId, count: i32) {
         let Some(item) = self.item_type_object(item) else {
@@ -53,6 +56,40 @@ impl super::ScriptManager {
                 WeaponKind::Bow | WeaponKind::Crossbow => instance.equipment.ranged = Some(item),
             }
         }
+    }
+
+    /// Runs the item's `on_state[0]` use function with `npc` bound as `self` and
+    /// consumes one item when it is food or a potion. Returns `false` when the
+    /// item has no use function or the call fails.
+    pub fn use_inventory_item(&mut self, npc: InstanceId, item: InstanceId) -> bool {
+        let Some(item) = self.item_type_object(item) else {
+            return false;
+        };
+        let Some((function, consumable)) = self.item_data(item.value() as u32).map(|data| {
+            (
+                data.on_state[0],
+                data.mainflag & (ITEM_MAINFLAG_FOOD | ITEM_MAINFLAG_POTIONS) != 0,
+            )
+        }) else {
+            return false;
+        };
+        let Some(function) = function else {
+            return false;
+        };
+        self.set_self(npc);
+        self.set_instance(npc);
+        if let Err(err) = self.try_call_function(function) {
+            warn!(
+                "item({}) use function({}) failed: {err:?}",
+                item.value(),
+                function.value()
+            );
+            return false;
+        }
+        if consumable {
+            self.remove_inventory(npc, item.instance(), 1);
+        }
+        true
     }
 
     /// Whether the item is armor (`C_Item.mainflag` armor category).

@@ -62,6 +62,13 @@ pub enum DebugCommand {
         /// Player instance.
         player: InstanceId,
     },
+    /// Use an item from `npc`'s inventory.
+    UseItem {
+        /// Npc instance.
+        npc: InstanceId,
+        /// Item symbol name, matched case-insensitively.
+        item: String,
+    },
     /// Grant the test items and equip the first melee and ranged weapon.
     GiveDebugEquipment {
         /// Player instance.

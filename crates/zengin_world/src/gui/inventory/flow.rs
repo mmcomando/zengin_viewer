@@ -66,9 +66,10 @@ pub enum InventoryRequest {
         corpse_selected: usize,
         corpse_title: String,
     },
-    Equip {
+    Use {
         player: InstanceId,
         entry: InventoryEntry,
+        player_selected: usize,
     },
 }
 

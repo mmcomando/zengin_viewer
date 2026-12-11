@@ -137,6 +137,9 @@ pub(crate) enum ReplayCommand {
     /// Toggles the armor item with the given (case-insensitive) instance symbol
     /// name on the player.
     ZenginToggleArmor { item: String },
+    /// Uses the item with the given (case-insensitive) instance symbol name from
+    /// the player's inventory.
+    ZenginUseInventoryItem { name: String },
     /// Save a screenshot of the primary window to `path`.
     Screenshot { path: String },
     /// Save a screenshot of the primary window to `path` and compare it with
@@ -491,6 +494,18 @@ pub(super) fn apply_replay_command(
         }
         ReplayCommand::TestScreenshot { path } => {
             return apply_replay_screenshot(replay, path, commands, true);
+        }
+        ReplayCommand::ZenginUseInventoryItem { name } => {
+            let Some(player_id) = player_instance(player_npc) else {
+                return false;
+            };
+            debug_command(
+                connection,
+                DebugCommand::UseItem {
+                    npc: player_id,
+                    item: name.clone(),
+                },
+            );
         }
         ReplayCommand::ZenginGiveTestItems => {
             let Some(player_id) = player_instance(player_npc) else {

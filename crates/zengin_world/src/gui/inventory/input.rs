@@ -289,7 +289,7 @@ pub fn handle_inventory_input(
     let request = match state.mode {
         InventoryMode::Trade => trade_request(&state, active, &mut game_log),
         InventoryMode::Loot => loot_request(&state, active, &chests),
-        InventoryMode::Player => equip_request(&state),
+        InventoryMode::Player => use_request(&state),
         InventoryMode::LockPick => None,
     };
     let Some(request) = request else {
@@ -407,14 +407,15 @@ fn loot_request(
     }
 }
 
-fn equip_request(state: &InventoryUiState) -> Option<InventoryRequest> {
-    let entry = state.windows[PLAYER_WINDOW]
-        .as_ref()?
-        .items
-        .get(state.windows[PLAYER_WINDOW].as_ref()?.selected)?
-        .clone();
-    let player = window_npc(state.windows[PLAYER_WINDOW].as_ref())?;
-    Some(InventoryRequest::Equip { player, entry })
+fn use_request(state: &InventoryUiState) -> Option<InventoryRequest> {
+    let window = state.windows[PLAYER_WINDOW].as_ref()?;
+    let entry = window.items.get(window.selected)?.clone();
+    let player = window_npc(Some(window))?;
+    Some(InventoryRequest::Use {
+        player,
+        entry,
+        player_selected: window.selected,
+    })
 }
 
 fn window_npc(window: Option<&InventoryWindowState>) -> Option<crate::InstanceId> {

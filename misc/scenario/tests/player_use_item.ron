@@ -1,0 +1,18 @@
+[
+    // Setup
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    ZenginLoadWorldPrototypes(world: "NEWWORLD/NEWWORLD"),
+    ZenginSetDebugNpc(name: "hero"),
+    ZenginGiveTestItems,
+    Wait(frame_dt: 60),
+
+    // Act
+    TestClearLogBuffer,
+    ZenginUseInventoryItem(name: "ITPO_HEALTH_01"),
+    Wait(frame_dt: 20),
+
+    // Assert
+    TestLogExists(regex: "used item\\(ITPO_HEALTH_01\\) ok\\(true\\) before\\(10\\) after\\(9\\)"),
+
+    ExitGame,
+]
