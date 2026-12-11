@@ -381,7 +381,26 @@ pub(super) fn handle_other_vob(
             return;
         }
         VobType::oCTriggerScript => {
-            warn_unimplemented!("VobType::oCTriggerScript");
+            let function = obj.trigger_script_function();
+            if function.is_empty() {
+                warn!("oCTriggerScript vob({name}) without a function");
+                return;
+            }
+            data.area_triggers.push(AreaTrigger {
+                name: name.clone(),
+                bounds: vob_bounds(obj),
+                action: TriggerAction::Script(function),
+                start_enabled: obj.trigger_start_enabled(),
+                max_activations: obj.trigger_max_activation_count(),
+                retrigger_wait: obj.trigger_retrigger_delay(),
+                fire_delay: obj.trigger_fire_delay(),
+                send_untrigger: obj.trigger_send_untrigger(),
+                react_to_on_trigger: obj.trigger_react_to_on_trigger(),
+                react_to_on_touch: obj.trigger_react_to_on_touch(),
+                respond_to_pc: obj.trigger_respond_to_pc(),
+                respond_to_npc: obj.trigger_respond_to_npc(),
+            });
+            return;
         }
         VobType::oCTriggerChangeLevel => {
             if let Some(trigger) = change_level_trigger(vfs, obj, &name) {

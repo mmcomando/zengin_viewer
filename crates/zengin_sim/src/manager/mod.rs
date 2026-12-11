@@ -194,6 +194,18 @@ impl ScriptManager {
             .unwrap()
     }
 
+    /// Calls a no-argument function by name (`oCTriggerScript`).
+    pub fn call_named_function(&mut self, name: &str) {
+        let name = name.to_lowercase();
+        let Some(function) = self.try_get_function_id(&name) else {
+            tracing::warn!("trigger script function({name}) is not declared");
+            return;
+        };
+        if let Err(err) = self.try_call_function(function) {
+            tracing::warn!("trigger script function({name}) failed: {err:?}");
+        }
+    }
+
     /// Logs the host-initiated script function call counts accumulated since the
     /// previous flush, see [`ScriptCallStats`].
     #[cfg(feature = "debug_perf")]

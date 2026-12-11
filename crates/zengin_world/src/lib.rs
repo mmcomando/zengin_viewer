@@ -240,7 +240,7 @@ pub(crate) use crate::animation::{
     is_melee_attack_animation, is_move_back_animation, move_back_candidates, npc_hit_reaction_end,
     play_hit_reaction,
 };
-pub(crate) use crate::areas::VobTrigger;
+pub use crate::areas::{PendingScriptTriggers, VobTrigger, VobUntrigger};
 pub(crate) use crate::audio::PendingMusic;
 pub(crate) use crate::common::MobPosition;
 pub(crate) use crate::common::MusicZones;

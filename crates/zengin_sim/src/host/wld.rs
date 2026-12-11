@@ -174,8 +174,14 @@ impl mmcomando::zengine_scripts::wld_scripts::Host for ImportCallState {
             state,
         });
     }
-    fake_impl!(wld_sendtrigger(_0));
-    fake_impl!(wld_senduntrigger(_0));
+    /// Emits a trigger event addressed to the named vob.
+    fn wld_sendtrigger(&mut self, trigger: i32) {
+        self.send_vob_trigger(trigger, false);
+    }
+    /// Emits an untrigger event addressed to the named vob.
+    fn wld_senduntrigger(&mut self, trigger: i32) {
+        self.send_vob_trigger(trigger, true);
+    }
     /// Assigns a guild to a named room, `Wld_AssignRoomToGuild`.
     fn wld_assignroomtoguild(&mut self, room: i32, guild: i32) {
         let Some(room) = self.canon_string_arg(room) else {
@@ -194,6 +200,23 @@ impl mmcomando::zengine_scripts::wld_scripts::Host for ImportCallState {
 }
 
 impl ImportCallState {
+    /// Emits a name-addressed trigger or untrigger event.
+    fn send_vob_trigger(&mut self, trigger: i32, untrigger: bool) {
+        let Some(trigger) = self.symbol_table.string(trigger) else {
+            return;
+        };
+        let Some(target) = self.get_canon_string(trigger) else {
+            return;
+        };
+        if target.as_str().is_empty() {
+            return;
+        }
+        self.output.send(ScriptOutput::VobTrigger {
+            target: target.as_str().to_string(),
+            untrigger,
+        });
+    }
+
     /// `-1` in `instance`, `state` and `guild` means "any", as in
     /// `Wld_DetectNpc`.
     fn detect_npc(

@@ -36,7 +36,7 @@ use zengin_world::{
     AppState, GameItem, GameLogEntry, GameNpc, ItemData, ItemObjectId, NpcScriptStats, NpcStats,
     PlayerCharacter, WorldSpawnMessages,
 };
-use zengin_world::{GameTime, advance_game_time};
+use zengin_world::{GameTime, PendingScriptTriggers, VobTrigger, VobUntrigger, advance_game_time};
 use zengin_world::{InstanceIndex, InstanceIndexUpdated};
 use zengin_world::{
     NpcArmorItem, NpcArmorVisual, NpcEquippedWeapon, NpcHealth, NpcLookAt, NpcOverlay,
@@ -90,6 +90,8 @@ impl Plugin for ScriptBridgePlugin {
             journal_changes: app.add_external_message::<JournalChange>(),
             refresh_journal_topics: app.add_external_message::<RefreshJournalTopics>(),
             show_document: app.add_external_message::<ShowDocument>(),
+            vob_triggers: app.add_external_message_unpumped::<VobTrigger>(),
+            vob_untriggers: app.add_external_message_unpumped::<VobUntrigger>(),
             game_time: app.add_external_message::<SetGameTime>(),
             npc_deaths: app.add_external_message::<ScriptNpcDeath>(),
 
@@ -121,6 +123,7 @@ impl Plugin for ScriptBridgePlugin {
                 pump_external_messages::<UseMobChange>,
                 pump_external_messages::<UseItemStateChange>,
                 pump_external_messages::<ShowDocument>,
+                pump_script_triggers,
                 pump_external_messages::<WaitChange>,
                 pump_external_messages::<StandUpChange>,
                 pump_external_messages::<DodgeChange>,
@@ -209,6 +212,41 @@ fn sync_script_clock(
     clock.set_game_day(game_time.day.saturating_sub(1));
     clock.set_game_minutes_of_day(game_time.minutes_of_day());
     clock.set_world_seconds(time.elapsed_secs_f64());
+}
+
+/// Forwards `wld_sendtrigger`/`wld_senduntrigger` outputs. Before `InGame` the
+/// trigger entities do not exist and the message buffers rotate every frame, so
+/// the events are kept until the world is playable.
+fn pump_script_triggers(
+    messages: Res<ScriptMessages>,
+    state: Res<State<AppState>>,
+    mut pending: ResMut<PendingScriptTriggers>,
+    mut triggers: MessageWriter<VobTrigger>,
+    mut untriggers: MessageWriter<VobUntrigger>,
+) {
+    let in_game = *state.get() == AppState::InGame;
+    if in_game {
+        for event in pending.triggers.drain(..) {
+            triggers.write(event);
+        }
+        for event in pending.untriggers.drain(..) {
+            untriggers.write(event);
+        }
+    }
+    for event in messages.vob_triggers.take() {
+        if in_game {
+            triggers.write(event);
+        } else {
+            pending.triggers.push(event);
+        }
+    }
+    for event in messages.vob_untriggers.take() {
+        if in_game {
+            untriggers.write(event);
+        } else {
+            pending.untriggers.push(event);
+        }
+    }
 }
 
 /// Applies the script requests that cannot be a plain message: closing the

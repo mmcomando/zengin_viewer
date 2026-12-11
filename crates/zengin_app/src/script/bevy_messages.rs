@@ -20,6 +20,7 @@ use zengin_world::messages::{
     StandUpChange, StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange,
     WaitChange,
 };
+use zengin_world::{VobTrigger, VobUntrigger};
 
 /// Queues of the changes the script produces for the ECS. They live alongside
 /// the sim state rather than inside it, because a world restart resets that
@@ -85,6 +86,10 @@ pub struct ScriptMessages {
     pub refresh_journal_topics: ExternalMessageSender<RefreshJournalTopics>,
     /// Document/map requested by `Doc_Show`.
     pub show_document: ExternalMessageSender<ShowDocument>,
+    /// `wld_sendtrigger` vob events produced by the script.
+    pub vob_triggers: ExternalMessageSender<VobTrigger>,
+    /// `wld_senduntrigger` vob events produced by the script.
+    pub vob_untriggers: ExternalMessageSender<VobUntrigger>,
     /// `Wld_SetTime` requests produced by the script.
     pub game_time: ExternalMessageSender<SetGameTime>,
     /// `Npc_ChangeAttribute` deaths of the script.
@@ -127,6 +132,8 @@ impl ScriptMessages {
         self.journal_changes.clear();
         self.refresh_journal_topics.clear();
         self.show_document.clear();
+        self.vob_triggers.clear();
+        self.vob_untriggers.clear();
         self.game_time.clear();
 
         self.npc_flow.clear();

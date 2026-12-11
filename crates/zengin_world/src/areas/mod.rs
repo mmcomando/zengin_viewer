@@ -13,12 +13,14 @@ use crate::world_entity::{GameNpc, PlayerCharacter};
 
 mod triggers;
 
-pub(crate) use triggers::{VobTrigger, spawn_triggers};
+pub(crate) use triggers::spawn_triggers;
+pub use triggers::{VobTrigger, VobUntrigger};
 
 pub struct VolumeAreasPlugin;
 
 impl Plugin for VolumeAreasPlugin {
     fn build(&self, app: &mut App) {
+        app.init_resource::<PendingScriptTriggers>();
         app.add_message::<AreaEntered>();
         app.add_message::<AreaLeft>();
         app.add_plugins(triggers::TriggersPlugin);
@@ -28,6 +30,22 @@ impl Plugin for VolumeAreasPlugin {
                 .in_set(AreaTransitions)
                 .run_if(in_state(AppState::InGame)),
         );
+    }
+}
+
+/// Trigger events produced by the scripts before the world is in game. The
+/// message buffers rotate every frame, so a startup `wld_sendtrigger` would be
+/// dropped long before the trigger entities can read it.
+#[derive(Resource, Default)]
+pub struct PendingScriptTriggers {
+    pub triggers: Vec<VobTrigger>,
+    pub untriggers: Vec<VobUntrigger>,
+}
+
+impl PendingScriptTriggers {
+    pub fn clear(&mut self) {
+        self.triggers.clear();
+        self.untriggers.clear();
     }
 }
 

@@ -16,6 +16,7 @@ use zengin_world::messages::{
     TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
 };
 use zengin_world::{SavedObjectBuilder, SpawnFromSavedObject};
+use zengin_world::{VobTrigger, VobUntrigger};
 
 /// Bevy resource holding the sim output handle.
 #[derive(Clone, Resource)]
@@ -240,6 +241,13 @@ impl ScriptOutputPort for BevyScriptOutput {
             }
             ScriptOutput::ShowDocument(document) => {
                 self.messages.show_document.send(ShowDocument(document));
+            }
+            ScriptOutput::VobTrigger { target, untrigger } => {
+                if untrigger {
+                    self.messages.vob_untriggers.send(VobUntrigger { target });
+                } else {
+                    self.messages.vob_triggers.send(VobTrigger { target });
+                }
             }
             ScriptOutput::PassivePerception {
                 source,

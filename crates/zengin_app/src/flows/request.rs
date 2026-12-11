@@ -102,6 +102,9 @@ pub(crate) fn apply_sim_request(
             });
         }
         SimRequest::ForwardDamage(event) => runtime.forward_damage_event(event),
+        SimRequest::CallScriptFunction { name } => {
+            worker.run(move |script| script.call_named_function(&name));
+        }
         SimRequest::SendNpcEvent { instance, event } => {
             let event = match event {
                 NpcPortEvent::Activated { entity, entry } => NpcEvent::Activated { entity, entry },

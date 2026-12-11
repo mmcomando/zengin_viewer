@@ -300,6 +300,7 @@ pub fn reset_world_state(world: &mut World, reset_script: bool) {
     world.resource_mut::<DialogUiState>().close();
     crate::gui::document::clear_document(world);
     *world.resource_mut::<Selection>() = Selection::default();
+    world.resource_mut::<crate::PendingScriptTriggers>().clear();
 
     let entities: Vec<Entity> = world
         .query_filtered::<Entity, Or<(With<WorldEntityMarker>, With<WorldMesh>)>>()

@@ -142,6 +142,13 @@ pub enum ScriptOutput {
     PrintLine(String),
     /// `Doc_Show` document/map viewer request.
     ShowDocument(DocumentModel),
+    /// `wld_sendtrigger`/`wld_senduntrigger` addressed to a vob name.
+    VobTrigger {
+        /// Target vob name.
+        target: String,
+        /// Send an untrigger instead of a trigger event.
+        untrigger: bool,
+    },
 
     /// `Npc_SendPassivePerc`.
     PassivePerception {

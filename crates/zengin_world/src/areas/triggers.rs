@@ -5,6 +5,7 @@ use zen_kit_rs::misc::TriggerBatchMode;
 
 use crate::AppState;
 use crate::common::{AreaTrigger, TriggerAction};
+use crate::sim_port::{SimPort, SimRequest};
 use crate::world_entity::WorldEntityMarker;
 
 use super::{AreaEntered, AreaLeft, AreaOccupants, AreaSubjects, AreaTransitions, VolumeArea};
@@ -45,7 +46,12 @@ pub struct VobUntrigger {
 
 struct PendingFire {
     remaining: f32,
-    target: String,
+    action: PendingAction,
+}
+
+enum PendingAction {
+    Trigger(String),
+    Script(String),
 }
 
 /// Runtime state of one trigger vob.
@@ -102,7 +108,14 @@ impl Trigger {
         }
         self.pending.push(PendingFire {
             remaining: self.fire_delay + delay,
-            target,
+            action: PendingAction::Trigger(target),
+        });
+    }
+
+    fn queue_script(&mut self, function: String) {
+        self.pending.push(PendingFire {
+            remaining: self.fire_delay,
+            action: PendingAction::Script(function),
         });
     }
 
@@ -112,6 +125,7 @@ impl Trigger {
             TriggerAction::EmitTarget(target) | TriggerAction::UntouchTarget(target) => {
                 self.queue(target, 0.0);
             }
+            TriggerAction::Script(function) => self.queue_script(function),
             TriggerAction::List { mode, targets } => match mode {
                 TriggerBatchMode::ALL => {
                     for (target, delay) in targets {
@@ -257,6 +271,7 @@ fn on_area_left(
 
 fn advance_pending_triggers(
     time: Res<Time>,
+    sim: Res<SimPort>,
     mut triggers: Query<&mut Trigger>,
     mut out: MessageWriter<VobTrigger>,
 ) {
@@ -271,9 +286,18 @@ fn advance_pending_triggers(
             if pending.remaining > 0.0 {
                 return true;
             }
-            out.write(VobTrigger {
-                target: pending.target.clone(),
-            });
+            match &pending.action {
+                PendingAction::Trigger(target) => {
+                    out.write(VobTrigger {
+                        target: target.clone(),
+                    });
+                }
+                PendingAction::Script(function) => {
+                    sim.send(SimRequest::CallScriptFunction {
+                        name: function.clone(),
+                    });
+                }
+            }
             false
         });
     }
@@ -307,6 +331,7 @@ mod tests {
         let mut world = World::new();
         world.init_resource::<Messages<VobTrigger>>();
         world.init_resource::<Time>();
+        world.init_resource::<SimPort>();
         let entity = world
             .spawn(Trigger::new(trigger_data(action, max_activations)))
             .id();
@@ -327,7 +352,9 @@ mod tests {
             .unwrap()
             .pending
             .iter()
-            .map(|pending| pending.target.clone())
+            .map(|pending| match &pending.action {
+                PendingAction::Trigger(target) | PendingAction::Script(target) => target.clone(),
+            })
             .collect()
     }
 

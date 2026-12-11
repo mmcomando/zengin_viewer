@@ -126,6 +126,8 @@ pub enum TriggerAction {
     EmitTarget(String),
     /// Send a trigger event when the player leaves (`zCTriggerUntouch`).
     UntouchTarget(String),
+    /// Run a Daedalus function (`oCTriggerScript`).
+    Script(String),
     /// Notify a list of vob names (`zCTriggerList`).
     List {
         mode: TriggerBatchMode,

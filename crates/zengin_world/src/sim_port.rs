@@ -293,8 +293,13 @@ pub enum SimRequest {
     },
     /// Rebuild the journal topic snapshot and send it to the world.
     RequestJournalTopics,
-    /// Resolve a hit into damage.
+    // Resolve a hit into damage.
     ForwardDamage(HitEvent),
+    /// Run a Daedalus function with no arguments (`oCTriggerScript`).
+    CallScriptFunction {
+        /// Function symbol name.
+        name: String,
+    },
     /// Deliver an event to an npc flow.
     SendNpcEvent {
         /// Npc instance.
