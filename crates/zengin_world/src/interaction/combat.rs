@@ -118,6 +118,7 @@ pub fn melee_swing_hit(
             attack: AttackKind::Melee,
             is_player,
             position: global_tr.translation(),
+            damage: None,
         }));
     }
 }
@@ -171,6 +172,7 @@ pub fn npc_melee_swing_hit(
             attack: AttackKind::Melee,
             is_player,
             position: target_gt.translation(),
+            damage: None,
         }));
     }
 }

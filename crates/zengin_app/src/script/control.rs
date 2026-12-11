@@ -727,6 +727,7 @@ fn handle_debug_command(
                 attack: AttackKind::Melee,
                 is_player,
                 position: Vec3::ZERO,
+                damage: None,
             }));
         }
         DebugCommand::NpcGotoWaypoint { name, waypoint } => {

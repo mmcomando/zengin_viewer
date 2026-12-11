@@ -17,4 +17,6 @@ pub struct HitEvent {
     pub is_player: bool,
     /// World position of the hit in meters.
     pub position: Vec3,
+    /// Flat damage that bypasses the combat formula (`oCTouchDamage`).
+    pub damage: Option<i32>,
 }

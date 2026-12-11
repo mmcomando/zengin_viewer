@@ -238,6 +238,7 @@ fn arrow_hits(
             attack: AttackKind::Ranged(arrow.weapon),
             is_player,
             position: global_tr.translation(),
+            damage: None,
         }));
         commands.entity(arrow_entity).despawn();
     }

@@ -11,9 +11,11 @@ use crate::AppState;
 use crate::common::Aabb3dExt;
 use crate::world_entity::{GameNpc, PlayerCharacter};
 
+mod touch_damage;
 mod triggers;
 mod zones;
 
+pub(crate) use touch_damage::spawn_touch_damage;
 pub(crate) use triggers::spawn_triggers;
 pub use triggers::{VobTrigger, VobUntrigger};
 pub(crate) use zones::{DefaultFogZone, FogZoneVolume, hidden_distance_fog};
@@ -26,6 +28,7 @@ impl Plugin for VolumeAreasPlugin {
         app.add_message::<AreaEntered>();
         app.add_message::<AreaLeft>();
         app.add_plugins(triggers::TriggersPlugin);
+        app.add_plugins(touch_damage::TouchDamagePlugin);
         app.add_plugins(zones::ZonesPlugin);
         app.add_systems(
             Update,

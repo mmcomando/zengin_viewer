@@ -62,6 +62,8 @@ pub struct ZenGinWorldData {
     pub fog_zones: Vec<FogZone>,
     /// `zCZoneZFogDefault` fallback.
     pub default_fog_zone: Option<FogZone>,
+    /// `oCTouchDamage` areas of the world.
+    pub touch_damage: Vec<TouchDamageArea>,
     /// Pre-resolved spawn data of every spawnable vob, keyed by archive id.
     pub prototypes: BTreeMap<u32, VobPrototype>,
     /// Lowercased vob name to archive id, for name-addressed spawns.
@@ -137,6 +139,18 @@ pub struct FogZone {
     pub fade_out_sky: bool,
     #[allow(dead_code, reason = "base-fog blending is not modelled")]
     pub override_color: bool,
+}
+
+/// An `oCTouchDamage` area with its world-space bounds.
+#[derive(Debug, Clone)]
+pub struct TouchDamageArea {
+    /// Raw vob name, empty for unnamed areas.
+    pub name: String,
+    pub bounds: Aabb3d,
+    /// Damage per hit, already rounded to a whole number.
+    pub damage: i32,
+    /// Seconds between hits while a subject stays inside.
+    pub repeat_delay: f32,
 }
 
 /// What a trigger does when it fires.

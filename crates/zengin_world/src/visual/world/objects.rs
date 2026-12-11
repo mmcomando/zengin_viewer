@@ -259,6 +259,15 @@ fn fog_zone(obj: &VirtualObject) -> FogZone {
     }
 }
 
+fn touch_damage(obj: &VirtualObject) -> TouchDamageArea {
+    TouchDamageArea {
+        name: obj.name(),
+        bounds: vob_bounds(obj),
+        damage: obj.touch_damage().round() as i32,
+        repeat_delay: obj.touch_damage_repeat_delay(),
+    }
+}
+
 pub(super) fn handle_other_vob(
     vfs: &Vfs,
     data: &mut ZenGinWorldData,
@@ -332,7 +341,11 @@ pub(super) fn handle_other_vob(
             warn_unimplemented!("VobType::zCCamTrj_KeyFrame");
         }
         VobType::oCTouchDamage => {
-            warn_unimplemented!("VobType::oCTouchDamage");
+            let area = touch_damage(obj);
+            if area.damage > 0 {
+                data.touch_damage.push(area);
+            }
+            return;
         }
         VobType::zCTriggerUntouch => {
             data.area_triggers.push(AreaTrigger {
