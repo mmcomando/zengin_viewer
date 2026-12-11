@@ -111,6 +111,7 @@ pub(crate) struct PendingWorldLoadState {
     spots: HashMap<String, Transform>,
     music_zones: MusicZones,
     waypoint_graph: WaypointGraph,
+    area_triggers: Vec<crate::common::AreaTrigger>,
     /// Saved objects to spawn instead of the world prototypes.
     restore: Option<Vec<SavedObject>>,
 }
@@ -264,6 +265,7 @@ fn begin_world_load_data(
             default: world_data.default_music_zone.take(),
         },
         waypoint_graph: std::mem::take(&mut world_data.waypoint_graph),
+        area_triggers: std::mem::take(&mut world_data.area_triggers),
         restore: restore.map(|save| save.objects.clone()),
     });
 }
@@ -313,6 +315,7 @@ pub(crate) fn apply_world_loaded(
             spots,
             music_zones,
             waypoint_graph,
+            area_triggers,
             restore,
             ..
         } = state;
@@ -326,6 +329,7 @@ pub(crate) fn apply_world_loaded(
         let way_points = WayPoints { points: way_points };
         let spots = Spots(spots);
         commands.insert_resource(music_zones);
+        crate::areas::spawn_triggers(&mut commands, area_triggers);
         crate::world_spawn::publish_world_facts(
             &mut commands,
             &mob_routines,

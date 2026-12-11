@@ -1,0 +1,372 @@
+//! Trigger vobs: the name-addressed event bus plus area touch activation.
+
+use bevy::prelude::*;
+use zen_kit_rs::misc::TriggerBatchMode;
+
+use crate::AppState;
+use crate::common::{AreaTrigger, TriggerAction};
+use crate::world_entity::WorldEntityMarker;
+
+use super::{AreaEntered, AreaLeft, AreaOccupants, AreaSubjects, AreaTransitions, VolumeArea};
+
+pub struct TriggersPlugin;
+
+impl Plugin for TriggersPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_message::<VobTrigger>();
+        app.add_message::<VobUntrigger>();
+        app.add_systems(
+            Update,
+            (
+                on_vob_trigger,
+                on_vob_untrigger,
+                on_area_entered,
+                on_area_left,
+                advance_pending_triggers,
+            )
+                .chain()
+                .after(AreaTransitions)
+                .run_if(in_state(AppState::InGame)),
+        );
+    }
+}
+
+/// Trigger event addressed to every vob whose name matches `target`.
+#[derive(Message, Debug, Clone)]
+pub struct VobTrigger {
+    pub target: String,
+}
+
+/// Untrigger event addressed to every vob whose name matches `target`.
+#[derive(Message, Debug, Clone)]
+pub struct VobUntrigger {
+    pub target: String,
+}
+
+struct PendingFire {
+    remaining: f32,
+    target: String,
+}
+
+/// Runtime state of one trigger vob.
+#[derive(Component)]
+pub struct Trigger {
+    pub name: String,
+    action: TriggerAction,
+    enabled: bool,
+    activations_left: i32,
+    retrigger_wait: f32,
+    fire_delay: f32,
+    send_untrigger: bool,
+    react_to_on_trigger: bool,
+    react_to_on_touch: bool,
+    last_fire: Option<f32>,
+    pending: Vec<PendingFire>,
+    list_next: usize,
+    random_state: u32,
+}
+
+impl Trigger {
+    fn new(data: AreaTrigger) -> Self {
+        let random_state = data.name.bytes().fold(0x9E37_79B9_u32, |state, byte| {
+            state.wrapping_mul(31).wrapping_add(u32::from(byte))
+        });
+        Self {
+            name: data.name,
+            action: data.action,
+            enabled: data.start_enabled,
+            activations_left: data.max_activations,
+            retrigger_wait: data.retrigger_wait,
+            fire_delay: data.fire_delay,
+            send_untrigger: data.send_untrigger,
+            react_to_on_trigger: data.react_to_on_trigger,
+            react_to_on_touch: data.react_to_on_touch,
+            last_fire: None,
+            pending: Vec::new(),
+            list_next: 0,
+            random_state,
+        }
+    }
+
+    fn next_random(&mut self) -> u32 {
+        self.random_state = self
+            .random_state
+            .wrapping_mul(1_664_525)
+            .wrapping_add(1_013_904_223);
+        self.random_state
+    }
+
+    fn queue(&mut self, target: String, delay: f32) {
+        if target.is_empty() {
+            return;
+        }
+        self.pending.push(PendingFire {
+            remaining: self.fire_delay + delay,
+            target,
+        });
+    }
+
+    fn queue_action(&mut self) {
+        let action = self.action.clone();
+        match action {
+            TriggerAction::EmitTarget(target) | TriggerAction::UntouchTarget(target) => {
+                self.queue(target, 0.0);
+            }
+            TriggerAction::List { mode, targets } => match mode {
+                TriggerBatchMode::ALL => {
+                    for (target, delay) in targets {
+                        self.queue(target, delay);
+                    }
+                }
+                TriggerBatchMode::NEXT => {
+                    if targets.is_empty() {
+                        return;
+                    }
+                    let index = self.list_next % targets.len();
+                    self.list_next = (index + 1) % targets.len();
+                    let (target, delay) = &targets[index];
+                    self.queue(target.clone(), *delay);
+                }
+                TriggerBatchMode::RANDOM => {
+                    if targets.is_empty() {
+                        return;
+                    }
+                    let index = (self.next_random() as usize) % targets.len();
+                    let (target, delay) = &targets[index];
+                    self.queue(target.clone(), *delay);
+                }
+            },
+        }
+    }
+}
+
+/// Builds a trigger entity from a loaded vob. The area is degenerate for pure
+/// event nodes, which never report a touch.
+pub(crate) fn spawn_triggers(commands: &mut Commands, triggers: Vec<AreaTrigger>) {
+    for data in triggers {
+        let touch =
+            data.react_to_on_touch || matches!(&data.action, TriggerAction::UntouchTarget(_));
+        commands.spawn((
+            WorldEntityMarker,
+            VolumeArea {
+                name: data.name.clone(),
+                bounds: data.bounds,
+                body_offset: 0.0,
+            },
+            AreaSubjects {
+                player: touch && data.respond_to_pc,
+                npc: touch && data.respond_to_npc,
+            },
+            AreaOccupants::default(),
+            Trigger::new(data),
+        ));
+    }
+}
+
+fn can_fire(trigger: &Trigger, now: f32) -> bool {
+    if !trigger.enabled || trigger.activations_left == 0 {
+        return false;
+    }
+    !trigger
+        .last_fire
+        .is_some_and(|last| now - last < trigger.retrigger_wait)
+}
+
+fn activate(trigger: &mut Trigger, now: f32) {
+    if trigger.activations_left > 0 {
+        trigger.activations_left -= 1;
+    }
+    trigger.last_fire = Some(now);
+    trigger.queue_action();
+}
+
+fn on_vob_trigger(
+    mut events: MessageReader<VobTrigger>,
+    mut triggers: Query<&mut Trigger>,
+    time: Res<Time>,
+) {
+    let now = time.elapsed_secs();
+    for event in events.read() {
+        for mut trigger in &mut triggers {
+            if !trigger.react_to_on_trigger
+                || !trigger.name.eq_ignore_ascii_case(&event.target)
+                || !can_fire(&trigger, now)
+            {
+                continue;
+            }
+            activate(&mut trigger, now);
+        }
+    }
+}
+
+fn on_vob_untrigger(
+    mut events: MessageReader<VobUntrigger>,
+    mut triggers: Query<&mut Trigger>,
+    mut out: MessageWriter<VobUntrigger>,
+) {
+    for event in events.read() {
+        for trigger in &mut triggers {
+            if !trigger.send_untrigger || !trigger.name.eq_ignore_ascii_case(&event.target) {
+                continue;
+            }
+            let TriggerAction::EmitTarget(target) = &trigger.action else {
+                continue;
+            };
+            if !target.is_empty() {
+                out.write(VobUntrigger {
+                    target: target.clone(),
+                });
+            }
+        }
+    }
+}
+
+fn on_area_entered(
+    mut events: MessageReader<AreaEntered>,
+    mut triggers: Query<&mut Trigger>,
+    time: Res<Time>,
+) {
+    let now = time.elapsed_secs();
+    for event in events.read() {
+        let Ok(mut trigger) = triggers.get_mut(event.area) else {
+            continue;
+        };
+        if !trigger.react_to_on_touch || !can_fire(&trigger, now) {
+            continue;
+        }
+        activate(&mut trigger, now);
+    }
+}
+
+fn on_area_left(
+    mut events: MessageReader<AreaLeft>,
+    mut triggers: Query<&mut Trigger>,
+    time: Res<Time>,
+) {
+    let now = time.elapsed_secs();
+    for event in events.read() {
+        let Ok(mut trigger) = triggers.get_mut(event.area) else {
+            continue;
+        };
+        if !matches!(&trigger.action, TriggerAction::UntouchTarget(_)) || !can_fire(&trigger, now) {
+            continue;
+        }
+        activate(&mut trigger, now);
+    }
+}
+
+fn advance_pending_triggers(
+    time: Res<Time>,
+    mut triggers: Query<&mut Trigger>,
+    mut out: MessageWriter<VobTrigger>,
+) {
+    let dt = time.delta_secs();
+    let out = &mut out;
+    for mut trigger in &mut triggers {
+        if trigger.pending.is_empty() {
+            continue;
+        }
+        trigger.pending.retain_mut(|pending| {
+            pending.remaining -= dt;
+            if pending.remaining > 0.0 {
+                return true;
+            }
+            out.write(VobTrigger {
+                target: pending.target.clone(),
+            });
+            false
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::common::AreaTrigger;
+    use bevy::ecs::system::RunSystemOnce;
+    use bevy::shape::Aabb3d;
+
+    fn trigger_data(action: TriggerAction, max_activations: i32) -> AreaTrigger {
+        AreaTrigger {
+            name: "TRIG".to_string(),
+            bounds: Aabb3d::from_min_max(Vec3::splat(-1.0), Vec3::splat(1.0)),
+            action,
+            start_enabled: true,
+            max_activations,
+            retrigger_wait: 0.0,
+            fire_delay: 0.0,
+            send_untrigger: false,
+            react_to_on_trigger: true,
+            react_to_on_touch: true,
+            respond_to_pc: true,
+            respond_to_npc: true,
+        }
+    }
+
+    fn trigger_world(action: TriggerAction, max_activations: i32) -> (World, Entity) {
+        let mut world = World::new();
+        world.init_resource::<Messages<VobTrigger>>();
+        world.init_resource::<Time>();
+        let entity = world
+            .spawn(Trigger::new(trigger_data(action, max_activations)))
+            .id();
+        (world, entity)
+    }
+
+    fn send(world: &mut World, name: &str) {
+        world
+            .resource_mut::<Messages<VobTrigger>>()
+            .write(VobTrigger {
+                target: name.to_string(),
+            });
+    }
+
+    fn pending(world: &World, entity: Entity) -> Vec<String> {
+        world
+            .get::<Trigger>(entity)
+            .unwrap()
+            .pending
+            .iter()
+            .map(|pending| pending.target.clone())
+            .collect()
+    }
+
+    fn advance(world: &mut World) {
+        world.run_system_once(advance_pending_triggers).unwrap();
+    }
+
+    #[test]
+    fn emit_target_fires_once_when_capped() {
+        let (mut world, entity) = trigger_world(TriggerAction::EmitTarget("MOV".to_string()), 1);
+        send(&mut world, "TRIG");
+        world.run_system_once(on_vob_trigger).unwrap();
+        assert_eq!(pending(&world, entity), vec!["MOV".to_string()]);
+        advance(&mut world);
+        assert!(pending(&world, entity).is_empty());
+
+        world.resource_mut::<Messages<VobTrigger>>().clear();
+        send(&mut world, "TRIG");
+        world.run_system_once(on_vob_trigger).unwrap();
+        assert!(pending(&world, entity).is_empty(), "activation cap reached");
+    }
+
+    #[test]
+    fn list_next_cycles_targets() {
+        let (mut world, entity) = trigger_world(
+            TriggerAction::List {
+                mode: TriggerBatchMode::NEXT,
+                targets: vec![("A".to_string(), 0.0), ("B".to_string(), 0.0)],
+            },
+            -1,
+        );
+        let mut fired = Vec::new();
+        for _ in 0..3 {
+            world.resource_mut::<Messages<VobTrigger>>().clear();
+            send(&mut world, "TRIG");
+            world.run_system_once(on_vob_trigger).unwrap();
+            fired.extend(pending(&world, entity));
+            advance(&mut world);
+        }
+        assert_eq!(fired, vec!["A", "B", "A"]);
+    }
+}

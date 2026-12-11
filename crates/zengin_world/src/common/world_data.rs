@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use bevy::prelude::*;
 use bevy::shape::Aabb3d;
+use zen_kit_rs::misc::TriggerBatchMode;
 
 use super::Aabb3dExt;
 use crate::waypoint_graph::WaypointGraph;
@@ -53,6 +54,9 @@ pub struct ZenGinWorldData {
     pub world_start_triggers: Vec<WorldStartTrigger>,
     /// `oCTriggerChangeLevel` areas of the world.
     pub change_level_triggers: Vec<ChangeLevelTrigger>,
+    /// Touch and name-addressed trigger vobs (`zCTrigger`, `zCTriggerList`,
+    /// `zCTriggerUntouch`).
+    pub area_triggers: Vec<AreaTrigger>,
     /// Pre-resolved spawn data of every spawnable vob, keyed by archive id.
     pub prototypes: BTreeMap<u32, VobPrototype>,
     /// Lowercased vob name to archive id, for name-addressed spawns.
@@ -90,6 +94,43 @@ pub struct WorldStartTrigger {
     pub target: String,
     /// `fireOnlyFirstTime`: ignored when a saved world is restored.
     pub fire_only_first_time: bool,
+}
+
+/// A trigger vob loaded into an ECS entity.
+#[derive(Debug, Clone)]
+pub struct AreaTrigger {
+    /// Raw vob name; empty for unnamed triggers.
+    pub name: String,
+    /// World-space AABB in Bevy units. Degenerate for pure event nodes.
+    pub bounds: Aabb3d,
+    pub action: TriggerAction,
+    pub start_enabled: bool,
+    /// Fires allowed before disabling, `-1` for unlimited.
+    pub max_activations: i32,
+    /// Seconds before the trigger can fire again.
+    pub retrigger_wait: f32,
+    /// Seconds between the trigger event and its action.
+    pub fire_delay: f32,
+    /// Emit an untrigger event to the target when the trigger is untriggered.
+    pub send_untrigger: bool,
+    pub react_to_on_trigger: bool,
+    pub react_to_on_touch: bool,
+    pub respond_to_pc: bool,
+    pub respond_to_npc: bool,
+}
+
+/// What a trigger does when it fires.
+#[derive(Debug, Clone)]
+pub enum TriggerAction {
+    /// Send a trigger event to one vob name (`zCTrigger`).
+    EmitTarget(String),
+    /// Send a trigger event when the player leaves (`zCTriggerUntouch`).
+    UntouchTarget(String),
+    /// Notify a list of vob names (`zCTriggerList`).
+    List {
+        mode: TriggerBatchMode,
+        targets: Vec<(String, f32)>,
+    },
 }
 
 #[cfg(test)]

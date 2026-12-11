@@ -240,6 +240,7 @@ pub(crate) use crate::animation::{
     is_melee_attack_animation, is_move_back_animation, move_back_candidates, npc_hit_reaction_end,
     play_hit_reaction,
 };
+pub(crate) use crate::areas::VobTrigger;
 pub(crate) use crate::audio::PendingMusic;
 pub(crate) use crate::common::MobPosition;
 pub(crate) use crate::common::MusicZones;
@@ -261,7 +262,6 @@ pub(crate) use crate::interaction::selection::SelectionKind;
 pub(crate) use crate::loaders::asset_paths::{resolve_sound_asset, resolve_texture_asset};
 pub(crate) use crate::loaders::vdf::get_zengin_asset_bytes;
 pub(crate) use crate::mobs::{MobHiddenModel, MobOccupant, MobRegistry};
-pub(crate) use crate::movers::VobTrigger;
 pub use crate::npc_data::{NpcScriptStats, NpcStats};
 pub use crate::npc_perception::VisibilityRefresh;
 pub(crate) use crate::resources::CachedAssetHandles;

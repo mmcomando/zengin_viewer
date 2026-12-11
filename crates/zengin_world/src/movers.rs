@@ -7,23 +7,17 @@ use bevy::prelude::*;
 use zen_kit_rs::misc::MoverBehavior;
 
 use crate::AppState;
+use crate::areas::VobTrigger;
 use dev_util::perf_debug;
 
 pub struct MoversPlugin;
 
 impl Plugin for MoversPlugin {
     fn build(&self, app: &mut App) {
-        app.add_message::<VobTrigger>();
         app.init_resource::<PendingWorldStartTriggers>();
         app.add_systems(Update, (apply_vob_triggers, advance_movers));
         app.add_systems(OnEnter(AppState::InGame), fire_world_start_triggers);
     }
-}
-
-/// Trigger event addressed to every vob whose name matches `target`.
-#[derive(Message, Debug, Clone)]
-pub struct VobTrigger {
-    pub target: String,
 }
 
 /// Targets of the world's `zCTriggerWorldStart` vobs. They are fired when the

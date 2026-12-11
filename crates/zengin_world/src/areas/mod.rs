@@ -11,12 +11,17 @@ use crate::AppState;
 use crate::common::Aabb3dExt;
 use crate::world_entity::{GameNpc, PlayerCharacter};
 
+mod triggers;
+
+pub(crate) use triggers::{VobTrigger, spawn_triggers};
+
 pub struct VolumeAreasPlugin;
 
 impl Plugin for VolumeAreasPlugin {
     fn build(&self, app: &mut App) {
         app.add_message::<AreaEntered>();
         app.add_message::<AreaLeft>();
+        app.add_plugins(triggers::TriggersPlugin);
         app.add_systems(
             Update,
             detect_area_transitions
@@ -66,6 +71,7 @@ impl AreaSubjects {
         player: true,
         npc: false,
     };
+    #[allow(dead_code, reason = "used by tests and by areas with both subjects")]
     pub const BOTH: Self = Self {
         player: true,
         npc: true,

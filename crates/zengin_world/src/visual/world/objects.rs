@@ -191,6 +191,14 @@ pub(super) fn change_level_world_name(level: &str) -> String {
     }
 }
 
+/// World-space bounds of a vob in Bevy units.
+fn vob_bounds(obj: &VirtualObject) -> Aabb3d {
+    let bbox = obj.bbox();
+    let corner_a = get_world_pos(bbox.min.to_glam());
+    let corner_b = get_world_pos(bbox.max.to_glam());
+    Aabb3d::from_min_max(corner_a.min(corner_b), corner_a.max(corner_b))
+}
+
 fn change_level_trigger(vfs: &Vfs, obj: &VirtualObject, name: &str) -> Option<ChangeLevelTrigger> {
     let level = change_level_world_name(&obj.change_level_name());
     if level.is_empty() {
@@ -315,17 +323,62 @@ pub(super) fn handle_other_vob(
             warn_unimplemented!("VobType::oCTouchDamage");
         }
         VobType::zCTriggerUntouch => {
-            warn_unimplemented!("VobType::zCTriggerUntouch");
+            data.area_triggers.push(AreaTrigger {
+                name: name.clone(),
+                bounds: vob_bounds(obj),
+                action: TriggerAction::UntouchTarget(obj.trigger_untouch_target()),
+                start_enabled: true,
+                max_activations: -1,
+                retrigger_wait: 0.0,
+                fire_delay: 0.0,
+                send_untrigger: false,
+                react_to_on_trigger: false,
+                react_to_on_touch: true,
+                respond_to_pc: true,
+                respond_to_npc: true,
+            });
+            return;
         }
         VobType::zCEarthquake => {
             warn_unimplemented!("VobType::zCEarthquake");
         }
 
         VobType::zCTrigger => {
-            warn_unimplemented!("VobType::zCTrigger");
+            data.area_triggers.push(AreaTrigger {
+                name: name.clone(),
+                bounds: vob_bounds(obj),
+                action: TriggerAction::EmitTarget(obj.trigger_target()),
+                start_enabled: obj.trigger_start_enabled(),
+                max_activations: obj.trigger_max_activation_count(),
+                retrigger_wait: obj.trigger_retrigger_delay(),
+                fire_delay: obj.trigger_fire_delay(),
+                send_untrigger: obj.trigger_send_untrigger(),
+                react_to_on_trigger: obj.trigger_react_to_on_trigger(),
+                react_to_on_touch: obj.trigger_react_to_on_touch(),
+                respond_to_pc: obj.trigger_respond_to_pc(),
+                respond_to_npc: obj.trigger_respond_to_npc(),
+            });
+            return;
         }
         VobType::zCTriggerList => {
-            warn_unimplemented!("VobType::zCTriggerList");
+            data.area_triggers.push(AreaTrigger {
+                name: name.clone(),
+                bounds: vob_bounds(obj),
+                action: TriggerAction::List {
+                    mode: obj.trigger_list_mode(),
+                    targets: obj.trigger_list_targets(),
+                },
+                start_enabled: obj.trigger_start_enabled(),
+                max_activations: obj.trigger_max_activation_count(),
+                retrigger_wait: obj.trigger_retrigger_delay(),
+                fire_delay: obj.trigger_fire_delay(),
+                send_untrigger: obj.trigger_send_untrigger(),
+                react_to_on_trigger: obj.trigger_react_to_on_trigger(),
+                react_to_on_touch: obj.trigger_react_to_on_touch(),
+                respond_to_pc: obj.trigger_respond_to_pc(),
+                respond_to_npc: obj.trigger_respond_to_npc(),
+            });
+            return;
         }
         VobType::oCTriggerScript => {
             warn_unimplemented!("VobType::oCTriggerScript");
