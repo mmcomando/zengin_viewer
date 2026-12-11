@@ -301,6 +301,7 @@ pub fn reset_world_state(world: &mut World, reset_script: bool) {
     crate::gui::document::clear_document(world);
     *world.resource_mut::<Selection>() = Selection::default();
     world.resource_mut::<crate::PendingScriptTriggers>().clear();
+    world.resource_mut::<crate::areas::ActiveShakes>().clear();
     world.resource_mut::<crate::areas::DefaultFogZone>().0 = None;
     let mut cameras = world.query_filtered::<&mut bevy::pbr::DistanceFog, With<Camera3d>>();
     for mut fog in cameras.iter_mut(world) {

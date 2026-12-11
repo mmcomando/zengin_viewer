@@ -115,6 +115,7 @@ pub(crate) struct PendingWorldLoadState {
     fog_zones: Vec<crate::common::FogZone>,
     default_fog_zone: Option<crate::common::FogZone>,
     touch_damage: Vec<crate::common::TouchDamageArea>,
+    earthquakes: Vec<crate::common::EarthquakeArea>,
     /// Saved objects to spawn instead of the world prototypes.
     restore: Option<Vec<SavedObject>>,
 }
@@ -272,6 +273,7 @@ fn begin_world_load_data(
         fog_zones: std::mem::take(&mut world_data.fog_zones),
         default_fog_zone: world_data.default_fog_zone.take(),
         touch_damage: std::mem::take(&mut world_data.touch_damage),
+        earthquakes: std::mem::take(&mut world_data.earthquakes),
         restore: restore.map(|save| save.objects.clone()),
     });
 }
@@ -325,6 +327,7 @@ pub(crate) fn apply_world_loaded(
             fog_zones,
             default_fog_zone,
             touch_damage,
+            earthquakes,
             restore,
             ..
         } = state;
@@ -347,6 +350,7 @@ pub(crate) fn apply_world_loaded(
         }
         commands.insert_resource(crate::areas::DefaultFogZone(default_fog_zone));
         crate::areas::spawn_touch_damage(&mut commands, touch_damage);
+        crate::areas::spawn_earthquakes(&mut commands, earthquakes);
         crate::world_spawn::publish_world_facts(
             &mut commands,
             &mob_routines,

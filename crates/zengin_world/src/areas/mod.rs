@@ -11,10 +11,12 @@ use crate::AppState;
 use crate::common::Aabb3dExt;
 use crate::world_entity::{GameNpc, PlayerCharacter};
 
+mod earthquake;
 mod touch_damage;
 mod triggers;
 mod zones;
 
+pub(crate) use earthquake::{ActiveShakes, spawn_earthquakes};
 pub(crate) use touch_damage::spawn_touch_damage;
 pub(crate) use triggers::spawn_triggers;
 pub use triggers::{VobTrigger, VobUntrigger};
@@ -29,6 +31,7 @@ impl Plugin for VolumeAreasPlugin {
         app.add_message::<AreaLeft>();
         app.add_plugins(triggers::TriggersPlugin);
         app.add_plugins(touch_damage::TouchDamagePlugin);
+        app.add_plugins(earthquake::EarthquakePlugin);
         app.add_plugins(zones::ZonesPlugin);
         app.add_systems(
             Update,

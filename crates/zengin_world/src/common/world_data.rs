@@ -64,6 +64,8 @@ pub struct ZenGinWorldData {
     pub default_fog_zone: Option<FogZone>,
     /// `oCTouchDamage` areas of the world.
     pub touch_damage: Vec<TouchDamageArea>,
+    /// `zCEarthquake` event nodes of the world.
+    pub earthquakes: Vec<EarthquakeArea>,
     /// Pre-resolved spawn data of every spawnable vob, keyed by archive id.
     pub prototypes: BTreeMap<u32, VobPrototype>,
     /// Lowercased vob name to archive id, for name-addressed spawns.
@@ -151,6 +153,21 @@ pub struct TouchDamageArea {
     pub damage: i32,
     /// Seconds between hits while a subject stays inside.
     pub repeat_delay: f32,
+}
+
+/// A `zCEarthquake` event node.
+#[derive(Debug, Clone)]
+pub struct EarthquakeArea {
+    /// Raw vob name; triggers address it by this name.
+    pub name: String,
+    /// World position in meters.
+    pub position: Vec3,
+    /// Radius in meters, `0` when the quake is global.
+    pub radius: f32,
+    /// Duration in seconds.
+    pub duration: f32,
+    /// Shake amplitude in meters per axis.
+    pub amplitude: Vec3,
 }
 
 /// What a trigger does when it fires.

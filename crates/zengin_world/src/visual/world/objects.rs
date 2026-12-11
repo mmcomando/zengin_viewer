@@ -268,6 +268,16 @@ fn touch_damage(obj: &VirtualObject) -> TouchDamageArea {
     }
 }
 
+fn earthquake(obj: &VirtualObject) -> EarthquakeArea {
+    EarthquakeArea {
+        name: obj.name(),
+        position: get_obj_tr(obj).translation,
+        radius: to_world_units(obj.earthquake_radius()),
+        duration: obj.earthquake_duration().max(0.1),
+        amplitude: get_world_pos(obj.earthquake_amplitude().to_glam()),
+    }
+}
+
 pub(super) fn handle_other_vob(
     vfs: &Vfs,
     data: &mut ZenGinWorldData,
@@ -365,7 +375,13 @@ pub(super) fn handle_other_vob(
             return;
         }
         VobType::zCEarthquake => {
-            warn_unimplemented!("VobType::zCEarthquake");
+            let quake = earthquake(obj);
+            if quake.name.is_empty() {
+                warn!("zCEarthquake vob without a name, skipping");
+                return;
+            }
+            data.earthquakes.push(quake);
+            return;
         }
 
         VobType::zCTrigger => {
