@@ -62,15 +62,9 @@ impl super::ScriptManager {
     /// `scemename` on success (`None` when the item has no use function or the
     /// call fails); the scheme is empty when the item has no pose.
     pub fn use_inventory_item(&mut self, npc: InstanceId, item: InstanceId) -> Option<String> {
-        let Some(item) = self.item_type_object(item) else {
-            return None;
-        };
-        let Some(data) = self.item_data(item.value() as u32) else {
-            return None;
-        };
-        let Some(function) = data.on_state[0] else {
-            return None;
-        };
+        let item = self.item_type_object(item)?;
+        let data = self.item_data(item.value() as u32)?;
+        let function = data.on_state[0]?;
         let consumable = data.mainflag & (ITEM_KAT_FOOD | ITEM_KAT_POTIONS) != 0;
         let scheme = data
             .scemename

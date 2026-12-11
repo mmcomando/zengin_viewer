@@ -24,5 +24,6 @@
     "tests/player_finish_hit.ron",
     "tests/player_move_after_dialog.ron",
     "tests/player_use_item.ron",
+    "tests/player_use_map.ron",
     "tests/quicksave.ron",
 ]

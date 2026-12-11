@@ -509,7 +509,7 @@ fn resolve_player_spawn(scripts: Option<&ScriptResource>) -> Option<PlayerSpawnF
 
 /// Applies one debug/replay command. Every variant that needs the script locks
 /// once here and releases it before returning.
-#[allow(clippy::cognitive_complexity)]
+#[allow(clippy::cognitive_complexity, clippy::too_many_arguments)]
 fn handle_debug_command(
     command: DebugCommand,
     connection: &SimConnection,
