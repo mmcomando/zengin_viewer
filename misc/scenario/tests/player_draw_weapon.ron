@@ -12,6 +12,17 @@
 
     // Assert
     TestLogExists(regex: "sheathed its Melee weapon"),
+    TestLogNotExists(regex: "RUNL"),
+
+    // Act
+    TestClearLogBuffer,
+    PressRelease(action: Gameplay(DrawWeapon)),
+    Wait(frame_dt: 400),
+
+    // Assert
+    TestLogExists(regex: "drew its Melee weapon"),
+    TestLogExists(regex: "current=HUMANS-S_1HRUN"),
+    TestLogNotExists(regex: "RUNL"),
 
     ExitGame,
 ]

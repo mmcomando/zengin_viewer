@@ -302,6 +302,7 @@ fn apply_weapon_mode_change(
             weapon_mode,
             talent_overlay,
             equipped,
+            true,
         );
     }
 }
@@ -350,14 +351,17 @@ fn apply_weapon_sheathe(
             None,
             talent_overlay,
             equipped,
+            false,
         );
     }
 }
 
 /// Walks the graph from the current animation towards the sequencer's desired
-/// locomotion animation, queueing the next hop immediately. Falls back to
-/// cutting directly to the desired animation when the graph has no path (the
-/// sheathe case).
+/// locomotion animation, queueing the next hop immediately. With `walk_graph`
+/// clear it cuts straight to the desired animation instead, used for sheathing
+/// where the only graph path back to the unarmed idle runs through the run
+/// loops (`T_1HRUN_2_1HRUNL` -> `S_RUNL`) and would visibly play a run while
+/// standing.
 #[allow(clippy::too_many_arguments)]
 fn redrive_desired_animation(
     graph: &AnimationGraph,
@@ -369,6 +373,7 @@ fn redrive_desired_animation(
     weapon_mode: Option<&NpcWeaponMode>,
     talent_overlay: Option<&NpcTalentOverlay>,
     equipped: Option<&NpcEquippedWeapon>,
+    walk_graph: bool,
 ) {
     let Some(desired) = seq.desired else {
         return;
@@ -388,12 +393,16 @@ fn redrive_desired_animation(
     ) else {
         return;
     };
-    let next = match animation_index(graph, controller.current()) {
-        Some(current) if current == desired_index => return,
-        Some(current) => graph
-            .next_animation(current, desired_index)
-            .unwrap_or(desired_index),
-        None => desired_index,
+    let current = animation_index(graph, controller.current());
+    if current == Some(desired_index) {
+        return;
+    }
+    let next = if walk_graph {
+        current
+            .and_then(|current| graph.next_animation(current, desired_index))
+            .unwrap_or(desired_index)
+    } else {
+        desired_index
     };
     queue_animation(
         controller,
@@ -756,6 +765,26 @@ mod tests {
         .expect("armed idle");
 
         assert_eq!(graph.animation_name(armed), "HUMANS-S_2HRUN");
+    }
+
+    /// Sheathing has no authored transition back to the unarmed idle, so it cuts
+    /// straight to it. Walking the graph instead would route through the run
+    /// loops (`T_1HRUN_2_1HRUNL` -> `S_RUNL`) and visibly play a run while
+    /// standing still.
+    #[test]
+    fn sheathing_cuts_to_the_unarmed_idle_without_a_run_loop() {
+        let (mut world, model) = run_sequencer_world("S_1HRUN");
+        world
+            .entity_mut(model)
+            .insert(NpcWeaponMode(WeaponMode::Melee));
+        send_desired(&mut world, model, DesiredAnimation::Stand);
+        run_sequencer(&mut world);
+
+        world.entity_mut(model).remove::<NpcWeaponMode>();
+        world.run_system_once(apply_weapon_sheathe).unwrap();
+
+        let stand = animation_handle(&mut world, "S_RUN");
+        assert_eq!(queued_next(&world, model), Some(stand));
     }
 
     /// A minimal asset server for the sequencer tests; assets are never

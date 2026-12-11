@@ -267,9 +267,13 @@ pub fn update_animations(
         // never cross the end window): they count as ended, so a
         // sequencer can leave them as soon as the desired animation
         // differs from the held pose.
+        // Two frame loops have no window (progress never goes below frame 0),
+        // so for them the wrap itself is the end signal; longer loops must
+        // stay silent at the wrap because their window already emitted the
+        // end.
         let crossed_end = data.frames_num == 1
             || (update.old_progress < end_window && update.new_progress >= end_window)
-            || (update.finished && update.old_progress <= end_window);
+            || (update.finished && (end_window <= 0.0 || update.old_progress <= end_window));
         if crossed_end {
             ends.write(AnimationEnds {
                 who: entity,

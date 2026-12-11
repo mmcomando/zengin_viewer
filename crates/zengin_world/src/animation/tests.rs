@@ -274,6 +274,65 @@ fn animation_ends_fires_when_entering_end_window() {
 }
 
 #[test]
+fn two_frame_loop_emits_end_at_the_wrap() {
+    let mut assets = Assets::<AnimationData>::default();
+    let current = assets.add(AnimationData::default());
+    // A two frame loop (0.08 s) has no end window: progress can never go
+    // below frame 0, so the wrap itself must be the end signal.
+    let mut state = runl_state(None);
+    state.fps = 25.0;
+    state.frames_num = 2;
+    state.time_us.store(70_000, Ordering::Release);
+    let (mut world, model) =
+        run_update_animations(assets, state, AnimationController::new(current.clone()));
+    world.entity_mut(model).insert(PlayerCharacter);
+    world
+        .resource_mut::<Time<()>>()
+        .advance_by(Duration::from_secs_f32(0.02));
+
+    world.run_system_once(update_animations).unwrap();
+
+    let ends: Vec<_> = world
+        .resource::<Messages<AnimationEnds>>()
+        .iter_current_update_messages()
+        .collect();
+    assert_eq!(ends.len(), 1);
+    assert_eq!(ends[0].who, model);
+    assert_eq!(ends[0].what_animation, current);
+}
+
+#[test]
+fn two_frame_loop_emits_one_end_per_loop() {
+    let mut assets = Assets::<AnimationData>::default();
+    let current = assets.add(AnimationData::default());
+    let mut state = runl_state(None);
+    state.fps = 25.0;
+    state.frames_num = 2;
+    state.time_us.store(70_000, Ordering::Release);
+    let (mut world, model) =
+        run_update_animations(assets, state, AnimationController::new(current.clone()));
+    world.entity_mut(model).insert(PlayerCharacter);
+
+    let mut ends = 0;
+    for _ in 0..4 {
+        world
+            .resource_mut::<Time<()>>()
+            .advance_by(Duration::from_secs_f32(0.02));
+        world.run_system_once(update_animations).unwrap();
+        // `Messages::update` (the buffer swap/clear) is a separate system that
+        // `run_system_once` does not run, so drain the ends manually.
+        ends += world
+            .resource_mut::<Messages<AnimationEnds>>()
+            .update_drain()
+            .count();
+    }
+
+    // 4 steps of 0.02 s cover 0.08 s = exactly one loop: the wrap fires a
+    // single end, not one per step.
+    assert_eq!(ends, 1);
+}
+
+#[test]
 fn animation_messages_only_fire_for_players() {
     let mut assets = Assets::<AnimationData>::default();
     let current = assets.add(test_animation());
