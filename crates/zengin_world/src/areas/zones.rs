@@ -3,6 +3,7 @@
 
 use bevy::pbr::{DistanceFog, FogFalloff};
 use bevy::prelude::*;
+use bevy::shape::Aabb3d;
 
 use crate::AppState;
 use crate::common::Aabb3dExt;
@@ -113,8 +114,12 @@ fn apply_fog(
 /// distance at the zone center, `inner_range` the fraction of it left at the
 /// zone boundary; the value interpolates linearly between the two.
 fn zone_visibility(zone: &FogZone, position: Vec3) -> f32 {
-    let min: Vec3 = zone.bounds.min.into();
-    let max: Vec3 = zone.bounds.max.into();
+    zone_range(&zone.bounds, zone.range_center, zone.inner_range, position)
+}
+
+fn zone_range(bounds: &Aabb3d, range_center: f32, inner_range: f32, position: Vec3) -> f32 {
+    let min: Vec3 = bounds.min.into();
+    let max: Vec3 = bounds.max.into();
     let center = (min + max) * 0.5;
     let half = (max - min) * 0.5;
     let axis = |offset: f32, half: f32| {
@@ -125,7 +130,7 @@ fn zone_visibility(zone: &FogZone, position: Vec3) -> f32 {
         }
     };
     let edge = axis(position.x - center.x, half.x).max(axis(position.z - center.z, half.z));
-    zone.range_center * (zone.inner_range + (1.0 - zone.inner_range) * (1.0 - edge))
+    range_center * (inner_range + (1.0 - inner_range) * (1.0 - edge))
 }
 
 #[cfg(test)]

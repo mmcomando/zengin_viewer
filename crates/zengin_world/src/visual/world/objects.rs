@@ -449,12 +449,10 @@ pub(super) fn handle_other_vob(
             data.default_fog_zone = Some(fog_zone(obj));
             return;
         }
-        VobType::zCZoneVobFarPlane => {
-            warn_unimplemented!("VobType::zCZoneVobFarPlane");
-        }
-        VobType::zCZoneVobFarPlaneDefault => {
-            warn_unimplemented!("VobType::zCZoneVobFarPlaneDefault");
-        }
+        // A shorter far plane saves little here: the Bevy renderer is usually
+        // not the bottleneck, so the zone has no practical benefit.
+        VobType::zCZoneVobFarPlane => {}
+        VobType::zCZoneVobFarPlaneDefault => {}
         VobType::zCVobLensFlare => {
             warn_unimplemented!("VobType::zCVobLensFlare");
         }
