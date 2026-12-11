@@ -26,6 +26,9 @@ pub enum QueuedAction {
     Wait {
         remaining: f32,
     },
+    /// Synthesized directly into `executing` to give the ECS a few frames
+    /// between two real actions. Never stored in the queue.
+    Settle,
     StandUp,
     Dodge,
     /// Wait for the dialog lines produced by the current dialog call to finish.

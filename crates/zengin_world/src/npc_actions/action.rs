@@ -8,6 +8,7 @@ use crate::npc_actions::goto::GoToWaypointAction;
 use crate::npc_actions::goto_npc::GoToNpcAction;
 use crate::npc_actions::item_state::NpcItemUse;
 use crate::npc_actions::item_state::UseItemStateAction;
+use crate::npc_actions::settle::SettleAction;
 use crate::npc_actions::stand_up::StandUpAction;
 use crate::npc_actions::use_mob::UseMobAction;
 use crate::npc_actions::wait::WaitAction;
@@ -59,6 +60,7 @@ pub fn remove_actions_on_marker_removed(
                 UseMobAction,
                 UseItemStateAction,
                 WaitAction,
+                SettleAction,
                 StandUpAction,
                 DodgeAction,
             )>();

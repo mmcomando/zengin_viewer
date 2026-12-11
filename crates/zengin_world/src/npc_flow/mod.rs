@@ -13,7 +13,7 @@ use crate::messages::{
 };
 use crate::npc_actions::{
     AttackAction, DodgeAction, ExecutingActionMarker, FinishingMoveAction, GoToNpcAction,
-    GoToWaypointAction, StandUpAction, UseItemStateAction, UseMobAction, WaitAction,
+    GoToWaypointAction, SettleAction, StandUpAction, UseItemStateAction, UseMobAction, WaitAction,
 };
 use crate::npc_routines::RoutineEntry;
 use crate::sim_bridge::ScriptOutputFlush;
@@ -571,6 +571,11 @@ fn begin_action(
             commands
                 .entity(entity)
                 .insert((DodgeAction::default(), ExecutingActionMarker));
+        }
+        ActionCommand::Settle => {
+            commands
+                .entity(entity)
+                .insert((SettleAction::default(), ExecutingActionMarker));
         }
         ActionCommand::GotoRaw(_)
         | ActionCommand::AlignToWp

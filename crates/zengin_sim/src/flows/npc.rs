@@ -41,6 +41,7 @@ pub async fn npc_flow(
         next_flush: 0,
         attack_after_flush: None,
         resume_routine: false,
+        settle_pending: false,
         activated: false,
         last_now,
     }
@@ -77,6 +78,9 @@ struct NpcFlow {
     /// actions are drained. A queued AI state start (e.g. the `zs_attack` of
     /// `b_attack`) has to win over that resumption.
     resume_routine: bool,
+    /// The previous real action finished; hold the next one for a settle so the
+    /// sim<->ECS messages can settle first.
+    settle_pending: bool,
     activated: bool,
     last_now: f64,
 }
@@ -218,7 +222,13 @@ impl NpcFlow {
                     .as_ref()
                     .is_some_and(|(executing, _)| *executing == seq)
                 {
-                    self.executing = None;
+                    let finished = self.executing.take();
+                    let was_settle =
+                        finished.is_some_and(|(_, action)| matches!(action, QueuedAction::Settle));
+                    // The settle itself must not request another settle.
+                    if !was_settle {
+                        self.settle_pending = true;
+                    }
                 }
             }
             NpcEvent::ActionsFlushed { request } => {
@@ -250,6 +260,24 @@ impl NpcFlow {
     ) -> Result<(), ScriptCallError> {
         if self.awaiting_flush.is_some() || self.executing.is_some() {
             return Ok(());
+        }
+        // Two script actions never start back to back: the previous action just
+        // finished and the next one is already queued, so run a short settle
+        // first. It leaves the ECS with the action slot occupied for a few
+        // frames, which gives the sim<->ECS message round trip time to settle.
+        if self.settle_pending {
+            self.settle_pending = false;
+            if matches!(self.queue.front(), Some(action) if action_command(action).is_some()) {
+                let seq = self.next_seq;
+                self.next_seq += 1;
+                context.send_output(crate::ScriptOutput::NpcFlow(NpcFlowCommand::BeginAction {
+                    instance: self.instance,
+                    seq,
+                    action: ActionCommand::Settle,
+                }));
+                self.executing = Some((seq, QueuedAction::Settle));
+                return Ok(());
+            }
         }
         // The engine queues `AI_Output` into the npc aiQueue and only continues
         // after the line finished, so later actions wait for the dialog lines.
@@ -358,6 +386,8 @@ impl NpcFlow {
             ActionCommand::Dodge => {
                 self.queue.push_dodge();
             }
+            // Synthesized by the flow itself, a script never sends it.
+            ActionCommand::Settle => {}
             ActionCommand::AlignToWp => {
                 let way_point = self.entry.as_ref().map(|entry| entry.way_point.clone());
                 if let Some(way_point) =
@@ -793,6 +823,7 @@ fn action_command(action: &QueuedAction) -> Option<ActionCommand> {
         QueuedAction::Wait { remaining } => ActionCommand::Wait {
             milliseconds: (remaining * 1000.0) as i32,
         },
+        QueuedAction::Settle => ActionCommand::Settle,
         QueuedAction::StandUp => ActionCommand::StandUp,
         QueuedAction::Dodge => ActionCommand::Dodge,
         QueuedAction::DialogOutput | QueuedAction::StartState { .. } => return None,

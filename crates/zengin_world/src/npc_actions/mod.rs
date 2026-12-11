@@ -8,6 +8,7 @@ pub(crate) mod finishing_move;
 pub(crate) mod goto;
 pub(crate) mod goto_npc;
 pub(crate) mod item_state;
+pub(crate) mod settle;
 pub(crate) mod stand_up;
 pub(crate) mod use_mob;
 pub(crate) mod wait;
@@ -33,6 +34,7 @@ pub use item_state::{
     NpcItemUse, UseItemStateAction, advance_item_use_animations, run_use_item_state_action,
     sync_npc_item_body_state,
 };
+pub use settle::{SettleAction, run_settle_action};
 pub use stand_up::{StandUpAction, start_stand_up_action};
 pub use use_mob::{
     MobBodyStates, MobUsePose, UseMobAction, advance_mob_use_pose, end_use_mob_action,

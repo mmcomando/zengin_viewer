@@ -41,6 +41,9 @@ pub enum ActionCommand {
     StandUp,
     /// Take one step backwards.
     Dodge,
+    /// Hold for a few frames between two script actions so the sim and the ECS
+    /// can settle pending messages before the next action starts.
+    Settle,
     /// Align to the current waypoint.
     AlignToWp,
     /// Barrier queued at the first `AI_Output` of a dialog call. It completes
