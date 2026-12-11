@@ -1,10 +1,9 @@
 use tracing::{debug, info, warn};
 
+use daedalus_typed::{ITEM_KAT_FOOD, ITEM_KAT_POTIONS};
+
 use crate::state::{ITEM_MAINFLAG_ARMOR, WeaponKind, WeaponMode};
 use crate::{InstanceId, ItemObjectId};
-
-const ITEM_MAINFLAG_FOOD: i32 = 32;
-const ITEM_MAINFLAG_POTIONS: i32 = 128;
 
 impl super::ScriptManager {
     pub fn add_inventory(&mut self, npc: InstanceId, item: InstanceId, count: i32) {
@@ -68,7 +67,7 @@ impl super::ScriptManager {
         let Some((function, consumable)) = self.item_data(item.value() as u32).map(|data| {
             (
                 data.on_state[0],
-                data.mainflag & (ITEM_MAINFLAG_FOOD | ITEM_MAINFLAG_POTIONS) != 0,
+                data.mainflag & (ITEM_KAT_FOOD | ITEM_KAT_POTIONS) != 0,
             )
         }) else {
             return false;

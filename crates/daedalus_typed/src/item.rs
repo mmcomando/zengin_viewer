@@ -24,6 +24,10 @@ pub const ITEM_SHIELD: i32 = 1 << 18;
 pub const ITEM_BOW: i32 = 1 << 19;
 /// `ITEM_CROSSBOW` item flag.
 pub const ITEM_CROSSBOW: i32 = 1 << 20;
+/// `ITEM_KAT_FOOD` mainflag category.
+pub const ITEM_KAT_FOOD: i32 = 32;
+/// `ITEM_KAT_POTIONS` mainflag category.
+pub const ITEM_KAT_POTIONS: i32 = 128;
 
 /// `C_Item` members modeled by the host.
 #[derive(Debug, Default, Clone)]
