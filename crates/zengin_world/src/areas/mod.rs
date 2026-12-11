@@ -12,9 +12,11 @@ use crate::common::Aabb3dExt;
 use crate::world_entity::{GameNpc, PlayerCharacter};
 
 mod triggers;
+mod zones;
 
 pub(crate) use triggers::spawn_triggers;
 pub use triggers::{VobTrigger, VobUntrigger};
+pub(crate) use zones::{DefaultFogZone, FogZoneVolume, hidden_distance_fog};
 
 pub struct VolumeAreasPlugin;
 
@@ -24,6 +26,7 @@ impl Plugin for VolumeAreasPlugin {
         app.add_message::<AreaEntered>();
         app.add_message::<AreaLeft>();
         app.add_plugins(triggers::TriggersPlugin);
+        app.add_plugins(zones::ZonesPlugin);
         app.add_systems(
             Update,
             detect_area_transitions

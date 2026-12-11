@@ -215,6 +215,7 @@ fn spawn_camera(mut commands: Commands) {
             ..default()
         },
         Camera3d::default(),
+        crate::areas::hidden_distance_fog(),
         // World units are meters, the ears sit a human head apart so spatial
         // sounds pan by their real direction.
         SpatialListener::new(0.3),

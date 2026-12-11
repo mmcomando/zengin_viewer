@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 
+use bevy::color::Srgba;
 use bevy::prelude::*;
 use bevy::shape::Aabb3d;
 use zen_kit_rs::misc::TriggerBatchMode;
@@ -57,6 +58,10 @@ pub struct ZenGinWorldData {
     /// Touch and name-addressed trigger vobs (`zCTrigger`, `zCTriggerList`,
     /// `zCTriggerUntouch`).
     pub area_triggers: Vec<AreaTrigger>,
+    /// `zCZoneZFog` areas of the world.
+    pub fog_zones: Vec<FogZone>,
+    /// `zCZoneZFogDefault` fallback.
+    pub default_fog_zone: Option<FogZone>,
     /// Pre-resolved spawn data of every spawnable vob, keyed by archive id.
     pub prototypes: BTreeMap<u32, VobPrototype>,
     /// Lowercased vob name to archive id, for name-addressed spawns.
@@ -117,6 +122,21 @@ pub struct AreaTrigger {
     pub react_to_on_touch: bool,
     pub respond_to_pc: bool,
     pub respond_to_npc: bool,
+}
+
+/// A `zCZoneZFog` area with its world-space bounds.
+#[derive(Debug, Clone)]
+pub struct FogZone {
+    pub bounds: Aabb3d,
+    /// Distance in meters where the fog reaches full density.
+    pub range_center: f32,
+    /// Fraction of `range_center` where the fog starts.
+    pub inner_range: f32,
+    pub color: Srgba,
+    #[allow(dead_code, reason = "sky fading is not rendered yet")]
+    pub fade_out_sky: bool,
+    #[allow(dead_code, reason = "base-fog blending is not modelled")]
+    pub override_color: bool,
 }
 
 /// What a trigger does when it fires.

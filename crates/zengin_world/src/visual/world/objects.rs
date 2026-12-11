@@ -247,6 +247,18 @@ fn music_zone(obj: &VirtualObject) -> Option<MusicZone> {
     })
 }
 
+fn fog_zone(obj: &VirtualObject) -> FogZone {
+    let color = obj.zone_fog_color();
+    FogZone {
+        bounds: vob_bounds(obj),
+        range_center: to_world_units(obj.zone_fog_range_center()),
+        inner_range: obj.zone_fog_inner_range_percentage().clamp(0.0, 1.0),
+        color: bevy::color::Srgba::rgba_u8(color.x, color.y, color.z, color.w),
+        fade_out_sky: obj.zone_fog_fade_out_sky(),
+        override_color: obj.zone_fog_override_color(),
+    }
+}
+
 pub(super) fn handle_other_vob(
     vfs: &Vfs,
     data: &mut ZenGinWorldData,
@@ -430,10 +442,12 @@ pub(super) fn handle_other_vob(
         }
 
         VobType::zCZoneZFog => {
-            warn_unimplemented!("VobType::zCZoneZFog");
+            data.fog_zones.push(fog_zone(obj));
+            return;
         }
         VobType::zCZoneZFogDefault => {
-            warn_unimplemented!("VobType::zCZoneZFogDefault");
+            data.default_fog_zone = Some(fog_zone(obj));
+            return;
         }
         VobType::zCZoneVobFarPlane => {
             warn_unimplemented!("VobType::zCZoneVobFarPlane");

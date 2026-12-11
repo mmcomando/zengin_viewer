@@ -41,6 +41,8 @@ pub struct GameMover {
     progress: f32,
     /// Movement speed in meters per second.
     speed: f32,
+    /// Rotation speed in turns per second for rotation-only keyframes.
+    rotation_speed: f32,
     /// `zTrigger.startEnabled`.
     pub enabled: bool,
     mode: MoverMode,
@@ -80,6 +82,16 @@ impl GameMover {
         } else {
             MoverMode::Toggle
         };
+        // Archive speed is game units per millisecond; measured rotation-only
+        // movers need the engine's heuristic to turn it into turns per second.
+        let archive_speed = speed / 10.0;
+        let rotation_speed = if name.starts_with("NW_HARBOUR_BOAT_") {
+            7.0 * archive_speed
+        } else if archive_speed < 0.006 {
+            300.0 * archive_speed
+        } else {
+            archive_speed
+        };
         Self {
             name,
             spawn,
@@ -88,6 +100,7 @@ impl GameMover {
             target: 0,
             progress: 0.0,
             speed,
+            rotation_speed,
             enabled,
             mode,
             looping: false,
@@ -145,11 +158,11 @@ impl GameMover {
         if distance > 1e-4 && self.speed > 0.0 {
             return distance / self.speed;
         }
-        // Rotation-only movers are rare; a fixed angular speed keeps them
-        // from snapping while their translation stays put.
+        // Rotation-only movers are rare; their duration comes from the archive
+        // speed scaling rather than the translation speed.
         let angle = from.rotation.angle_between(to.rotation);
-        if angle > 1e-4 {
-            return angle / 90f32.to_radians();
+        if angle > 1e-4 && self.rotation_speed > 0.0 {
+            return (angle / std::f32::consts::TAU) / self.rotation_speed;
         }
         0.0
     }
@@ -279,5 +292,23 @@ mod tests {
         mover.trigger();
         assert!(!mover.looping);
         assert_eq!((mover.current, mover.target), (0, 0));
+    }
+
+    #[test]
+    fn boat_rotation_uses_the_archive_speed() {
+        let keyframes = vec![
+            Transform::IDENTITY,
+            Transform::from_rotation(Quat::from_rotation_y(2f32.to_radians())),
+        ];
+        let mover = GameMover::new(
+            "NW_HARBOUR_BOAT_01".to_string(),
+            keyframes,
+            Transform::IDENTITY,
+            0.004,
+            true,
+            MoverBehavior::LOOP,
+        );
+        let duration = mover.segment_duration(&mover.keyframes[0], &mover.keyframes[1]);
+        assert!((duration - 1.98).abs() < 0.1, "duration={duration}");
     }
 }

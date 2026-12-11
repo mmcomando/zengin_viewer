@@ -214,11 +214,11 @@ fn on_vob_trigger(
 }
 
 fn on_vob_untrigger(
-    mut events: MessageReader<VobUntrigger>,
+    mut events: ParamSet<(MessageReader<VobUntrigger>, MessageWriter<VobUntrigger>)>,
     mut triggers: Query<&mut Trigger>,
-    mut out: MessageWriter<VobUntrigger>,
 ) {
-    for event in events.read() {
+    let mut targets = Vec::new();
+    for event in events.p0().read() {
         for trigger in &mut triggers {
             if !trigger.send_untrigger || !trigger.name.eq_ignore_ascii_case(&event.target) {
                 continue;
@@ -227,11 +227,12 @@ fn on_vob_untrigger(
                 continue;
             };
             if !target.is_empty() {
-                out.write(VobUntrigger {
-                    target: target.clone(),
-                });
+                targets.push(target.clone());
             }
         }
+    }
+    for target in targets {
+        events.p1().write(VobUntrigger { target });
     }
 }
 
