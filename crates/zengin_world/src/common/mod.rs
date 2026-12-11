@@ -1,10 +1,13 @@
 //! Shared helpers: unit conversion and world transforms, asset paths, mob
 //! schemes and world zone/trigger data.
 
+mod aabb;
 mod mobs;
 mod paths;
 mod units;
 mod world_data;
+
+pub use aabb::Aabb3dExt;
 
 pub use mobs::{
     DEFAULT_SIGHT_RANGE_METERS, MAX_AI_USE_DISTANCE, MOB_SEARCH_RADIUS, MobPosition,

@@ -111,6 +111,7 @@
 )]
 
 mod animation;
+mod areas;
 mod audio;
 mod change_level;
 mod common;
@@ -293,6 +294,7 @@ impl Plugin for ZenginWorldPlugin {
         app.add_plugins(crate::rooms::RoomsPlugin);
         app.add_plugins(crate::mobs::MobsPlugin);
         app.add_plugins(crate::movers::MoversPlugin);
+        app.add_plugins(crate::areas::VolumeAreasPlugin);
         app.add_plugins(crate::change_level::ChangeLevelPlugin);
         app.add_plugins(crate::npc_routines::NpcRoutinesPlugin);
         app.add_plugins(crate::npc_flow::NpcFlowPlugin);
