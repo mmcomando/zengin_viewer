@@ -20,13 +20,14 @@ use crate::npc_actions::{
     AttackAction, DodgeAction, FinishingMoveAction, GoToNpcAction, GoToWaypointAction,
     SettleAction, StandUpAction, UseItemStateAction, UseMobAction, advance_dodge_action,
     advance_finishing_move_action, advance_item_use_animations, advance_mob_use_pose,
-    advance_npc_attack_swings, drop_item_pose_for_action, end_attack_action, end_dodge_action,
-    end_finishing_move_action, end_goto_action, end_goto_npc_action, end_use_mob_action,
-    release_mob_use_actions, remove_actions_on_marker_removed, run_attack_action, run_goto_action,
-    run_goto_npc_action, run_settle_action, run_use_item_state_action, run_use_mob_action,
-    run_wait_action, start_attack_action, start_dodge_action, start_finishing_move_action,
-    start_goto_action, start_goto_npc_action, start_stand_up_action, start_use_mob_action,
-    sync_npc_item_body_state, warn_direct_action_removal,
+    advance_npc_attack_swings, apply_item_use_effects, drop_item_pose_for_action,
+    end_attack_action, end_dodge_action, end_finishing_move_action, end_goto_action,
+    end_goto_npc_action, end_use_mob_action, release_mob_use_actions,
+    remove_actions_on_marker_removed, run_attack_action, run_goto_action, run_goto_npc_action,
+    run_settle_action, run_use_item_state_action, run_use_mob_action, run_wait_action,
+    start_attack_action, start_dodge_action, start_finishing_move_action, start_goto_action,
+    start_goto_npc_action, start_stand_up_action, start_use_mob_action, sync_npc_item_body_state,
+    warn_direct_action_removal,
 };
 use armor::{materialize_armor_visuals, sync_npc_armor_visual};
 use routines::{
@@ -154,6 +155,13 @@ impl Plugin for NpcRoutinesPlugin {
             Update,
             sync_script_freepoints
                 .after(ScriptChangesApplied)
+                .run_if(in_state(AppState::InGame)),
+        );
+        app.add_systems(
+            Update,
+            apply_item_use_effects
+                .after(ScriptChangesApplied)
+                .before(run_use_item_state_action)
                 .run_if(in_state(AppState::InGame)),
         );
         app.add_systems(

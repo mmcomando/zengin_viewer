@@ -11,21 +11,22 @@ use bevy::prelude::*;
 
 use crate::common::choose_animation_scheme;
 use crate::gameplay::objects::NpcModel;
+use crate::instance_index::InstanceIndex;
 use crate::npc_actions::action::ExecutingActionMarker;
 use crate::npc_routines::{
     AnimationFiles, NpcOverlay, NpcPath, has_animation, queue_named_animation,
     queue_stand_animation,
 };
 use crate::resources::CachedAssetHandles;
+use crate::sim_bridge::SimEffects;
 use crate::sim_port::{SimPort, SimRequest};
 use crate::{
     AnimationController, AnimationEnds, AnimationGraph, AutoAnimSequencer, animation_name_from_path,
 };
-use crate::{GameNpc, NpcMobUse};
+use crate::{GameNpc, NpcMobUse, PlayerCharacter};
 use daedalus_typed::BS_ITEMINTERACT;
 use dev_util::perf_debug;
-use zengin_protocol::InstanceId;
-use zengin_protocol::StringCanon;
+use zengin_protocol::{InstanceId, SimEffect, StringCanon};
 
 /// Item state currently held by an npc.
 #[derive(Component, Debug, Clone)]
@@ -51,6 +52,9 @@ pub struct UseItemStateAction {
     pub item: InstanceId,
     pub scheme: StringCanon,
     pub state: i32,
+    /// Play the entry pose and release right after it instead of settling on
+    /// `state`.
+    pub once: bool,
 }
 
 /// Executes the `AI_UseItemToState` action at the front of the queue.
@@ -72,6 +76,7 @@ pub fn run_use_item_state_action(
         Option<&NpcPath>,
         &mut AutoAnimSequencer,
         Option<&NpcMobUse>,
+        Has<PlayerCharacter>,
     )>,
 ) {
     let _perf = perf_debug!();
@@ -86,11 +91,14 @@ pub fn run_use_item_state_action(
         path,
         mut sequencer,
         npc_mob_use,
+        is_player,
     ) in &mut npcs
     {
         // The pose belongs to a standing npc: a leftover path is a canceled walk
-        // and root motion means the walk has not settled yet.
-        let moving = path.is_some() || controller.root_motion();
+        // and root motion means the walk has not settled yet. The player's
+        // locomotion flag stays set while a view (the inventory) owns the input,
+        // so only a path blocks the pose for it.
+        let moving = path.is_some() || (controller.root_motion() && !is_player);
         let busy_with_mob = npc_mob_use.is_some();
         run_item_use_state(
             &mut commands,
@@ -98,6 +106,7 @@ pub fn run_use_item_state_action(
             action.item,
             &action.scheme,
             action.state,
+            action.once,
             item_use,
             &mut controller,
             &mut sequencer,
@@ -120,6 +129,7 @@ fn run_item_use_state(
     item: InstanceId,
     scheme: &StringCanon,
     state: i32,
+    once: bool,
     mut item_use: Option<Mut<'_, NpcItemUse>>,
     controller: &mut AnimationController,
     sequencer: &mut AutoAnimSequencer,
@@ -158,7 +168,7 @@ fn run_item_use_state(
         // Already using this item: retarget the running state machine. Re-issuing
         // the same state from the routine loop is a no-op.
         if let Some(item_use) = item_use.as_deref_mut() {
-            item_use.target = state;
+            item_use.target = if once { -1 } else { state };
         }
         commands.entity(entity).remove::<ExecutingActionMarker>();
         return;
@@ -181,11 +191,17 @@ fn run_item_use_state(
         asset_server,
         scheme.as_str(),
     );
+    let target = if once { -1 } else { state };
+    if once && expected.is_none() {
+        queue_stand_animation(sequencer);
+        commands.entity(entity).remove::<ExecutingActionMarker>();
+        return;
+    }
     commands.entity(entity).insert(NpcItemUse {
         item,
         scheme: scheme.clone(),
         state: 0,
-        target: state,
+        target,
         expected,
     });
     // info!(
@@ -523,6 +539,34 @@ pub fn sync_npc_item_body_state(
         port.send(SimRequest::SetNpcBodyState {
             instance,
             state: Some(BS_ITEMINTERACT),
+        });
+    }
+}
+
+/// Starts the one-shot item pose requested by an inventory use.
+pub fn apply_item_use_effects(
+    mut effects: MessageReader<SimEffects>,
+    index: Res<InstanceIndex>,
+    mut commands: Commands,
+) {
+    let _perf = perf_debug!();
+    for effect in effects.read().flat_map(|batch| batch.0.iter()) {
+        let SimEffect::ItemUse {
+            player,
+            item,
+            scheme,
+        } = effect
+        else {
+            continue;
+        };
+        let Some(&entity) = index.npcs(*player).first() else {
+            continue;
+        };
+        commands.entity(entity).insert(UseItemStateAction {
+            item: *item,
+            scheme: scheme.clone(),
+            state: 0,
+            once: true,
         });
     }
 }

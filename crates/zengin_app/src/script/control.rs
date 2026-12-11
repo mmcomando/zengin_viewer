@@ -350,6 +350,7 @@ pub(crate) fn handle_sim_control(
             }
             SimControl::Debug(command) => handle_debug_command(
                 command,
+                &connection,
                 &port,
                 scripts.as_deref(),
                 messages.as_deref(),
@@ -511,6 +512,7 @@ fn resolve_player_spawn(scripts: Option<&ScriptResource>) -> Option<PlayerSpawnF
 #[allow(clippy::cognitive_complexity)]
 fn handle_debug_command(
     command: DebugCommand,
+    connection: &SimConnection,
     port: &SimPort,
     scripts: Option<&ScriptResource>,
     messages: Option<&ScriptMessages>,
@@ -641,11 +643,41 @@ fn handle_debug_command(
             };
             let object = script.item_type_object(item_id);
             let before = object.map_or(0, |object| inventory_count(&mut script, npc, object));
-            let used = script.use_inventory_item(npc, item_id);
+            let scheme = script.use_inventory_item(npc, item_id);
             let after = object.map_or(0, |object| inventory_count(&mut script, npc, object));
+            let used = scheme.is_some();
+            if let (Some(object), Some(scheme)) = (object, scheme.as_deref())
+                && !scheme.is_empty()
+            {
+                let _ = connection.effect_sender().send(SimEffect::ItemUse {
+                    player: npc,
+                    item: object.instance(),
+                    scheme: StringCanon::new(scheme),
+                });
+            }
             test_log!(
                 "Player({}) used item({item}) ok({used}) before({before}) after({after})",
                 npc.value()
+            );
+        }
+        DebugCommand::LogPlayerStats => {
+            let Some(player) = script.player_instance() else {
+                warn!("player stats requested without a player instance");
+                return;
+            };
+            let Some(npc) = script.npc_data(player.value() as u32) else {
+                warn!("player({}) has no typed data", player.value());
+                return;
+            };
+            test_log!(
+                "Player({}) stats hp({}/{}) mana({}/{}) strength({}) dexterity({})",
+                player.value(),
+                npc.hitpoints,
+                npc.hitpoints_max,
+                npc.mana,
+                npc.mana_max,
+                npc.strength,
+                npc.dexterity
             );
         }
         DebugCommand::GrantTestItems { player } => {

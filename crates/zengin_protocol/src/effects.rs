@@ -41,6 +41,15 @@ pub enum SimEffect {
     ApplyDamage(DamageOutcome),
     /// Result of the player mob-use script checks.
     MobUse(MobUseOutcome),
+    /// Play a one-shot inventory item pose for the player.
+    ItemUse {
+        /// Player instance.
+        player: InstanceId,
+        /// Item type object whose pose is played.
+        item: InstanceId,
+        /// Animation scheme stem (`scemename`).
+        scheme: StringCanon,
+    },
     /// Reply to `SimControl::ResolveItemSpawns`.
     ItemSpawnData {
         /// Correlation id from the request.

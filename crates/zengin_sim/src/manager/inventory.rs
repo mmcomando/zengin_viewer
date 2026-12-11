@@ -58,23 +58,24 @@ impl super::ScriptManager {
     }
 
     /// Runs the item's `on_state[0]` use function with `npc` bound as `self` and
-    /// consumes one item when it is food or a potion. Returns `false` when the
-    /// item has no use function or the call fails.
-    pub fn use_inventory_item(&mut self, npc: InstanceId, item: InstanceId) -> bool {
+    /// consumes one item when it is food or a potion. Returns the item's
+    /// `scemename` on success (`None` when the item has no use function or the
+    /// call fails); the scheme is empty when the item has no pose.
+    pub fn use_inventory_item(&mut self, npc: InstanceId, item: InstanceId) -> Option<String> {
         let Some(item) = self.item_type_object(item) else {
-            return false;
+            return None;
         };
-        let Some((function, consumable)) = self.item_data(item.value() as u32).map(|data| {
-            (
-                data.on_state[0],
-                data.mainflag & (ITEM_KAT_FOOD | ITEM_KAT_POTIONS) != 0,
-            )
-        }) else {
-            return false;
+        let Some(data) = self.item_data(item.value() as u32) else {
+            return None;
         };
-        let Some(function) = function else {
-            return false;
+        let Some(function) = data.on_state[0] else {
+            return None;
         };
+        let consumable = data.mainflag & (ITEM_KAT_FOOD | ITEM_KAT_POTIONS) != 0;
+        let scheme = data
+            .scemename
+            .and_then(|id| self.string_by_id(Some(id.value())))
+            .unwrap_or_default();
         self.set_self(npc);
         self.set_instance(npc);
         if let Err(err) = self.try_call_function(function) {
@@ -83,12 +84,12 @@ impl super::ScriptManager {
                 item.value(),
                 function.value()
             );
-            return false;
+            return None;
         }
         if consumable {
             self.remove_inventory(npc, item.instance(), 1);
         }
-        true
+        Some(scheme)
     }
 
     /// Whether the item is armor (`C_Item.mainflag` armor category).

@@ -550,6 +550,7 @@ fn begin_action(
                     item: *item,
                     scheme: scheme.clone(),
                     state: *state,
+                    once: false,
                 },
                 ExecutingActionMarker,
             ));

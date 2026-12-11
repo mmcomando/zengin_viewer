@@ -2,7 +2,7 @@
 
 use bevy::log::warn;
 use dev_util::test_log;
-use zengin_protocol::{InstanceId, ItemObjectId, ItemSymbolId, WeaponKind};
+use zengin_protocol::{InstanceId, ItemObjectId, ItemSymbolId, SimEffect, StringCanon, WeaponKind};
 use zengin_sim::ScriptCallError;
 use zengin_world::{
     InventoryEntry, InventoryFlowChannel, InventoryMode, InventoryRequest, InventoryResult,
@@ -275,16 +275,25 @@ pub(crate) async fn inventory_flow(
             entry,
             player_selected,
         } => {
-            let (player_window, equipped, log) = context
+            let result = context
                 .worker()
                 .submit(move |script| use_inventory_item(script, player, &entry, player_selected))
                 .await?;
+            if let Some((item, scheme)) = result.animation
+                && !scheme.is_empty()
+            {
+                context.send_effect(SimEffect::ItemUse {
+                    player,
+                    item,
+                    scheme: StringCanon::new(&scheme),
+                });
+            }
             channel.send(InventoryResult::Updated {
-                player: player_window,
+                player: result.player_window,
                 other: None,
                 chest: None,
-                equipped,
-                log,
+                equipped: result.equipped,
+                log: result.log,
             });
         }
     }
@@ -311,16 +320,19 @@ type EquippedInstances = (
     Option<ItemObjectId>,
 );
 
+struct ItemUseResult {
+    player_window: Option<InventoryWindowState>,
+    equipped: Option<EquippedInstances>,
+    log: Option<String>,
+    animation: Option<(InstanceId, String)>,
+}
+
 fn use_inventory_item(
     script: &mut zengin_sim::manager::ScriptManager,
     player: InstanceId,
     entry: &InventoryEntry,
     player_selected: usize,
-) -> (
-    Option<InventoryWindowState>,
-    Option<EquippedInstances>,
-    Option<String>,
-) {
+) -> ItemUseResult {
     let symbol = script
         .get_name_by_id(entry.instance_id.value())
         .unwrap_or_default()
@@ -329,11 +341,21 @@ fn use_inventory_item(
         script.item_is_armor(entry.instance_id) || WeaponKind::from_symbol_name(&symbol).is_some();
     if equipable {
         let (equipped, log) = equip_item(script, player, entry);
-        return (None, Some(equipped), log);
+        return ItemUseResult {
+            player_window: None,
+            equipped: Some(equipped),
+            log,
+            animation: None,
+        };
     }
-    if !script.use_inventory_item(player, entry.instance_id) {
-        return (None, None, Some(format!("{} cannot be used", entry.name)));
-    }
+    let Some(scheme) = script.use_inventory_item(player, entry.instance_id) else {
+        return ItemUseResult {
+            player_window: None,
+            equipped: None,
+            log: Some(format!("{} cannot be used", entry.name)),
+            animation: None,
+        };
+    };
     let mut window = npc_inventory_window(script, player, "Inventory".to_string(), false, false);
     clamp_window(&mut window, player_selected);
     let remaining = window
@@ -347,7 +369,12 @@ fn use_inventory_item(
         entry.instance_id.value(),
         entry.name
     );
-    (Some(window), None, Some(format!("Used {}", entry.name)))
+    ItemUseResult {
+        player_window: Some(window),
+        equipped: None,
+        log: Some(format!("Used {}", entry.name)),
+        animation: Some((entry.instance_id, scheme)),
+    }
 }
 
 fn equip_item(

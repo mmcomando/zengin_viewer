@@ -140,6 +140,8 @@ pub(crate) enum ReplayCommand {
     /// Uses the item with the given (case-insensitive) instance symbol name from
     /// the player's inventory.
     ZenginUseInventoryItem { name: String },
+    /// Logs the player's hitpoints, mana, strength and dexterity.
+    ZenginLogPlayerStats,
     /// Save a screenshot of the primary window to `path`.
     Screenshot { path: String },
     /// Save a screenshot of the primary window to `path` and compare it with
@@ -506,6 +508,9 @@ pub(super) fn apply_replay_command(
                     item: name.clone(),
                 },
             );
+        }
+        ReplayCommand::ZenginLogPlayerStats => {
+            debug_command(connection, DebugCommand::LogPlayerStats);
         }
         ReplayCommand::ZenginGiveTestItems => {
             let Some(player_id) = player_instance(player_npc) else {

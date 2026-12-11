@@ -31,8 +31,8 @@ pub use goto_npc::{
     GoToNpcAction, end_goto_npc_action, run_goto_npc_action, start_goto_npc_action,
 };
 pub use item_state::{
-    NpcItemUse, UseItemStateAction, advance_item_use_animations, run_use_item_state_action,
-    sync_npc_item_body_state,
+    NpcItemUse, UseItemStateAction, advance_item_use_animations, apply_item_use_effects,
+    run_use_item_state_action, sync_npc_item_body_state,
 };
 pub use settle::{SettleAction, run_settle_action};
 pub use stand_up::{StandUpAction, start_stand_up_action};

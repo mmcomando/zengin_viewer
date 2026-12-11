@@ -160,6 +160,7 @@ mod tests {
                     item,
                     scheme: StringCanon::new("LUTE"),
                     state: 1,
+                    once: false,
                 },
                 StandUpAction,
                 DodgeAction::default(),

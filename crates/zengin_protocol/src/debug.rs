@@ -69,6 +69,8 @@ pub enum DebugCommand {
         /// Item symbol name, matched case-insensitively.
         item: String,
     },
+    /// Log the player's hitpoints, mana, strength and dexterity.
+    LogPlayerStats,
     /// Grant the test items and equip the first melee and ranged weapon.
     GiveDebugEquipment {
         /// Player instance.

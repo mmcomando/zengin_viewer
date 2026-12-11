@@ -6,13 +6,35 @@
     ZenginGiveTestItems,
     Wait(frame_dt: 60),
 
-    // Act
+    // Damage
+    TestClearLogBuffer,
+    ZenginDamageNpc(name: "hero"),
+    Wait(frame_dt: 80),
+    ZenginLogPlayerStats,
+    Wait(frame_dt: 10),
+    TestLogExists(regex: "stats hp\\(35/40\\).*strength\\(10\\)"),
+
+    // Health potion
     TestClearLogBuffer,
     ZenginUseInventoryItem(name: "ITPO_HEALTH_01"),
-    Wait(frame_dt: 20),
-
-    // Assert
+    Wait(frame_dt: 120),
+    ZenginLogPlayerStats,
+    Wait(frame_dt: 10),
     TestLogExists(regex: "used item\\(ITPO_HEALTH_01\\) ok\\(true\\) before\\(10\\) after\\(9\\)"),
+    TestLogExists(regex: "current=HUMANS-T_POTIONFAST_STAND_2_S0"),
+    TestLogExists(regex: "current=HUMANS-T_POTIONFAST_S0_2_STAND"),
+    TestLogExists(regex: "stats hp\\(40/40\\).*strength\\(10\\)"),
+
+    // Strength potion
+    TestClearLogBuffer,
+    ZenginUseInventoryItem(name: "ITPO_PERM_STR"),
+    Wait(frame_dt: 120),
+    ZenginLogPlayerStats,
+    Wait(frame_dt: 10),
+    TestLogExists(regex: "used item\\(ITPO_PERM_STR\\)"),
+    TestLogExists(regex: "current=HUMANS-T_POTIONFAST_STAND_2_S0"),
+    TestLogExists(regex: "current=HUMANS-T_POTIONFAST_S0_2_STAND"),
+    TestLogExists(regex: "stats hp\\(40/40\\).*strength\\(13\\)"),
 
     ExitGame,
 ]
