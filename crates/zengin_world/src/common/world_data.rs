@@ -107,6 +107,10 @@ pub struct WorldStartTrigger {
 
 /// A trigger vob loaded into an ECS entity.
 #[derive(Debug, Clone)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "the flags mirror the vob trigger block"
+)]
 pub struct AreaTrigger {
     /// Raw vob name; empty for unnamed triggers.
     pub name: String,
@@ -122,7 +126,7 @@ pub struct AreaTrigger {
     pub fire_delay: f32,
     /// Emit an untrigger event to the target when the trigger is untriggered.
     pub send_untrigger: bool,
-    pub react_to_on_trigger: bool,
+    pub react_to_name: bool,
     pub react_to_on_touch: bool,
     pub respond_to_pc: bool,
     pub respond_to_npc: bool,

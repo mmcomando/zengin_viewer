@@ -187,6 +187,7 @@ fn detect_area_transitions(
     }
 }
 
+#[allow(clippy::type_complexity)]
 fn subject_position(
     subject: Entity,
     players: &Query<(Entity, &Transform), With<PlayerCharacter>>,

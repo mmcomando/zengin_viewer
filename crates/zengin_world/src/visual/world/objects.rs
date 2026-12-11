@@ -278,6 +278,7 @@ fn earthquake(obj: &VirtualObject) -> EarthquakeArea {
     }
 }
 
+#[allow(clippy::cognitive_complexity, reason = "one arm per vob class")]
 pub(super) fn handle_other_vob(
     vfs: &Vfs,
     data: &mut ZenGinWorldData,
@@ -367,7 +368,7 @@ pub(super) fn handle_other_vob(
                 retrigger_wait: 0.0,
                 fire_delay: 0.0,
                 send_untrigger: false,
-                react_to_on_trigger: false,
+                react_to_name: false,
                 react_to_on_touch: true,
                 respond_to_pc: true,
                 respond_to_npc: true,
@@ -394,7 +395,7 @@ pub(super) fn handle_other_vob(
                 retrigger_wait: obj.trigger_retrigger_delay(),
                 fire_delay: obj.trigger_fire_delay(),
                 send_untrigger: obj.trigger_send_untrigger(),
-                react_to_on_trigger: obj.trigger_react_to_on_trigger(),
+                react_to_name: obj.trigger_react_to_on_trigger(),
                 react_to_on_touch: obj.trigger_react_to_on_touch(),
                 respond_to_pc: obj.trigger_respond_to_pc(),
                 respond_to_npc: obj.trigger_respond_to_npc(),
@@ -414,7 +415,7 @@ pub(super) fn handle_other_vob(
                 retrigger_wait: obj.trigger_retrigger_delay(),
                 fire_delay: obj.trigger_fire_delay(),
                 send_untrigger: obj.trigger_send_untrigger(),
-                react_to_on_trigger: obj.trigger_react_to_on_trigger(),
+                react_to_name: obj.trigger_react_to_on_trigger(),
                 react_to_on_touch: obj.trigger_react_to_on_touch(),
                 respond_to_pc: obj.trigger_respond_to_pc(),
                 respond_to_npc: obj.trigger_respond_to_npc(),
@@ -436,7 +437,7 @@ pub(super) fn handle_other_vob(
                 retrigger_wait: obj.trigger_retrigger_delay(),
                 fire_delay: obj.trigger_fire_delay(),
                 send_untrigger: obj.trigger_send_untrigger(),
-                react_to_on_trigger: obj.trigger_react_to_on_trigger(),
+                react_to_name: obj.trigger_react_to_on_trigger(),
                 react_to_on_touch: obj.trigger_react_to_on_touch(),
                 respond_to_pc: obj.trigger_respond_to_pc(),
                 respond_to_npc: obj.trigger_respond_to_npc(),
@@ -480,8 +481,7 @@ pub(super) fn handle_other_vob(
         }
         // A shorter far plane saves little here: the Bevy renderer is usually
         // not the bottleneck, so the zone has no practical benefit.
-        VobType::zCZoneVobFarPlane => {}
-        VobType::zCZoneVobFarPlaneDefault => {}
+        VobType::zCZoneVobFarPlane | VobType::zCZoneVobFarPlaneDefault => {}
         VobType::zCVobLensFlare => {
             warn_unimplemented!("VobType::zCVobLensFlare");
         }

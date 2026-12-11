@@ -183,8 +183,7 @@ pub(crate) fn clear_document(world: &mut World) {
         }
         let children: Vec<Entity> = world
             .get::<Children>(root)
-            .map(|children| children.iter().collect())
-            .unwrap_or_default();
+            .map_or_else(Vec::new, |children| children.iter().collect());
         for child in children {
             if world.get_entity(child).is_ok() {
                 world.despawn(child);

@@ -74,7 +74,9 @@ fn apply_fog(
     let current_color = camera.color.to_srgba();
     let (current_start, current_end) = match &camera.falloff {
         FogFalloff::Linear { start, end } => (*start, *end),
-        _ => (0.0, 100.0),
+        FogFalloff::Exponential { .. }
+        | FogFalloff::ExponentialSquared { .. }
+        | FogFalloff::Atmospheric { .. } => (0.0, 100.0),
     };
     let target = match active {
         Some(zone) => {

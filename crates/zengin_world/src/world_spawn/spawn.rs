@@ -353,9 +353,9 @@ pub(crate) fn apply_world_loaded(
         crate::areas::spawn_earthquakes(&mut commands, earthquakes);
         crate::world_spawn::publish_world_facts(
             &mut commands,
-            &mob_routines,
-            &item_visuals,
-            &mob_body_states,
+            mob_routines,
+            item_visuals,
+            mob_body_states,
         );
         commands.insert_resource(MobFocusNames(mob_focus_names.iter().cloned().collect()));
         spawn_waypoint_entities(&mut commands, &waypoint_graph);

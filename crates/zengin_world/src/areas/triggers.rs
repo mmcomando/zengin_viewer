@@ -56,6 +56,10 @@ enum PendingAction {
 
 /// Runtime state of one trigger vob.
 #[derive(Component)]
+#[allow(
+    clippy::struct_excessive_bools,
+    reason = "the flags mirror the vob trigger block"
+)]
 pub struct Trigger {
     pub name: String,
     action: TriggerAction,
@@ -64,7 +68,7 @@ pub struct Trigger {
     retrigger_wait: f32,
     fire_delay: f32,
     send_untrigger: bool,
-    react_to_on_trigger: bool,
+    react_to_name: bool,
     react_to_on_touch: bool,
     last_fire: Option<f32>,
     pending: Vec<PendingFire>,
@@ -74,7 +78,7 @@ pub struct Trigger {
 
 impl Trigger {
     fn new(data: AreaTrigger) -> Self {
-        let random_state = data.name.bytes().fold(0x9E37_79B9_u32, |state, byte| {
+        let random_state = data.name.bytes().fold(0x9E37_79B9u32, |state, byte| {
             state.wrapping_mul(31).wrapping_add(u32::from(byte))
         });
         Self {
@@ -85,7 +89,7 @@ impl Trigger {
             retrigger_wait: data.retrigger_wait,
             fire_delay: data.fire_delay,
             send_untrigger: data.send_untrigger,
-            react_to_on_trigger: data.react_to_on_trigger,
+            react_to_name: data.react_to_name,
             react_to_on_touch: data.react_to_on_touch,
             last_fire: None,
             pending: Vec::new(),
@@ -202,7 +206,7 @@ fn on_vob_trigger(
     let now = time.elapsed_secs();
     for event in events.read() {
         for mut trigger in &mut triggers {
-            if !trigger.react_to_on_trigger
+            if !trigger.react_to_name
                 || !trigger.name.eq_ignore_ascii_case(&event.target)
                 || !can_fire(&trigger, now)
             {
@@ -277,7 +281,6 @@ fn advance_pending_triggers(
     mut out: MessageWriter<VobTrigger>,
 ) {
     let dt = time.delta_secs();
-    let out = &mut out;
     for mut trigger in &mut triggers {
         if trigger.pending.is_empty() {
             continue;
@@ -321,7 +324,7 @@ mod tests {
             retrigger_wait: 0.0,
             fire_delay: 0.0,
             send_untrigger: false,
-            react_to_on_trigger: true,
+            react_to_name: true,
             react_to_on_touch: true,
             respond_to_pc: true,
             respond_to_npc: true,
