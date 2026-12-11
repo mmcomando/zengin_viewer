@@ -270,6 +270,96 @@ impl VirtualObject<'_> {
         }
     }
 
+    /// `zCTriggerList` batch process mode.
+    pub fn trigger_list_mode(&self) -> TriggerBatchMode {
+        unsafe { ZkTriggerList_getMode(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Seconds before a fired trigger can fire again.
+    pub fn trigger_retrigger_delay(&self) -> f32 {
+        unsafe { ZkTrigger_getRetriggerDelaySeconds(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Seconds between a trigger event and the action it performs.
+    pub fn trigger_fire_delay(&self) -> f32 {
+        unsafe { ZkTrigger_getFireDelaySeconds(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Daedalus function an `oCTriggerScript` calls when triggered.
+    pub fn trigger_script_function(&self) -> String {
+        unsafe { ZkTriggerScript_getFunction(self.ptr.as_ptr().cast()).to_string() }
+    }
+
+    /// Name of the vob a `zCTriggerUntouch` notifies when the player leaves.
+    pub fn trigger_untouch_target(&self) -> String {
+        unsafe { ZkTriggerUntouch_getTarget(self.ptr.as_ptr().cast()).to_string() }
+    }
+
+    /// Damage applied by an `oCTouchDamage` per hit.
+    pub fn touch_damage(&self) -> f32 {
+        unsafe { ZkTouchDamage_getDamage(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Seconds between repeated `oCTouchDamage` hits while a subject stays inside.
+    pub fn touch_damage_repeat_delay(&self) -> f32 {
+        unsafe { ZkTouchDamage_getRepeatDelaySeconds(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Whether an `oCTouchDamage` stops the subject from passing through.
+    pub fn touch_damage_is_barrier(&self) -> bool {
+        unsafe { ZkTouchDamage_getIsBarrier(self.ptr.as_ptr().cast()).to_bool() }
+    }
+
+    /// Radius in game units an `zCEarthquake` shakes.
+    pub fn earthquake_radius(&self) -> f32 {
+        unsafe { ZkEarthquake_getRadius(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Duration in seconds of an `zCEarthquake`.
+    pub fn earthquake_duration(&self) -> f32 {
+        unsafe { ZkEarthquake_getDuration(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Shake amplitude in game units of an `zCEarthquake`.
+    pub fn earthquake_amplitude(&self) -> Vec3 {
+        unsafe { ZkEarthquake_getAmplitude(self.ptr.as_ptr().cast()).to_own() }
+    }
+
+    /// Distance in game units where a `zCZoneZFog` reaches full density.
+    pub fn zone_fog_range_center(&self) -> f32 {
+        unsafe { ZkZoneFog_getRangeCenter(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Inner range of a `zCZoneZFog` as a fraction of the range center.
+    pub fn zone_fog_inner_range_percentage(&self) -> f32 {
+        unsafe { ZkZoneFog_getInnerRangePercentage(self.ptr.as_ptr().cast()) }
+    }
+
+    /// RGBA color of a `zCZoneZFog`.
+    pub fn zone_fog_color(&self) -> U8Vec4 {
+        unsafe { ZkZoneFog_getColor(self.ptr.as_ptr().cast()).to_own() }
+    }
+
+    /// Whether a `zCZoneZFog` fades the sky into its color.
+    pub fn zone_fog_fade_out_sky(&self) -> bool {
+        unsafe { ZkZoneFog_getFadeOutSky(self.ptr.as_ptr().cast()).to_bool() }
+    }
+
+    /// Whether a `zCZoneZFog` replaces the scene fog color instead of blending.
+    pub fn zone_fog_override_color(&self) -> bool {
+        unsafe { ZkZoneFog_getOverrideColor(self.ptr.as_ptr().cast()).to_bool() }
+    }
+
+    /// Far plane distance in game units of a `zCZoneVobFarPlane`.
+    pub fn zone_far_plane(&self) -> f32 {
+        unsafe { ZkZoneFarPlane_getVobFarPlaneZ(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Inner range of a `zCZoneVobFarPlane` as a fraction of the far plane.
+    pub fn zone_far_plane_inner_range_percentage(&self) -> f32 {
+        unsafe { ZkZoneFarPlane_getInnerRangePercentage(self.ptr.as_ptr().cast()) }
+    }
+
     pub fn visual(&self) -> Visual<'_> {
         unsafe {
             let ptr = ZkVirtualObject_getVisual(self.ptr.as_ptr());
