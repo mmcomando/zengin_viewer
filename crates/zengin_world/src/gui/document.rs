@@ -165,3 +165,30 @@ fn sync_document_visibility(
     let mut visibility = root.into_inner();
     set_visibility(&mut visibility, state.open);
 }
+
+/// Closes the viewer and drops its pages. The root is application-lifetime and
+/// its visibility only follows `DocumentUiState`, so a world/scenario reset has
+/// to hide it explicitly instead of waiting for the change-driven sync.
+pub(crate) fn clear_document(world: &mut World) {
+    if let Some(mut state) = world.get_resource_mut::<DocumentUiState>() {
+        state.open = false;
+    }
+    let roots: Vec<Entity> = world
+        .query_filtered::<Entity, With<DocumentRootMarker>>()
+        .iter(world)
+        .collect();
+    for root in roots {
+        if let Some(mut visibility) = world.get_mut::<Visibility>(root) {
+            set_visibility(&mut visibility, false);
+        }
+        let children: Vec<Entity> = world
+            .get::<Children>(root)
+            .map(|children| children.iter().collect())
+            .unwrap_or_default();
+        for child in children {
+            if world.get_entity(child).is_ok() {
+                world.despawn(child);
+            }
+        }
+    }
+}

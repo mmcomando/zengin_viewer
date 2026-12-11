@@ -39,9 +39,10 @@ const NIGHT_LIGHT_COLOR: Color = Color::srgb_u8(172, 172, 193); // Moon color
 const NIGHT_AMBIENT_BRIGHTNESS: f32 = 20.0;
 const NIGHT_SKYBOX_BRIGHTNESS: f32 = 100.0;
 // Day light configuration, matches the previous static day setup
-const DAY_ILLUMINANCE: f32 = bevy::light::light_consts::lux::OVERCAST_DAY;
+// const DAY_ILLUMINANCE: f32 = bevy::light::light_consts::lux::OVERCAST_DAY;
+const DAY_ILLUMINANCE: f32 = 3000.0;
 const DAY_SKYBOX_BRIGHTNESS: f32 = 1000.0;
-const DAY_AMBIENT_BRIGHTNESS: f32 = 200.0;
+const DAY_AMBIENT_BRIGHTNESS: f32 = 800.0;
 
 // Lightning takes a LOT of resources
 // TODO try for performance performance:

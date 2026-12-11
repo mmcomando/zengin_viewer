@@ -13,15 +13,33 @@ use bevy::{
 #[derive(Default, TypePath)]
 pub struct ZenGinTextureLoader;
 
+/// How the loader prepares the stored bytes before uploading them as an
+/// `Rgba8UnormSrgb` texture. Gothic color is gamma-encoded, and GPU sRGB decode
+/// (`v^~2.4`) crushes dark albedo in a linear renderer. Pre-warping the RGB with
+/// a smaller effective exponent keeps darks readable while the texture stays
+/// sRGB: `albedo_gamma = 1.0` reproduces the old gamma-space darks, `~2.4` is
+/// standard sRGB, values in between are a tunable middle ground. `None` skips
+/// the warp (true sRGB) and is used for unlit GUI art.
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub struct ZenGinTextureLoaderSettings {
+    pub albedo_gamma: Option<f32>,
+}
+
+impl Default for ZenGinTextureLoaderSettings {
+    fn default() -> Self {
+        Self { albedo_gamma: None }
+    }
+}
+
 impl AssetLoader for ZenGinTextureLoader {
     type Asset = Image;
-    type Settings = ();
+    type Settings = ZenGinTextureLoaderSettings;
     type Error = BevyError;
 
     async fn load(
         &self,
         reader: &mut dyn Reader,
-        _settings: &(),
+        settings: &ZenGinTextureLoaderSettings,
         _load_context: &mut LoadContext<'_>,
     ) -> Result<Self::Asset, Self::Error> {
         let mut bytes = Vec::new();
@@ -51,7 +69,17 @@ impl AssetLoader for ZenGinTextureLoader {
             .for_each(|mip| image_data.extend(&mip.data_rgba));
 
         let mut image = Image::default();
-        image.texture_descriptor.format = TextureFormat::Rgba8Unorm;
+        // GUI art and the lit 3D world both use sRGB textures; 3D albedo is
+        // optionally pre-warped below to keep dark values readable.
+        image.texture_descriptor.format = TextureFormat::Rgba8UnormSrgb;
+        if let Some(gamma) = settings.albedo_gamma {
+            let lut = build_lift_lut(gamma);
+            for pixel in image_data.chunks_exact_mut(4) {
+                pixel[0] = lut[pixel[0] as usize];
+                pixel[1] = lut[pixel[1] as usize];
+                pixel[2] = lut[pixel[2] as usize];
+            }
+        }
         image.data = Some(image_data);
         image.data_order = TextureDataOrder::MipMajor;
         image.texture_descriptor.size = zengin_data_with_mips.mips[0].size;
@@ -75,6 +103,32 @@ impl AssetLoader for ZenGinTextureLoader {
 
     fn extensions(&self) -> &[&str] {
         &["TEX"]
+    }
+}
+
+/// Effective albedo exponent for lit 3D textures. `1.0` keeps the authored
+/// gamma-space brightness (dark clothing stays readable); `~2.4` would be plain
+/// sRGB. See [`ZenGinTextureLoaderSettings::albedo_gamma`].
+pub const WORLD_ALBEDO_GAMMA: f32 = 2.0;
+
+/// `[u8; 256]` table mapping an authored sRGB byte to the byte that, once the
+/// GPU decodes the sRGB texture, yields `(value/255)^gamma` as linear albedo.
+fn build_lift_lut(gamma: f32) -> [u8; 256] {
+    let mut lut = [0u8; 256];
+    for (value, entry) in lut.iter_mut().enumerate() {
+        let normalized = value as f32 / 255.0;
+        let encoded = srgb_encode(normalized.powf(gamma));
+        *entry = (encoded * 255.0).round().clamp(0.0, 255.0) as u8;
+    }
+    lut
+}
+
+/// sRGB opto-electronic transfer function (linear -> display-encoded).
+fn srgb_encode(linear: f32) -> f32 {
+    if linear <= 0.003_130_8 {
+        12.92 * linear
+    } else {
+        1.055 * linear.powf(1.0 / 2.4) - 0.055
     }
 }
 

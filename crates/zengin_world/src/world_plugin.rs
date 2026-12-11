@@ -298,6 +298,7 @@ pub fn reset_world_state(world: &mut World, reset_script: bool) {
     world.resource_mut::<JournalUiState>().close();
     world.resource_mut::<StatsUiState>().close();
     world.resource_mut::<DialogUiState>().close();
+    crate::gui::document::clear_document(world);
     *world.resource_mut::<Selection>() = Selection::default();
 
     let entities: Vec<Entity> = world

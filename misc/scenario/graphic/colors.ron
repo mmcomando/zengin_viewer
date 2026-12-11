@@ -1,0 +1,17 @@
+[
+    // Setup
+    GatherFrameTimes(name: "frame_times"),
+    SetCameraLocation(translation: (4.3, 6.6, 6.6), rotation: (-18.9, 26.4, 0.0)),
+    ZenginSpawnWorld(world: "NEWWORLD/NEWWORLD"),
+
+    // 8:00
+    ZenginSetGameTime(hour: 8, minute: 0),
+    Wait(frame_dt: 500),
+    TestScreenshot(path: "00_hour_8_00.png"),
+
+    // 17:00
+    ZenginSetGameTime(hour: 17, minute: 0),
+    Wait(frame_dt: 500),
+    TestScreenshot(path: "01_hour_17_00.png"),
+    ExitGame,
+]

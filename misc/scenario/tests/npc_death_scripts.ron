@@ -13,7 +13,7 @@
     // Act
     TestClearLogBuffer,
     Press(action: Gameplay(DealDamage)),
-    Wait(frame_dt: 600),
+    Wait(frame_dt: 100),
     Release(action: Gameplay(DealDamage)),
 
     // Assert

@@ -9,6 +9,7 @@ use bevy::prelude::*;
 
 use crate::AnimationData;
 use crate::loaders::model::ZenGinModelLoaderSettings;
+use crate::loaders::texture::{WORLD_ALBEDO_GAMMA, ZenGinTextureLoaderSettings};
 use crate::visual::material::MaterialHashed;
 use crate::visual::model::ZenGinModel;
 
@@ -60,7 +61,14 @@ impl CachedAssetHandles {
         if let Some(handle) = self.images.get(image_path) {
             return handle.clone();
         }
-        let handle = asset_server.load(image_path.to_string());
+        // Lit 3D albedo is pre-warped so its sRGB decode keeps dark values
+        // readable; GUI textures load as plain sRGB.
+        let handle = asset_server
+            .load_builder()
+            .with_settings(|settings: &mut ZenGinTextureLoaderSettings| {
+                settings.albedo_gamma = Some(WORLD_ALBEDO_GAMMA);
+            })
+            .load(image_path.to_string());
         self.images.insert(image_path.to_string(), handle.clone());
         handle
     }
