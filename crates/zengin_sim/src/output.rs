@@ -7,7 +7,7 @@
 use std::sync::Arc;
 
 use glam::Vec3;
-pub use zengin_protocol::{NpcFlowCommand, OverlayRequest};
+pub use zengin_protocol::{DocumentModel, NpcFlowCommand, OverlayRequest};
 
 use crate::journal::JournalAction;
 use crate::signals::ScriptSignals;
@@ -140,6 +140,8 @@ pub enum ScriptOutput {
     },
     /// `Print`.
     PrintLine(String),
+    /// `Doc_Show` document/map viewer request.
+    ShowDocument(DocumentModel),
 
     /// `Npc_SendPassivePerc`.
     PassivePerception {

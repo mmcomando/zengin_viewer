@@ -1,4 +1,5 @@
 pub(crate) mod chapter_screen;
+pub(crate) mod document;
 pub(crate) mod game_log;
 pub(crate) mod health_bars;
 pub(crate) mod input_gate;
@@ -14,6 +15,7 @@ pub(crate) mod stats;
 pub use crate::gui::chapter_screen::{
     ChapterScreenPlugin, ChapterScreenState, ChapterScreenUpdated,
 };
+pub use crate::gui::document::{DocumentUiPlugin, DocumentUiState};
 pub use crate::gui::game_log::{GameLog, GameLogEntry, GameLogPlugin};
 pub use crate::gui::health_bars::HealthBarsPlugin;
 pub use crate::gui::input_gate::{WorldInputViews, world_input_enabled};

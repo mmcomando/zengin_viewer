@@ -98,6 +98,7 @@ pub fn sync_input_mode(
     editor_mode: Res<EditorMode>,
     dialog_ui: Res<DialogUiState>,
     chapter_screen: Res<crate::gui::ChapterScreenState>,
+    document_ui: Res<crate::gui::DocumentUiState>,
     inventory_ui: Res<crate::gui::InventoryUiState>,
     journal_ui: Res<crate::gui::JournalUiState>,
     stats_ui: Res<crate::gui::StatsUiState>,
@@ -108,6 +109,7 @@ pub fn sync_input_mode(
         InputMode::Editor
     } else if *state.get() == AppState::MainMenu
         || chapter_screen.is_open()
+        || document_ui.is_open()
         || dialog_ui.is_open()
         || inventory_ui.is_open()
         || journal_ui.is_open()

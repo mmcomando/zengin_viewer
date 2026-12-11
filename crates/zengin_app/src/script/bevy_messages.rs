@@ -16,8 +16,9 @@ use zengin_world::messages::{
     AlignToWpChange, AnimationChange, AttackChange, ClearAiQueueChange, DialogOutputChange,
     DodgeChange, FinishingMoveChange, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain,
     NpcFlowMessage, OverlayChange, PassivePerception, PrintLine, ProcessInfosChange,
-    RefreshJournalTopics, ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange,
-    StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
+    RefreshJournalTopics, ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, ShowDocument,
+    StandUpChange, StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange,
+    WaitChange,
 };
 
 /// Queues of the changes the script produces for the ECS. They live alongside
@@ -82,6 +83,8 @@ pub struct ScriptMessages {
     pub journal_changes: ExternalMessageSender<JournalChange>,
     /// Journal snapshot produced on the worker when the journal opens.
     pub refresh_journal_topics: ExternalMessageSender<RefreshJournalTopics>,
+    /// Document/map requested by `Doc_Show`.
+    pub show_document: ExternalMessageSender<ShowDocument>,
     /// `Wld_SetTime` requests produced by the script.
     pub game_time: ExternalMessageSender<SetGameTime>,
     /// `Npc_ChangeAttribute` deaths of the script.
@@ -123,6 +126,7 @@ impl ScriptMessages {
         self.passive_perception.clear();
         self.journal_changes.clear();
         self.refresh_journal_topics.clear();
+        self.show_document.clear();
         self.game_time.clear();
 
         self.npc_flow.clear();

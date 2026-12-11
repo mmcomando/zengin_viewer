@@ -4,6 +4,7 @@ use leafwing_input_manager::prelude::ActionState;
 
 use crate::DialogUiState;
 use crate::PlayerCharacter;
+use crate::gui::DocumentUiState;
 use crate::gui::GameLog;
 use crate::gui::JournalUiState;
 use crate::gui::StatsUiState;
@@ -184,6 +185,7 @@ pub fn handle_lockpick_input(
 pub fn toggle_inventory(
     action_state: Single<&ActionState<SharedAction>, With<SharedInputMarker>>,
     dialog_ui: Res<DialogUiState>,
+    mut document_ui: ResMut<DocumentUiState>,
     journal_ui: Res<JournalUiState>,
     stats_ui: Res<StatsUiState>,
     mut state: ResMut<InventoryUiState>,
@@ -193,6 +195,10 @@ pub fn toggle_inventory(
 ) {
     let _perf = perf_debug!();
     if !action_state.just_pressed(&SharedAction::Inventory) {
+        return;
+    }
+    if document_ui.is_open() {
+        document_ui.close();
         return;
     }
     if state.open {

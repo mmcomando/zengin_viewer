@@ -16,7 +16,9 @@ use bevy::input::InputSystems;
 use bevy::input::mouse::AccumulatedMouseMotion;
 use dev_util::perf_debug;
 use zengin_world::AppState;
-use zengin_world::{ChapterScreenState, InventoryUiState, JournalUiState, StatsUiState};
+use zengin_world::{
+    ChapterScreenState, DocumentUiState, InventoryUiState, JournalUiState, StatsUiState,
+};
 use zengin_world::{DialogRequest, DialogUiState, DialogVoice};
 
 /// Adds [`leafwing_input_manager`] with one input map per action group and
@@ -69,6 +71,7 @@ fn handle_back(
     state: Res<State<AppState>>,
     action_state: Single<&ActionState<SharedAction>, With<SharedInputMarker>>,
     mut chapter_screen: ResMut<ChapterScreenState>,
+    mut document_ui: ResMut<DocumentUiState>,
     mut inventory_ui: ResMut<InventoryUiState>,
     mut journal_ui: ResMut<JournalUiState>,
     mut stats_ui: ResMut<StatsUiState>,
@@ -95,6 +98,11 @@ fn handle_back(
     if chapter_screen.is_open() {
         chapter_screen.close();
         info!("Back closed the chapter screen");
+        return;
+    }
+    if document_ui.is_open() {
+        document_ui.close();
+        info!("Back closed the document");
         return;
     }
     if inventory_ui.is_open() {

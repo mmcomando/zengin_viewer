@@ -205,6 +205,7 @@ fn main() {
         .add_plugins(RenderOptionsPlugin)
         .add_plugins(GameLogPlugin)
         .add_plugins(zengin_world::ChapterScreenPlugin)
+        .add_plugins(zengin_world::DocumentUiPlugin)
         .add_plugins(zengin_world::HealthBarsPlugin)
         .add_plugins(zengin_world::InventoryUiPlugin)
         .add_plugins(zengin_world::JournalUiPlugin)

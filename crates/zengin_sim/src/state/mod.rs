@@ -22,7 +22,7 @@ pub use instances::{
 };
 pub use random::{CombatRandom, ScriptRandom};
 pub use weapons::{ITEM_MAINFLAG_ARMOR, OverlayRequest, WeaponClass, WeaponKind, WeaponMode};
-pub use zengin_protocol::{ActionCommand, DialogLine};
+pub use zengin_protocol::{ActionCommand, DialogLine, DocumentModel};
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
@@ -306,6 +306,9 @@ pub struct ImportCallState {
     pub dialog_active: bool,
     /// Kind of every symbol, used to verify typed symbol ids
     pub symbol_table: SymbolTable,
+    /// Documents being built by the `Doc_*` host functions, indexed by handle.
+    /// A shown document is taken out and sent to the world.
+    pub documents: Vec<Option<DocumentModel>>,
     /// Requests for the world, queued without touching Bevy types.
     pub output: ScriptOutputHandle,
     pub pending: PendingChanges,

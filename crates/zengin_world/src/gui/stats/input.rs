@@ -3,7 +3,7 @@ use bevy::prelude::*;
 use leafwing_input_manager::prelude::ActionState;
 
 use crate::PlayerCharacter;
-use crate::gui::{InventoryUiState, JournalUiState};
+use crate::gui::{DocumentUiState, InventoryUiState, JournalUiState};
 use crate::{DialogUiState, NpcStats};
 use input_core::{GuiAction, GuiInputMarker, SharedAction, SharedInputMarker};
 
@@ -15,6 +15,7 @@ use dev_util::perf_debug;
 pub fn toggle_stats(
     action_state: Single<&ActionState<SharedAction>, With<SharedInputMarker>>,
     dialog_ui: Res<DialogUiState>,
+    document_ui: Res<DocumentUiState>,
     inventory_ui: Res<InventoryUiState>,
     journal_ui: Res<JournalUiState>,
     mut state: ResMut<StatsUiState>,
@@ -29,7 +30,11 @@ pub fn toggle_stats(
         state.close();
         return;
     }
-    if dialog_ui.is_open() || inventory_ui.is_open() || journal_ui.is_open() {
+    if dialog_ui.is_open()
+        || document_ui.is_open()
+        || inventory_ui.is_open()
+        || journal_ui.is_open()
+    {
         return;
     }
 

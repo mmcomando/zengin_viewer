@@ -12,8 +12,8 @@ use zengin_world::messages::{
     AnimationChange, AttackChange, ClearAiQueueChange, DialogOutputChange, DodgeChange,
     FinishingMoveChange, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain, NpcFlowMessage,
     OverlayChange, PassivePerception, PrintLine, ProcessInfosChange, ScreenMessage, ScriptNpcDeath,
-    ScriptSound, SetGameTime, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange,
-    UseItemStateChange, UseMobChange, WaitChange,
+    ScriptSound, SetGameTime, ShowDocument, StandUpChange, StartStateChange, SvmLine,
+    TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
 };
 use zengin_world::{SavedObjectBuilder, SpawnFromSavedObject};
 
@@ -237,6 +237,9 @@ impl ScriptOutputPort for BevyScriptOutput {
             }
             ScriptOutput::PrintLine(text) => {
                 self.messages.print_lines.send(PrintLine { text });
+            }
+            ScriptOutput::ShowDocument(document) => {
+                self.messages.show_document.send(ShowDocument(document));
             }
             ScriptOutput::PassivePerception {
                 source,

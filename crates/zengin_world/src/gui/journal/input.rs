@@ -3,6 +3,7 @@ use bevy::prelude::*;
 use leafwing_input_manager::prelude::ActionState;
 
 use crate::DialogUiState;
+use crate::gui::DocumentUiState;
 use crate::gui::InventoryUiState;
 use crate::gui::StatsUiState;
 use crate::messages::RefreshJournalTopics;
@@ -21,6 +22,7 @@ pub(crate) struct JournalTopicsPending(bool);
 pub fn toggle_journal(
     action_state: Single<&ActionState<SharedAction>, With<SharedInputMarker>>,
     dialog_ui: Res<DialogUiState>,
+    document_ui: Res<DocumentUiState>,
     inventory_ui: Res<InventoryUiState>,
     stats_ui: Res<StatsUiState>,
     mut state: ResMut<JournalUiState>,
@@ -40,7 +42,8 @@ pub fn toggle_journal(
     if pending.0 {
         return;
     }
-    if dialog_ui.is_open() || inventory_ui.is_open() || stats_ui.is_open() {
+    if dialog_ui.is_open() || document_ui.is_open() || inventory_ui.is_open() || stats_ui.is_open()
+    {
         return;
     }
     if menu_data.definition().is_none() {
@@ -57,6 +60,7 @@ pub fn apply_journal_topics(
     mut refreshes: MessageReader<RefreshJournalTopics>,
     mut pending: ResMut<JournalTopicsPending>,
     dialog_ui: Res<DialogUiState>,
+    document_ui: Res<DocumentUiState>,
     inventory_ui: Res<InventoryUiState>,
     stats_ui: Res<StatsUiState>,
     mut state: ResMut<JournalUiState>,
@@ -70,7 +74,11 @@ pub fn apply_journal_topics(
         if state.open {
             continue;
         }
-        if dialog_ui.is_open() || inventory_ui.is_open() || stats_ui.is_open() {
+        if dialog_ui.is_open()
+            || document_ui.is_open()
+            || inventory_ui.is_open()
+            || stats_ui.is_open()
+        {
             continue;
         }
         let count = refresh.topics.len();

@@ -12,6 +12,7 @@
     "tests/player_use_door.ron",
     "tests/player_use_forge_bookboard.ron",
     "tests/player_use_lever.ron",
+    "tests/player_use_map.ron",
     "tests/stats.ron",
     "tests/wolf_combat.ron",
 ]

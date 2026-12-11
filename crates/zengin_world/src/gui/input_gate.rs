@@ -4,7 +4,9 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
 use crate::DialogUiState;
-use crate::gui::{ChapterScreenState, InventoryUiState, JournalUiState, StatsUiState};
+use crate::gui::{
+    ChapterScreenState, DocumentUiState, InventoryUiState, JournalUiState, StatsUiState,
+};
 
 /// The views that own the input while open. Read directly rather than through
 /// [`InputMode`](input_core::InputMode), which changes on the next frame, so a
@@ -13,6 +15,7 @@ use crate::gui::{ChapterScreenState, InventoryUiState, JournalUiState, StatsUiSt
 pub struct WorldInputViews<'w> {
     dialog: Res<'w, DialogUiState>,
     chapter_screen: Res<'w, ChapterScreenState>,
+    document: Res<'w, DocumentUiState>,
     inventory: Res<'w, InventoryUiState>,
     journal: Res<'w, JournalUiState>,
     stats: Res<'w, StatsUiState>,
@@ -20,10 +23,11 @@ pub struct WorldInputViews<'w> {
 
 impl WorldInputViews<'_> {
     /// Whether player-driven world systems may read gameplay input. False while
-    /// a dialog, inventory, journal, stats menu or chapter screen is open.
+    /// a dialog, document, inventory, journal, stats menu or chapter screen is open.
     pub fn enabled(&self) -> bool {
         !self.dialog.is_open()
             && !self.chapter_screen.is_open()
+            && !self.document.is_open()
             && !self.inventory.is_open()
             && !self.journal.is_open()
             && !self.stats.is_open()
@@ -55,6 +59,7 @@ mod tests {
         let mut app = App::new();
         app.init_resource::<DialogUiState>();
         app.init_resource::<ChapterScreenState>();
+        app.init_resource::<DocumentUiState>();
         app.init_resource::<InventoryUiState>();
         app.init_resource::<JournalUiState>();
         app.init_resource::<StatsUiState>();

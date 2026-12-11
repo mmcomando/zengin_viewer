@@ -9,12 +9,18 @@
     // Act
     TestClearLogBuffer,
     ZenginUseInventoryItem(name: "ITWR_MAP_NEWWORLD"),
-    Wait(frame_dt: 120),
+    Wait(frame_dt: 200),
 
     // Assert
     TestLogExists(regex: "used item\\(ITWR_MAP_NEWWORLD\\)"),
     TestLogExists(regex: "current=HUMANS-T_MAP_STAND_2_S0"),
     TestLogExists(regex: "current=HUMANS-T_MAP_S0_2_STAND"),
+    TestScreenshot(path: "00_map.png"),
+
+    // Close
+    PressRelease(action: Shared(Back)),
+    Wait(frame_dt: 60),
+    TestScreenshot(path: "01_closed.png"),
 
     ExitGame,
 ]

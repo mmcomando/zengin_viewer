@@ -1,6 +1,7 @@
 use bevy::prelude::{Message, Transform, Vec3};
 use dev_util::ResidencyHandle;
 
+use zengin_protocol::DocumentModel;
 use zengin_protocol::OverlayRequest;
 use zengin_protocol::StringCanon;
 use zengin_protocol::{FunctionId, InstanceId, ItemObjectId};
@@ -289,3 +290,7 @@ pub struct RefreshJournalTopics {
     /// Topics in creation order.
     pub topics: Vec<zengin_protocol::JournalTopic>,
 }
+
+/// Document or map requested by `Doc_Show`.
+#[derive(Debug, Clone, Message)]
+pub struct ShowDocument(pub DocumentModel);

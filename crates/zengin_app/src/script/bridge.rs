@@ -28,8 +28,9 @@ use zengin_world::messages::{
     AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
     DialogOutputChange, DodgeChange, FinishingMoveChange, GotoChange, GotoFpChange, GotoNpcChange,
     InventoryGain, NpcFlowMessage, OverlayChange, PassivePerception, PrintLine, ProcessInfosChange,
-    RefreshJournalTopics, ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, StandUpChange,
-    StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange, WaitChange,
+    RefreshJournalTopics, ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, ShowDocument,
+    StandUpChange, StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange,
+    WaitChange,
 };
 use zengin_world::{
     AppState, GameItem, GameLogEntry, GameNpc, ItemData, ItemObjectId, NpcScriptStats, NpcStats,
@@ -88,6 +89,7 @@ impl Plugin for ScriptBridgePlugin {
             passive_perception: app.add_external_message::<PassivePerception>(),
             journal_changes: app.add_external_message::<JournalChange>(),
             refresh_journal_topics: app.add_external_message::<RefreshJournalTopics>(),
+            show_document: app.add_external_message::<ShowDocument>(),
             game_time: app.add_external_message::<SetGameTime>(),
             npc_deaths: app.add_external_message::<ScriptNpcDeath>(),
 
@@ -118,6 +120,7 @@ impl Plugin for ScriptBridgePlugin {
                 pump_external_messages::<TurnToNpcChange>,
                 pump_external_messages::<UseMobChange>,
                 pump_external_messages::<UseItemStateChange>,
+                pump_external_messages::<ShowDocument>,
                 pump_external_messages::<WaitChange>,
                 pump_external_messages::<StandUpChange>,
                 pump_external_messages::<DodgeChange>,

@@ -218,10 +218,10 @@ pub use crate::gameplay::game_time::{GameTime, GameTimePlugin};
 pub use crate::gameplay::game_time::{PlayTime, advance_game_time};
 pub use crate::gameplay::objects::{NpcBodyRootOffset, NpcModel};
 pub use crate::gui::{
-    ChapterScreenPlugin, ChapterScreenState, GameLog, GameLogEntry, GameLogPlugin,
-    HealthBarsPlugin, InventoryUiPlugin, InventoryUiState, JournalUiPlugin, JournalUiState,
-    LoadingScreenPlugin, LockpickOpened, LootSource, MainMenuPlugin, OpenLockpick, OpenLoot,
-    ScreenMessagesPlugin, StatsUiPlugin, StatsUiState,
+    ChapterScreenPlugin, ChapterScreenState, DocumentUiPlugin, DocumentUiState, GameLog,
+    GameLogEntry, GameLogPlugin, HealthBarsPlugin, InventoryUiPlugin, InventoryUiState,
+    JournalUiPlugin, JournalUiState, LoadingScreenPlugin, LockpickOpened, LootSource,
+    MainMenuPlugin, OpenLockpick, OpenLoot, ScreenMessagesPlugin, StatsUiPlugin, StatsUiState,
 };
 pub use crate::gui::{
     MenuDefinition, MenuItemDefinition, MenuSource, MenuSourceHandle, ensure_menu_source,
