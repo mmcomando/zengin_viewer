@@ -58,7 +58,9 @@ impl Plugin for ZenginAudioPlugin {
                 script_sound::handle_script_sounds
                     .after(ScriptChangesApplied)
                     .run_if(resource_exists::<sound_definitions::SoundDefinitions>),
-                update_ambient_sounds.run_if(in_state(AppState::InGame)),
+                update_ambient_sounds
+                    .run_if(in_state(AppState::InGame))
+                    .run_if(audio_enabled),
             ),
         );
     }
@@ -105,6 +107,12 @@ impl PendingMusic {
     pub fn take(&mut self) -> Option<MusicRequest> {
         self.0.take()
     }
+}
+
+/// `--no-sound` disables `bevy_audio`'s `AudioPlugin`, so no `AudioSource`
+/// handle can be allocated; the ambient system must not try to spawn one.
+fn audio_enabled(options: Option<Res<Options>>) -> bool {
+    !options.as_deref().is_some_and(Options::no_sound)
 }
 
 fn dialog_voice_requests(
