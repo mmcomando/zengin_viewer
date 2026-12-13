@@ -188,6 +188,15 @@ pub(crate) enum ReplayCommand {
         translation: Vec3,
         rotation: Vec3,
     },
+    /// Spawns one decal quad of `texture` (a zengin texture name). `alpha_func`
+    /// selects the Gothic blend function (`blend`, `add`, `multiply`, ...).
+    ZenginSpawnDecal {
+        texture: String,
+        translation: Vec3,
+        rotation: Vec3,
+        dimension: Vec2,
+        alpha_func: String,
+    },
     /// Runs the world script entry points of `world` without loading its
     /// zengin world. Replay runs skip the default world spawn, so a test world
     /// scenario needs this to get the game state a new game sets up (e.g. the
@@ -421,6 +430,22 @@ pub(super) fn apply_replay_command(
                 .with_rotation(rotation_from_degrees(*rotation));
             commands.queue(move |world: &mut World| {
                 zengin_world::spawn_particle_effect(world, &effect, transform);
+            });
+        }
+        ReplayCommand::ZenginSpawnDecal {
+            texture,
+            translation,
+            rotation,
+            dimension,
+            alpha_func,
+        } => {
+            let texture = texture.clone();
+            let alpha_func = alpha_func.clone();
+            let at = *translation;
+            let size = *dimension;
+            let rotation = rotation_from_degrees(*rotation);
+            commands.queue(move |world: &mut World| {
+                zengin_world::spawn_debug_decal(world, texture, at, rotation, size, &alpha_func);
             });
         }
         ReplayCommand::ZenginSetGameTimeSpeed { speed } => {

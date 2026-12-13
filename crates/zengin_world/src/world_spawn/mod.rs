@@ -62,6 +62,7 @@ mod systems;
 pub(crate) use spawn::SpawnPlayer;
 pub use spawn::{
     CurrentWorld, NpcSpawnNameFilter, PendingWorldSpawns, SpawnWorld, load_world_prototypes,
+    spawn_debug_decal,
 };
 pub(crate) use spawn::{
     request_item_spawns, request_npc_spawns, send_player_spawn_request, spawn_from_saved_objects,

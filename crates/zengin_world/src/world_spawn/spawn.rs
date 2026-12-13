@@ -512,14 +512,12 @@ fn spawn_decals(
             warn!("Decal texture({}) not found", decal.texture);
             continue;
         };
-        let material = materials.add(StandardMaterial {
-            base_color: Color::srgba(1.0, 1.0, 1.0, decal.alpha),
-            base_color_texture: Some(asset_server.load(texture)),
-            alpha_mode: AlphaMode::Blend,
-            unlit: true,
-            cull_mode: (!decal.two_sided).then_some(Face::Back),
-            ..default()
-        });
+        let material = materials.add(decal_material(
+            asset_server.load(texture),
+            decal.alpha,
+            decal.alpha_func,
+            decal.two_sided,
+        ));
         let mesh = meshes.add(Rectangle::new(decal.dimension.x, decal.dimension.y));
         // Nudge the quad off the world surface along its normal to avoid
         // z-fighting.
@@ -533,6 +531,111 @@ fn spawn_decals(
                 .with_rotation(decal.rotation),
         ));
     }
+}
+
+/// Builds the material for a decal quad.
+///
+/// Additive decals go through an emissive texture on a lit material: Bevy's
+/// unlit path outputs `base_color * texture`, which is dark for an additive
+/// flare texture, while emissive is added on top of lighting and blends
+/// additively. Specular is disabled so the quad itself never shows as a slab.
+fn decal_material(
+    texture: Handle<Image>,
+    alpha: f32,
+    alpha_func: zen_kit_rs::misc::AlphaFunction,
+    two_sided: bool,
+) -> StandardMaterial {
+    let alpha_mode = decal_alpha_mode(alpha_func);
+    let additive = matches!(alpha_mode, AlphaMode::Add);
+    StandardMaterial {
+        base_color: if additive {
+            Color::BLACK
+        } else {
+            Color::srgba(1.0, 1.0, 1.0, alpha)
+        },
+        base_color_texture: (!additive).then(|| texture.clone()),
+        emissive: if additive {
+            LinearRgba::rgb(alpha, alpha, alpha)
+        } else {
+            LinearRgba::BLACK
+        },
+        emissive_texture: additive.then_some(texture),
+        alpha_mode,
+        unlit: !additive,
+        cull_mode: (!two_sided).then_some(Face::Back),
+        reflectance: 0.0,
+        perceptual_roughness: 1.0,
+        ..default()
+    }
+}
+
+/// Maps the decal's authored blend function to Bevy's material alpha mode.
+///
+/// `SUBTRACT` has no Bevy equivalent and is rendered additively, matching the
+/// engine's fallback; `NONE`/`DEFAULT` use an alpha test so the texture's
+/// transparent pixels stay cut out.
+fn decal_alpha_mode(func: zen_kit_rs::misc::AlphaFunction) -> AlphaMode {
+    use zen_kit_rs::misc::AlphaFunction;
+    match func {
+        AlphaFunction::BLEND => AlphaMode::Blend,
+        AlphaFunction::ADD | AlphaFunction::SUBTRACT => AlphaMode::Add,
+        AlphaFunction::MULTIPLY | AlphaFunction::MULTIPLY_ALT => AlphaMode::Multiply,
+        AlphaFunction::NONE | AlphaFunction::DEFAULT => AlphaMode::Mask(0.5),
+    }
+}
+
+/// Spawns one decal from a replay/debug request. `alpha_func` accepts the
+/// Gothic blend names (`blend`, `add`, `multiply`, `multiply_alt`, `subtract`,
+/// `none`, `default`).
+pub fn spawn_debug_decal(
+    world: &mut World,
+    texture: String,
+    translation: Vec3,
+    rotation: Quat,
+    dimension: Vec2,
+    alpha_func: &str,
+) {
+    let Some(alpha_func) = parse_alpha_function(alpha_func) else {
+        warn!("Unknown decal alpha function({alpha_func})");
+        return;
+    };
+    let Some(vfs) = world.get_resource::<crate::ZenginVfs>().cloned() else {
+        return;
+    };
+    let Some(path) = crate::resolve_texture_asset(&vfs, &texture) else {
+        warn!("Decal texture({texture}) not found");
+        return;
+    };
+    let asset_server = world.resource::<AssetServer>().clone();
+    let mesh = world
+        .resource_mut::<Assets<Mesh>>()
+        .add(Rectangle::new(dimension.x, dimension.y));
+    let texture = asset_server.load(path);
+    let material = world
+        .resource_mut::<Assets<StandardMaterial>>()
+        .add(decal_material(texture, 1.0, alpha_func, true));
+    let normal = rotation * Vec3::Z;
+    world.spawn((
+        crate::DecalMarker,
+        Mesh3d(mesh),
+        MeshMaterial3d(material),
+        Visibility::default(),
+        Transform::from_translation(translation + normal * 0.01).with_rotation(rotation),
+    ));
+}
+
+fn parse_alpha_function(value: &str) -> Option<zen_kit_rs::misc::AlphaFunction> {
+    use zen_kit_rs::misc::AlphaFunction;
+    Some(match value.to_ascii_lowercase().as_str() {
+        "blend" => AlphaFunction::BLEND,
+        "add" => AlphaFunction::ADD,
+        "subtract" => AlphaFunction::SUBTRACT,
+        "multiply" => AlphaFunction::MULTIPLY,
+        "multiply_alt" => AlphaFunction::MULTIPLY_ALT,
+        "none" => AlphaFunction::NONE,
+        "default" => AlphaFunction::DEFAULT,
+        _ => return None,
+    })
 }
 
 pub fn load_world_prototypes(world: &mut World, world_name: &str) {
@@ -1181,5 +1284,43 @@ pub(crate) fn spawn_item_entities(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zen_kit_rs::misc::AlphaFunction;
+
+    #[test]
+    fn decal_alpha_modes_match_the_authored_blend_functions() {
+        assert!(matches!(
+            decal_alpha_mode(AlphaFunction::BLEND),
+            AlphaMode::Blend
+        ));
+        assert!(matches!(
+            decal_alpha_mode(AlphaFunction::ADD),
+            AlphaMode::Add
+        ));
+        assert!(matches!(
+            decal_alpha_mode(AlphaFunction::SUBTRACT),
+            AlphaMode::Add
+        ));
+        assert!(matches!(
+            decal_alpha_mode(AlphaFunction::MULTIPLY),
+            AlphaMode::Multiply
+        ));
+        assert!(matches!(
+            decal_alpha_mode(AlphaFunction::MULTIPLY_ALT),
+            AlphaMode::Multiply
+        ));
+        assert!(matches!(
+            decal_alpha_mode(AlphaFunction::NONE),
+            AlphaMode::Mask(_)
+        ));
+        assert!(matches!(
+            decal_alpha_mode(AlphaFunction::DEFAULT),
+            AlphaMode::Mask(_)
+        ));
     }
 }

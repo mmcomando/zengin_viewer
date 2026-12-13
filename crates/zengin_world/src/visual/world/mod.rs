@@ -140,9 +140,6 @@ fn load_objects(
 }
 
 fn decal(obj: &VirtualObject, visual: &Visual<'_>) -> Decal {
-    if visual.decal_alpha_func() != zen_kit_rs::misc::AlphaFunction::NONE {
-        warn_unimplemented!("zCDecal alpha function");
-    }
     if visual.decal_texture_anim_fps() > 0.0 {
         warn_unimplemented!("zCDecal animated texture");
     }
@@ -155,6 +152,7 @@ fn decal(obj: &VirtualObject, visual: &Visual<'_>) -> Decal {
         dimension: Vec2::new(to_world_units(dimension.x), to_world_units(dimension.y)),
         two_sided: visual.decal_two_sided(),
         alpha: f32::from(visual.decal_alpha_weight()) / 255.0,
+        alpha_func: visual.decal_alpha_func(),
     }
 }
 

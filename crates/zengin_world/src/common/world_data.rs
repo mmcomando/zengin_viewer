@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 use bevy::color::Srgba;
 use bevy::prelude::*;
 use bevy::shape::Aabb3d;
-use zen_kit_rs::misc::{MessageFilterAction, SoundMode, TriggerBatchMode};
+use zen_kit_rs::misc::{AlphaFunction, MessageFilterAction, SoundMode, TriggerBatchMode};
 
 use super::Aabb3dExt;
 use crate::waypoint_graph::WaypointGraph;
@@ -138,6 +138,8 @@ pub struct Decal {
     pub two_sided: bool,
     /// Linear alpha multiplier in `[0, 1]`.
     pub alpha: f32,
+    /// Blend function authored on the decal visual.
+    pub alpha_func: AlphaFunction,
 }
 
 /// A `zCParticleFX` visual that emits a named particle effect.
