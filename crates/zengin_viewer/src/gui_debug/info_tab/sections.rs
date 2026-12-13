@@ -119,6 +119,7 @@ pub(super) fn visibility_section(ui: &mut Ui, options: &mut ShowOptions) -> bool
                     add_checkbox(ui, "Chests", &mut options.show_chests, &mut changed);
                     add_checkbox(ui, "Mobs", &mut options.show_mobs, &mut changed);
                     add_checkbox(ui, "Items", &mut options.show_items, &mut changed);
+                    add_checkbox(ui, "Decals", &mut options.show_decals, &mut changed);
                 });
         });
     changed

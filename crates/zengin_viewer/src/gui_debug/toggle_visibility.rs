@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 
 use dev_util::perf_debug;
-use zengin_world::{GameChest, GameItem, GameMob, GameNpc, StaticMesh, WorldMesh};
+use zengin_world::{DecalMarker, GameChest, GameItem, GameMob, GameNpc, StaticMesh, WorldMesh};
 
 #[derive(Default)]
 pub struct ToggleVisibility;
@@ -29,6 +29,7 @@ pub struct ShowOptions {
     pub show_chests: bool,
     pub show_mobs: bool,
     pub show_items: bool,
+    pub show_decals: bool,
 }
 
 impl Default for ShowOptions {
@@ -40,6 +41,7 @@ impl Default for ShowOptions {
             show_chests: true,
             show_mobs: true,
             show_items: true,
+            show_decals: true,
         }
     }
 }
@@ -56,6 +58,7 @@ pub type VisibilityQueryData<'a> = (
     Option<&'a GameChest>,
     Option<&'a GameMob>,
     Option<&'a GameItem>,
+    Option<&'a DecalMarker>,
 );
 
 fn on_show_options_changed(
@@ -98,8 +101,13 @@ fn on_show_options_changed(
     } else {
         Visibility::Hidden
     };
+    let decal_vis = if options.show_decals {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
 
-    for (mut visibility, world_mesh, static_mesh, npc, chest, mob, item) in &mut query {
+    for (mut visibility, world_mesh, static_mesh, npc, chest, mob, item, decal) in &mut query {
         if world_mesh.is_some() {
             *visibility = world_mesh_vis;
         }
@@ -117,6 +125,9 @@ fn on_show_options_changed(
         }
         if item.is_some() {
             *visibility = item_vis;
+        }
+        if decal.is_some() {
+            *visibility = decal_vis;
         }
     }
 }

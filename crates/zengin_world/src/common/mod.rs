@@ -22,7 +22,7 @@ pub use units::{
     get_world_quat, get_world_rot, get_world_transform, horizontal_offset, to_world_units,
 };
 pub use world_data::{
-    AmbientSound, AreaTrigger, ChangeLevelTrigger, CodeMasterSpec, DaytimeWindow, EarthquakeArea,
-    FogZone, MusicZone, MusicZones, TouchDamageArea, TriggerAction, WorldStartTrigger,
-    ZenGinWorldData,
+    AmbientSound, AreaTrigger, ChangeLevelTrigger, CodeMasterSpec, DaytimeWindow, Decal,
+    EarthquakeArea, FogZone, MusicZone, MusicZones, TouchDamageArea, TriggerAction,
+    WorldStartTrigger, ZenGinWorldData,
 };

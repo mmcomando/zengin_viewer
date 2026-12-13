@@ -107,7 +107,9 @@ fn load_objects(
         handle_mob(vfs, obj, data);
     } else if has_visual {
         assert_ne!(obj.get_type(), VobType::zCVobLight);
-        if let Some(asset_path) = visual_asset_path(vfs, &visual) {
+        if visual.get_type() == VisualType::DECAL {
+            data.decals.push(decal(obj, &visual));
+        } else if let Some(asset_path) = visual_asset_path(vfs, &visual) {
             data.prototypes.insert(
                 obj.id(),
                 VobPrototype::Static(SpawnStaticModel {
@@ -127,6 +129,25 @@ fn load_objects(
     }
 }
 
+fn decal(obj: &VirtualObject, visual: &Visual<'_>) -> Decal {
+    if visual.decal_alpha_func() != zen_kit_rs::misc::AlphaFunction::NONE {
+        warn_unimplemented!("zCDecal alpha function");
+    }
+    if visual.decal_texture_anim_fps() > 0.0 {
+        warn_unimplemented!("zCDecal animated texture");
+    }
+    let tr = get_obj_tr(obj);
+    let dimension = visual.decal_dimension();
+    Decal {
+        position: tr.translation,
+        rotation: tr.rotation,
+        texture: visual.name(),
+        dimension: Vec2::new(to_world_units(dimension.x), to_world_units(dimension.y)),
+        two_sided: visual.decal_two_sided(),
+        alpha: f32::from(visual.decal_alpha_weight()) / 255.0,
+    }
+}
+
 fn visual_asset_path(vfs: &Vfs, visual: &Visual<'_>) -> Option<String> {
     let visual_name = visual.name();
     match visual.get_type() {
@@ -141,10 +162,7 @@ fn visual_asset_path(vfs: &Vfs, visual: &Visual<'_>) -> Option<String> {
                 Some(PLARCEHOLDER_MESH.to_string())
             }
         }
-        VisualType::DECAL => {
-            warn_unimplemented!("load VisualType::DECAL");
-            None
-        }
+        VisualType::DECAL => None,
         VisualType::PARTICLE_EFFECT => {
             warn_unimplemented!("load VisualType::PARTICLE_EFFECT");
             None

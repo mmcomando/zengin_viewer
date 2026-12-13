@@ -68,6 +68,8 @@ pub struct ZenGinWorldData {
     pub earthquakes: Vec<EarthquakeArea>,
     /// `zCVobSound`/`zCVobSoundDaytime` ambient emitters of the world.
     pub ambient_sounds: Vec<AmbientSound>,
+    /// `zCDecal` flat textured quads of the world.
+    pub decals: Vec<Decal>,
     /// Pre-resolved spawn data of every spawnable vob, keyed by archive id.
     pub prototypes: BTreeMap<u32, VobPrototype>,
     /// Lowercased vob name to archive id, for name-addressed spawns.
@@ -115,6 +117,21 @@ impl DaytimeWindow {
             hour >= self.start || hour < self.end
         }
     }
+}
+
+/// A `zCDecal` visual: a flat textured quad in the world.
+#[derive(Debug, Clone)]
+pub struct Decal {
+    /// World position in meters.
+    pub position: Vec3,
+    pub rotation: Quat,
+    /// Texture name referenced by the decal visual.
+    pub texture: String,
+    /// Quad size in meters.
+    pub dimension: Vec2,
+    pub two_sided: bool,
+    /// Linear alpha multiplier in `[0, 1]`.
+    pub alpha: f32,
 }
 
 /// Area that loads another world when the player enters it

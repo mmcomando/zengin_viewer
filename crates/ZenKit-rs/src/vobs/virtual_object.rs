@@ -418,6 +418,33 @@ impl VirtualObject<'_> {
     }
 
     /// Damage applied by an `oCTouchDamage` per hit.
+    /// Size of a `zCDecal` quad in game units.
+    pub fn decal_dimension(&self) -> Vec2 {
+        unsafe { ZkVisualDecal_getDimension(self.ptr.as_ptr().cast()).to_own() }
+    }
+
+    /// Whether both faces of a `zCDecal` quad are drawn.
+    pub fn decal_two_sided(&self) -> bool {
+        unsafe { ZkVisualDecal_getTwoSided(self.ptr.as_ptr().cast()).to_bool() }
+    }
+
+    /// Alpha blending function of a `zCDecal`.
+    pub fn decal_alpha_func(&self) -> AlphaFunction {
+        unsafe { ZkVisualDecal_getAlphaFunc(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Texture animation rate of a `zCDecal` in frames per second, `0` when
+    /// static.
+    pub fn decal_texture_anim_fps(&self) -> f32 {
+        unsafe { ZkVisualDecal_getTextureAnimFps(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Alpha multiplier of a `zCDecal` in `0..=255`.
+    pub fn decal_alpha_weight(&self) -> u8 {
+        unsafe { ZkVisualDecal_getAlphaWeight(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Damage applied by an `oCTouchDamage` per hit.
     pub fn touch_damage(&self) -> f32 {
         unsafe { ZkTouchDamage_getDamage(self.ptr.as_ptr().cast()) }
     }
@@ -573,6 +600,32 @@ impl Visual<'_> {
     }
     pub fn get_type(&self) -> VisualType {
         unsafe { ZkVisual_getType(self.ptr.as_ptr()) }
+    }
+
+    /// Size of a `zCDecal` quad in game units.
+    pub fn decal_dimension(&self) -> Vec2 {
+        unsafe { ZkVisualDecal_getDimension(self.ptr.as_ptr().cast()).to_own() }
+    }
+
+    /// Whether both faces of a `zCDecal` quad are drawn.
+    pub fn decal_two_sided(&self) -> bool {
+        unsafe { ZkVisualDecal_getTwoSided(self.ptr.as_ptr().cast()).to_bool() }
+    }
+
+    /// Alpha blending function of a `zCDecal`.
+    pub fn decal_alpha_func(&self) -> AlphaFunction {
+        unsafe { ZkVisualDecal_getAlphaFunc(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Texture animation rate of a `zCDecal` in frames per second, `0` when
+    /// static.
+    pub fn decal_texture_anim_fps(&self) -> f32 {
+        unsafe { ZkVisualDecal_getTextureAnimFps(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Alpha multiplier of a `zCDecal` in `0..=255`.
+    pub fn decal_alpha_weight(&self) -> u8 {
+        unsafe { ZkVisualDecal_getAlphaWeight(self.ptr.as_ptr().cast()) }
     }
 }
 

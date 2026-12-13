@@ -42,6 +42,11 @@ pub struct WorldMesh {}
 #[require(WorldEntityMarker)]
 pub struct StaticMesh;
 
+/// A static `zCDecal` quad.
+#[derive(Component, Default)]
+#[require(WorldEntityMarker)]
+pub struct DecalMarker;
+
 /// The player entity.
 #[derive(Default, Component)]
 #[require(WorldEntityMarker)]

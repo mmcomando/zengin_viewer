@@ -1,5 +1,6 @@
 use super::*;
 
+use bevy::render::render_resource::Face;
 use dev_util::{ResidencyHandle, ResidencyManager, RoughPositionXZ, StreamingProxy, test_log};
 use zengin_protocol::{SimControl, SimEffect};
 
@@ -117,6 +118,7 @@ pub(crate) struct PendingWorldLoadState {
     touch_damage: Vec<crate::common::TouchDamageArea>,
     earthquakes: Vec<crate::common::EarthquakeArea>,
     ambient_sounds: Vec<crate::common::AmbientSound>,
+    decals: Vec<crate::common::Decal>,
     /// Saved objects to spawn instead of the world prototypes.
     restore: Option<Vec<SavedObject>>,
 }
@@ -276,6 +278,7 @@ fn begin_world_load_data(
         touch_damage: std::mem::take(&mut world_data.touch_damage),
         earthquakes: std::mem::take(&mut world_data.earthquakes),
         ambient_sounds: std::mem::take(&mut world_data.ambient_sounds),
+        decals: std::mem::take(&mut world_data.decals),
         restore: restore.map(|save| save.objects.clone()),
     });
 }
@@ -293,6 +296,8 @@ pub(crate) fn apply_world_loaded(
     spawns: Res<WorldSpawnMessages>,
     mut residency: ResMut<ResidencyManager>,
     mut cache: ResMut<ResidencyCache>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
     mut pending_load: ResMut<PendingWorldLoad>,
 ) {
     for effect in effects.read().flat_map(|batch| batch.0.iter()) {
@@ -331,6 +336,7 @@ pub(crate) fn apply_world_loaded(
             touch_damage,
             earthquakes,
             ambient_sounds,
+            decals,
             restore,
             ..
         } = state;
@@ -346,6 +352,14 @@ pub(crate) fn apply_world_loaded(
         commands.insert_resource(music_zones);
         crate::areas::spawn_triggers(&mut commands, area_triggers);
         crate::audio::spawn_ambient_sounds(&mut commands, ambient_sounds);
+        spawn_decals(
+            &mut commands,
+            &mut meshes,
+            &mut materials,
+            &asset_server,
+            &vfs,
+            decals,
+        );
         for (order, zone) in fog_zones.into_iter().enumerate() {
             commands.spawn((
                 crate::WorldEntityMarker,
@@ -450,6 +464,42 @@ pub(crate) fn apply_world_loaded(
 
 /// Loads only the spawn prototypes of `world`, without spawning its entities or
 /// touching the scenario waypoints/spots.
+fn spawn_decals(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+    asset_server: &AssetServer,
+    vfs: &ZenginVfs,
+    decals: Vec<crate::common::Decal>,
+) {
+    for decal in decals {
+        let Some(texture) = crate::resolve_texture_asset(vfs, &decal.texture) else {
+            warn!("Decal texture({}) not found", decal.texture);
+            continue;
+        };
+        let material = materials.add(StandardMaterial {
+            base_color: Color::srgba(1.0, 1.0, 1.0, decal.alpha),
+            base_color_texture: Some(asset_server.load(texture)),
+            alpha_mode: AlphaMode::Blend,
+            unlit: true,
+            cull_mode: (!decal.two_sided).then_some(Face::Back),
+            ..default()
+        });
+        let mesh = meshes.add(Rectangle::new(decal.dimension.x, decal.dimension.y));
+        // Nudge the quad off the world surface along its normal to avoid
+        // z-fighting.
+        let normal = decal.rotation * Vec3::Z;
+        commands.spawn((
+            crate::DecalMarker,
+            Mesh3d(mesh),
+            MeshMaterial3d(material),
+            Visibility::default(),
+            Transform::from_translation(decal.position + normal * 0.01)
+                .with_rotation(decal.rotation),
+        ));
+    }
+}
+
 pub fn load_world_prototypes(world: &mut World, world_name: &str) {
     let world_path = format!("/_WORK/DATA/WORLDS/{world_name}.ZEN");
     let data = {
