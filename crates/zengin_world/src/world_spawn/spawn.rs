@@ -116,6 +116,7 @@ pub(crate) struct PendingWorldLoadState {
     default_fog_zone: Option<crate::common::FogZone>,
     touch_damage: Vec<crate::common::TouchDamageArea>,
     earthquakes: Vec<crate::common::EarthquakeArea>,
+    ambient_sounds: Vec<crate::common::AmbientSound>,
     /// Saved objects to spawn instead of the world prototypes.
     restore: Option<Vec<SavedObject>>,
 }
@@ -274,6 +275,7 @@ fn begin_world_load_data(
         default_fog_zone: world_data.default_fog_zone.take(),
         touch_damage: std::mem::take(&mut world_data.touch_damage),
         earthquakes: std::mem::take(&mut world_data.earthquakes),
+        ambient_sounds: std::mem::take(&mut world_data.ambient_sounds),
         restore: restore.map(|save| save.objects.clone()),
     });
 }
@@ -328,6 +330,7 @@ pub(crate) fn apply_world_loaded(
             default_fog_zone,
             touch_damage,
             earthquakes,
+            ambient_sounds,
             restore,
             ..
         } = state;
@@ -342,6 +345,7 @@ pub(crate) fn apply_world_loaded(
         let spots = Spots(spots);
         commands.insert_resource(music_zones);
         crate::areas::spawn_triggers(&mut commands, area_triggers);
+        crate::audio::spawn_ambient_sounds(&mut commands, ambient_sounds);
         for (order, zone) in fog_zones.into_iter().enumerate() {
             commands.spawn((
                 crate::WorldEntityMarker,

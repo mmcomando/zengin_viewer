@@ -4,6 +4,7 @@
 //! names, `DirectMusic` themes) lives here; the top-level `audio` module only
 //! plays the resulting [`PlaySound`] requests.
 
+pub(crate) mod ambient;
 pub(crate) mod music;
 pub(crate) mod music_definitions;
 pub(crate) mod script_sound;
@@ -13,8 +14,11 @@ pub(crate) mod svm;
 use bevy::prelude::*;
 use input_core::Options;
 
+use crate::AppState;
 use crate::DialogVoice;
 use crate::ScriptChangesApplied;
+
+pub(crate) use crate::audio::ambient::{spawn_ambient_sounds, update_ambient_sounds};
 
 pub use crate::audio::sound_definitions::SoundDefinitions;
 
@@ -54,6 +58,7 @@ impl Plugin for ZenginAudioPlugin {
                 script_sound::handle_script_sounds
                     .after(ScriptChangesApplied)
                     .run_if(resource_exists::<sound_definitions::SoundDefinitions>),
+                update_ambient_sounds.run_if(in_state(AppState::InGame)),
             ),
         );
     }

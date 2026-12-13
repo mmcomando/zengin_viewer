@@ -346,6 +346,77 @@ impl VirtualObject<'_> {
         }
     }
 
+    /// SFX.DAT instance name of a `zCVobSound`.
+    pub fn sound_name(&self) -> String {
+        unsafe { ZkSound_getSoundName(self.ptr.as_ptr().cast()).to_string() }
+    }
+
+    /// Playback volume in percent (`0-100`).
+    pub fn sound_volume(&self) -> f32 {
+        unsafe { ZkSound_getVolume(self.ptr.as_ptr().cast()) }
+    }
+
+    /// How the sound is repeated while the player is in range.
+    pub fn sound_mode(&self) -> SoundMode {
+        unsafe { ZkSound_getMode(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Average delay between random repetitions in seconds.
+    pub fn sound_random_delay(&self) -> f32 {
+        unsafe { ZkSound_getRandomDelay(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Maximum deviation of the random delay between repetitions in seconds.
+    pub fn sound_random_delay_var(&self) -> f32 {
+        unsafe { ZkSound_getRandomDelayVar(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Whether the sound starts when the world loads.
+    pub fn sound_initially_playing(&self) -> bool {
+        unsafe { ZkSound_getInitiallyPlaying(self.ptr.as_ptr().cast()).to_bool() }
+    }
+
+    /// Whether the sound is an omnidirectional ambient sound.
+    pub fn sound_ambient3d(&self) -> bool {
+        unsafe { ZkSound_getAmbient3d(self.ptr.as_ptr().cast()).to_bool() }
+    }
+
+    /// Whether the sound is dampened without a direct path to the listener.
+    pub fn sound_obstruction(&self) -> bool {
+        unsafe { ZkSound_getObstruction(self.ptr.as_ptr().cast()).to_bool() }
+    }
+
+    /// Cone angle in degrees in front of the vob where the sound is heard, `0`
+    /// disables the cone.
+    pub fn sound_cone_angle(&self) -> f32 {
+        unsafe { ZkSound_getConeAngle(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Radius in game units the sound can be heard.
+    pub fn sound_radius(&self) -> f32 {
+        unsafe { ZkSound_getRadius(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Volume shape used to decide when the sound is heard.
+    pub fn sound_volume_type(&self) -> SoundTriggerVolumeType {
+        unsafe { ZkSound_getVolumeType(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Hour a `zCVobSoundDaytime` starts playing.
+    pub fn sound_daytime_start(&self) -> f32 {
+        unsafe { ZkSoundDaytime_getStartTime(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Hour a `zCVobSoundDaytime` stops playing.
+    pub fn sound_daytime_end(&self) -> f32 {
+        unsafe { ZkSoundDaytime_getEndTime(self.ptr.as_ptr().cast()) }
+    }
+
+    /// SFX.DAT instance name played outside the daytime window.
+    pub fn sound_daytime_name(&self) -> String {
+        unsafe { ZkSoundDaytime_getSoundNameDaytime(self.ptr.as_ptr().cast()).to_string() }
+    }
+
     /// Damage applied by an `oCTouchDamage` per hit.
     pub fn touch_damage(&self) -> f32 {
         unsafe { ZkTouchDamage_getDamage(self.ptr.as_ptr().cast()) }

@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 use bevy::color::Srgba;
 use bevy::prelude::*;
 use bevy::shape::Aabb3d;
-use zen_kit_rs::misc::{MessageFilterAction, TriggerBatchMode};
+use zen_kit_rs::misc::{MessageFilterAction, SoundMode, TriggerBatchMode};
 
 use super::Aabb3dExt;
 use crate::waypoint_graph::WaypointGraph;
@@ -66,10 +66,55 @@ pub struct ZenGinWorldData {
     pub touch_damage: Vec<TouchDamageArea>,
     /// `zCEarthquake` event nodes of the world.
     pub earthquakes: Vec<EarthquakeArea>,
+    /// `zCVobSound`/`zCVobSoundDaytime` ambient emitters of the world.
+    pub ambient_sounds: Vec<AmbientSound>,
     /// Pre-resolved spawn data of every spawnable vob, keyed by archive id.
     pub prototypes: BTreeMap<u32, VobPrototype>,
     /// Lowercased vob name to archive id, for name-addressed spawns.
     pub names: HashMap<String, u32>,
+}
+
+/// A `zCVobSound` or `zCVobSoundDaytime` ambient emitter.
+#[derive(Debug, Clone)]
+pub struct AmbientSound {
+    pub name: String,
+    /// SFX.DAT instance played inside the daytime window (or always).
+    pub sound: String,
+    /// SFX.DAT instance played outside the daytime window.
+    pub night_sound: String,
+    /// `Some` for `zCVobSoundDaytime`.
+    pub daytime: Option<DaytimeWindow>,
+    /// World position in meters.
+    pub position: Vec3,
+    /// Hearing radius in meters, `0` when unbounded.
+    pub radius: f32,
+    /// Linear volume in `[0, 1]`.
+    pub volume: f32,
+    pub mode: SoundMode,
+    /// Average delay between random repetitions in seconds.
+    pub random_delay: f32,
+    /// Maximum deviation of the random delay in seconds.
+    pub random_delay_var: f32,
+    pub initially_playing: bool,
+}
+
+/// Time-of-day window in hours (`0..24`) a `zCVobSoundDaytime` plays in.
+#[derive(Debug, Clone, Copy)]
+pub struct DaytimeWindow {
+    pub start: f32,
+    pub end: f32,
+}
+
+impl DaytimeWindow {
+    /// Whether `hour` falls inside the window. A window whose end is before its
+    /// start wraps past midnight.
+    pub fn contains(&self, hour: f32) -> bool {
+        if self.start <= self.end {
+            hour >= self.start && hour < self.end
+        } else {
+            hour >= self.start || hour < self.end
+        }
+    }
 }
 
 /// Area that loads another world when the player enters it
@@ -272,5 +317,25 @@ mod tests {
     fn degenerate_zone_contains_nothing() {
         let z = zone("Z_Z", Vec3::splat(5.0), Vec3::splat(5.0));
         assert!(!z.contains(Vec3::splat(5.0)));
+    }
+
+    #[test]
+    fn daytime_window_wraps_past_midnight() {
+        let day = DaytimeWindow {
+            start: 8.0,
+            end: 18.0,
+        };
+        assert!(!day.contains(7.9));
+        assert!(day.contains(8.0));
+        assert!(day.contains(17.9));
+        assert!(!day.contains(18.0));
+
+        let night = DaytimeWindow {
+            start: 22.0,
+            end: 6.0,
+        };
+        assert!(night.contains(23.0));
+        assert!(night.contains(2.0));
+        assert!(!night.contains(12.0));
     }
 }

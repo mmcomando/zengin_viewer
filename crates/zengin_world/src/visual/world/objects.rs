@@ -278,6 +278,35 @@ fn earthquake(obj: &VirtualObject) -> EarthquakeArea {
     }
 }
 
+fn ambient_sound(obj: &VirtualObject, daytime: Option<(DaytimeWindow, String)>) -> AmbientSound {
+    if !obj.sound_obstruction() {
+        warn_unimplemented!("zCVobSound obstruction damping");
+    }
+    if obj.sound_cone_angle() != 0.0 {
+        warn_unimplemented!("zCVobSound directional cone");
+    }
+    if obj.sound_volume_type() != zen_kit_rs::misc::SoundTriggerVolumeType::SPHERICAL {
+        warn_unimplemented!("zCVobSound ellipsoidal hearing volume");
+    }
+    let (daytime, night_sound) = match daytime {
+        Some((window, night)) => (Some(window), night),
+        None => (None, String::new()),
+    };
+    AmbientSound {
+        name: obj.name(),
+        sound: obj.sound_name(),
+        night_sound,
+        daytime,
+        position: get_obj_tr(obj).translation,
+        radius: to_world_units(obj.sound_radius()),
+        volume: (obj.sound_volume() / 100.0).clamp(0.0, 1.0),
+        mode: obj.sound_mode(),
+        random_delay: obj.sound_random_delay(),
+        random_delay_var: obj.sound_random_delay_var(),
+        initially_playing: obj.sound_initially_playing(),
+    }
+}
+
 #[allow(clippy::cognitive_complexity, reason = "one arm per vob class")]
 pub(super) fn handle_other_vob(
     vfs: &Vfs,
@@ -503,8 +532,18 @@ pub(super) fn handle_other_vob(
             }
             return;
         }
-        VobType::zCVobSound | VobType::zCVobSoundDaytime => {
-            warn_unimplemented!("Sound Vobs unimplemented");
+        VobType::zCVobSound => {
+            data.ambient_sounds.push(ambient_sound(obj, None));
+            return;
+        }
+        VobType::zCVobSoundDaytime => {
+            let window = DaytimeWindow {
+                start: obj.sound_daytime_start(),
+                end: obj.sound_daytime_end(),
+            };
+            let night = obj.sound_daytime_name();
+            data.ambient_sounds
+                .push(ambient_sound(obj, Some((window, night))));
             return;
         }
 
