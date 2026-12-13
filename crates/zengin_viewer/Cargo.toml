@@ -42,6 +42,7 @@ strum = { workspace = true, features = ["derive"] }
 regex = "1.13"
 bevy-inspector-egui = { workspace = true }
 egui_dock = { workspace = true }
+bevy_hanabi = "0.20.0"
 
 [features]
 # Logs per-function timing and counters for movement systems through
