@@ -39,6 +39,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 # Generic dependencies
 strum = { workspace = true, features = ["derive"] }
 rand_mt = "6.1.0"
+bevy_hanabi = "0.20.0"
 
 [features]
 # Logs per-function timing through `perf_debug!`. No-op when disabled.

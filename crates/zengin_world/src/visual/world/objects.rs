@@ -1,5 +1,9 @@
 use super::*;
 
+use zen_kit_rs::model_scripts::ModelScript;
+
+use crate::loaders::asset_paths::normalize_mesh_name;
+
 /// Interactive mob classes driven by `AI_UseMob`; `oCMobContainer` has its
 /// own loot flow.
 pub(super) fn is_interactive_mob(type_: VobType) -> bool {
@@ -18,6 +22,19 @@ pub(super) fn is_interactive_mob(type_: VobType) -> bool {
 pub(super) fn handle_mob(vfs: &Vfs, obj: &VirtualObject, data: &mut ZenGinWorldData) {
     let visual = obj.visual();
     let visual_name = visual.name();
+    if visual.get_type() == VisualType::PARTICLE_EFFECT {
+        data.particle_effects
+            .push(particle_effect_spawn(obj, &visual));
+    } else if is_fire_mob(obj) {
+        if let Some(effect) = model_particle_effect(vfs, data, &visual_name) {
+            let tr = get_obj_tr(obj);
+            data.particle_effects.push(ParticleEffectSpawn {
+                effect,
+                position: tr.translation,
+                rotation: tr.rotation,
+            });
+        }
+    }
     // The engine loads the mesh of a `showVisual=false` mob as well, it only
     // skips drawing it. Keep the model to read the `ZS_POS*` attachment nodes.
     let archetype = (!visual_name.is_empty())
@@ -278,6 +295,65 @@ fn earthquake(obj: &VirtualObject) -> EarthquakeArea {
     }
 }
 
+fn is_fire_mob(obj: &VirtualObject) -> bool {
+    obj.get_type() == VobType::oCMobFire
+        || normalize_mesh_name(&obj.visual().name()).contains("FIRE")
+}
+
+fn model_particle_effect(
+    vfs: &Vfs,
+    data: &mut ZenGinWorldData,
+    visual_name: &str,
+) -> Option<String> {
+    let stem = normalize_mesh_name(visual_name);
+    if let Some(cached) = data.model_pfx_cache.get(&stem) {
+        return cached.clone();
+    }
+    let found = load_model_particle_effect(vfs, &stem);
+    data.model_pfx_cache.insert(stem, found.clone());
+    found
+}
+
+/// First particle effect carried by a model visual's animation events.
+fn load_model_particle_effect(vfs: &Vfs, stem: &str) -> Option<String> {
+    for extension in ["MSB", "MDS"] {
+        let path = format!("/_WORK/DATA/ANIMS/_COMPILED/{stem}.{extension}");
+        let Some(node) = vfs.resolve_path(&path) else {
+            continue;
+        };
+        let Some(read) = node.open() else {
+            continue;
+        };
+        let Some(script) = ModelScript::load(&read) else {
+            continue;
+        };
+        for animation in script.animations() {
+            for index in 0..animation.particle_effect_count() {
+                let Some(effect) = animation.particle_effect(index) else {
+                    continue;
+                };
+                let name = effect.name();
+                if !name.is_empty() {
+                    return Some(name);
+                }
+            }
+        }
+    }
+    None
+}
+
+pub(super) fn particle_effect_spawn(
+    obj: &VirtualObject,
+    visual: &Visual<'_>,
+) -> ParticleEffectSpawn {
+    let tr = get_obj_tr(obj);
+    ParticleEffectSpawn {
+        effect: visual.name(),
+        position: tr.translation,
+        rotation: tr.rotation,
+    }
+}
+
 fn ambient_sound(obj: &VirtualObject, daytime: Option<(DaytimeWindow, String)>) -> AmbientSound {
     if !obj.sound_obstruction() {
         warn_unimplemented!("zCVobSound obstruction damping");
@@ -353,7 +429,21 @@ pub(super) fn handle_other_vob(
         // its own, and its children are visited separately.
         VobType::zCVobLevelCompo => return,
         VobType::zCPFXController => {
-            warn_unimplemented!("VobType::zCPFXControlle");
+            let effect = obj.pfx_controller_effect();
+            if effect.is_empty() {
+                warn!("zCPFXController vob({name}) without an effect");
+                return;
+            }
+            let tr = get_obj_tr(obj);
+            data.pfx_controllers.push(PfxControllerSpawn {
+                name: name.clone(),
+                effect,
+                position: tr.translation,
+                rotation: tr.rotation,
+                initially_running: obj.pfx_controller_initially_running(),
+                kill_when_done: obj.pfx_controller_kill_when_done(),
+            });
+            return;
         }
 
         VobType::zCMessageFilter => {

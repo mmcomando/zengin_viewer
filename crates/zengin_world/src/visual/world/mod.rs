@@ -31,6 +31,7 @@ mod objects;
 
 use objects::{
     get_obj_tr, handle_container, handle_mob, handle_mover, handle_other_vob, is_interactive_mob,
+    particle_effect_spawn,
 };
 
 const PLARCEHOLDER_MESH: &str = "/_WORK/DATA/MESHES/_COMPILED/SPHERE.MRM";
@@ -105,10 +106,19 @@ fn load_objects(
         handle_container(vfs, item_ids, obj, has_visual, data);
     } else if is_interactive_mob(obj.get_type()) {
         handle_mob(vfs, obj, data);
+    } else if obj.get_type() == VobType::zCPFXController {
+        if has_visual && visual.get_type() == VisualType::PARTICLE_EFFECT {
+            data.particle_effects
+                .push(particle_effect_spawn(obj, &visual));
+        }
+        handle_other_vob(vfs, data, item_ids, obj);
     } else if has_visual {
         assert_ne!(obj.get_type(), VobType::zCVobLight);
         if visual.get_type() == VisualType::DECAL {
             data.decals.push(decal(obj, &visual));
+        } else if visual.get_type() == VisualType::PARTICLE_EFFECT {
+            data.particle_effects
+                .push(particle_effect_spawn(obj, &visual));
         } else if let Some(asset_path) = visual_asset_path(vfs, &visual) {
             data.prototypes.insert(
                 obj.id(),
@@ -163,10 +173,7 @@ fn visual_asset_path(vfs: &Vfs, visual: &Visual<'_>) -> Option<String> {
             }
         }
         VisualType::DECAL => None,
-        VisualType::PARTICLE_EFFECT => {
-            warn_unimplemented!("load VisualType::PARTICLE_EFFECT");
-            None
-        }
+        VisualType::PARTICLE_EFFECT => None,
         VisualType::CAMERA => {
             warn_unimplemented!("load VisualType::CAMERA");
             None

@@ -1,11 +1,13 @@
 use super::*;
 
 use bevy::render::render_resource::Face;
+use bevy_hanabi::EffectAsset;
 use dev_util::{ResidencyHandle, ResidencyManager, RoughPositionXZ, StreamingProxy, test_log};
 use zengin_protocol::{SimControl, SimEffect};
 
 use crate::gameplay::residency::ResidencyCache;
 use crate::sim_bridge::{SimConnection, SimEffects};
+use crate::visual::particles::{ParticleDefinitions, ParticleEffectCache};
 
 use crate::{
     ResidencyBoost, ResidencyManagedMarker, ResidencyMovingMarker,
@@ -119,6 +121,8 @@ pub(crate) struct PendingWorldLoadState {
     earthquakes: Vec<crate::common::EarthquakeArea>,
     ambient_sounds: Vec<crate::common::AmbientSound>,
     decals: Vec<crate::common::Decal>,
+    particle_effects: Vec<crate::common::ParticleEffectSpawn>,
+    pfx_controllers: Vec<crate::common::PfxControllerSpawn>,
     /// Saved objects to spawn instead of the world prototypes.
     restore: Option<Vec<SavedObject>>,
 }
@@ -279,6 +283,8 @@ fn begin_world_load_data(
         earthquakes: std::mem::take(&mut world_data.earthquakes),
         ambient_sounds: std::mem::take(&mut world_data.ambient_sounds),
         decals: std::mem::take(&mut world_data.decals),
+        particle_effects: std::mem::take(&mut world_data.particle_effects),
+        pfx_controllers: std::mem::take(&mut world_data.pfx_controllers),
         restore: restore.map(|save| save.objects.clone()),
     });
 }
@@ -298,6 +304,9 @@ pub(crate) fn apply_world_loaded(
     mut cache: ResMut<ResidencyCache>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    particle_definitions: Option<Res<ParticleDefinitions>>,
+    mut particle_cache: Option<ResMut<ParticleEffectCache>>,
+    mut effect_assets: Option<ResMut<Assets<EffectAsset>>>,
     mut pending_load: ResMut<PendingWorldLoad>,
 ) {
     for effect in effects.read().flat_map(|batch| batch.0.iter()) {
@@ -337,6 +346,8 @@ pub(crate) fn apply_world_loaded(
             earthquakes,
             ambient_sounds,
             decals,
+            particle_effects,
+            pfx_controllers,
             restore,
             ..
         } = state;
@@ -360,6 +371,30 @@ pub(crate) fn apply_world_loaded(
             &vfs,
             decals,
         );
+        if let (Some(definitions), Some(cache), Some(effect_assets)) = (
+            particle_definitions.as_deref(),
+            particle_cache.as_deref_mut(),
+            effect_assets.as_deref_mut(),
+        ) {
+            crate::visual::particles::spawn_particle_effects(
+                &mut commands,
+                &asset_server,
+                &vfs,
+                definitions,
+                cache,
+                effect_assets,
+                &particle_effects,
+            );
+            crate::visual::particles::spawn_pfx_controllers(
+                &mut commands,
+                &asset_server,
+                &vfs,
+                definitions,
+                cache,
+                effect_assets,
+                pfx_controllers,
+            );
+        }
         for (order, zone) in fog_zones.into_iter().enumerate() {
             commands.spawn((
                 crate::WorldEntityMarker,

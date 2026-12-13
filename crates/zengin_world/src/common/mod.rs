@@ -23,6 +23,6 @@ pub use units::{
 };
 pub use world_data::{
     AmbientSound, AreaTrigger, ChangeLevelTrigger, CodeMasterSpec, DaytimeWindow, Decal,
-    EarthquakeArea, FogZone, MusicZone, MusicZones, TouchDamageArea, TriggerAction,
-    WorldStartTrigger, ZenGinWorldData,
+    EarthquakeArea, FogZone, MusicZone, MusicZones, ParticleEffectSpawn, PfxControllerSpawn,
+    TouchDamageArea, TriggerAction, WorldStartTrigger, ZenGinWorldData,
 };

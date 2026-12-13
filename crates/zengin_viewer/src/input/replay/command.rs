@@ -181,6 +181,13 @@ pub(crate) enum ReplayCommand {
         translation: Vec3,
         rotation: Vec3,
     },
+    /// Spawns the particle effect `effect` at `translation` with `rotation` in
+    /// axis labeled degrees `(x = pitch, y = yaw, z = roll)`.
+    ZenginSpawnParticleEffect {
+        effect: String,
+        translation: Vec3,
+        rotation: Vec3,
+    },
     /// Runs the world script entry points of `world` without loading its
     /// zengin world. Replay runs skip the default world spawn, so a test world
     /// scenario needs this to get the game state a new game sets up (e.g. the
@@ -402,6 +409,18 @@ pub(super) fn apply_replay_command(
                 world
                     .resource_mut::<FrameTimeGather>()
                     .start(&workdir, &name);
+            });
+        }
+        ReplayCommand::ZenginSpawnParticleEffect {
+            effect,
+            translation,
+            rotation,
+        } => {
+            let effect = effect.clone();
+            let transform = Transform::from_translation(*translation)
+                .with_rotation(rotation_from_degrees(*rotation));
+            commands.queue(move |world: &mut World| {
+                zengin_world::spawn_particle_effect(world, &effect, transform);
             });
         }
         ReplayCommand::ZenginSetGameTimeSpeed { speed } => {

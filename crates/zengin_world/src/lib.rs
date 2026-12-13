@@ -191,6 +191,7 @@ pub use crate::sim_port::{
     MobUseRequest, NpcPortEvent, SimPort, SimRequest, sim_port_channel, sim_port_ready,
 };
 pub use crate::statistics::StatisticsZengin;
+pub use crate::visual::particles::spawn_particle_effect;
 pub use crate::waypoint_graph::WaypointGraph;
 pub use crate::waypoint_graph::add_waypoint;
 pub use crate::world_entity::{
@@ -295,6 +296,7 @@ impl Plugin for ZenginWorldPlugin {
         app.add_plugins(crate::rooms::RoomsPlugin);
         app.add_plugins(crate::mobs::MobsPlugin);
         app.add_plugins(crate::movers::MoversPlugin);
+        app.add_plugins(crate::visual::particles::ParticlesPlugin);
         app.add_plugins(crate::areas::VolumeAreasPlugin);
         app.add_plugins(crate::change_level::ChangeLevelPlugin);
         app.add_plugins(crate::npc_routines::NpcRoutinesPlugin);

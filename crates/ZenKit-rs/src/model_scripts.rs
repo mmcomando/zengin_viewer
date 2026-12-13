@@ -206,6 +206,16 @@ impl Animation<'_> {
     pub fn particle_effect_count(&self) -> u64 {
         unsafe { ZkAnimation_getParticleEffectCount(self.ptr.as_ptr()) }
     }
+
+    /// Particle effect event `index` of this animation.
+    pub fn particle_effect(&self, index: u64) -> Option<EventParticleEffect<'_>> {
+        unsafe {
+            EventParticleEffect::from_raw_ptr(ZkAnimation_getParticleEffect(
+                self.ptr.as_ptr(),
+                index,
+            ))
+        }
+    }
     pub fn particle_effect_stop_count(&self) -> u64 {
         unsafe { ZkAnimation_getParticleEffectStopCount(self.ptr.as_ptr()) }
     }
@@ -298,6 +308,34 @@ impl AnimationAlias<'_> {
 /// Event tag of a [`Animation`] — a scripted event at a frame, e.g. placing or
 /// removing an item in a slot, fight related frames.
 #[derive(Debug)]
+pub struct EventParticleEffect<'a> {
+    ptr: NonNull<ZkEventParticleEffect>,
+    _marker: PhantomData<&'a ZkAnimation>,
+}
+
+impl EventParticleEffect<'_> {
+    pub unsafe fn from_raw_ptr(ptr: *const ZkEventParticleEffect) -> Option<Self> {
+        NonNull::new(ptr.cast_mut()).map(|ptr| Self {
+            ptr,
+            _marker: PhantomData,
+        })
+    }
+
+    /// PFX instance name carried by the event.
+    pub fn name(&self) -> String {
+        unsafe { ZkEventParticleEffect_getName(self.ptr.as_ptr()).to_string() }
+    }
+
+    /// Attachment node name, empty when the effect is not attached.
+    pub fn position(&self) -> String {
+        unsafe { ZkEventParticleEffect_getPosition(self.ptr.as_ptr()).to_string() }
+    }
+
+    pub fn is_attached(&self) -> bool {
+        unsafe { ZkEventParticleEffect_getIsAttached(self.ptr.as_ptr()).to_bool() }
+    }
+}
+
 pub struct EventTag<'a> {
     ptr: NonNull<ZkEventTag>,
     _marker: PhantomData<&'a ZkAnimation>,

@@ -295,6 +295,23 @@ impl VirtualObject<'_> {
         unsafe { ZkTriggerUntouch_getTarget(self.ptr.as_ptr().cast()).to_string() }
     }
 
+    /// Effect name a `zCPFXController` starts and stops.
+    pub fn pfx_controller_effect(&self) -> String {
+        unsafe { ZkParticleEffectController_getEffectName(self.ptr.as_ptr().cast()).to_string() }
+    }
+
+    /// Whether a `zCPFXController` starts its effect when the level loads.
+    pub fn pfx_controller_initially_running(&self) -> bool {
+        unsafe {
+            ZkParticleEffectController_getInitiallyRunning(self.ptr.as_ptr().cast()).to_bool()
+        }
+    }
+
+    /// Whether a `zCPFXController` stops its effect after it runs once.
+    pub fn pfx_controller_kill_when_done(&self) -> bool {
+        unsafe { ZkParticleEffectController_getKillWhenDone(self.ptr.as_ptr().cast()).to_bool() }
+    }
+
     /// Name of the vob a `zCMessageFilter` forwards transformed events to.
     pub fn message_filter_target(&self) -> String {
         unsafe { ZkMessageFilter_getTarget(self.ptr.as_ptr().cast()).to_string() }

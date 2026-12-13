@@ -22,6 +22,7 @@ pub mod morph_mesh;
 pub mod mrs_mesh;
 pub mod music_definitions;
 pub mod obb;
+pub mod particle_definitions;
 pub mod sound_definitions;
 pub mod stream;
 pub mod texture;

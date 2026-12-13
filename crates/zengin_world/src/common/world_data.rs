@@ -70,10 +70,16 @@ pub struct ZenGinWorldData {
     pub ambient_sounds: Vec<AmbientSound>,
     /// `zCDecal` flat textured quads of the world.
     pub decals: Vec<Decal>,
+    /// Static `zCParticleFX` emitters of the world.
+    pub particle_effects: Vec<ParticleEffectSpawn>,
+    /// `zCPFXController` vobs of the world.
+    pub pfx_controllers: Vec<PfxControllerSpawn>,
     /// Pre-resolved spawn data of every spawnable vob, keyed by archive id.
     pub prototypes: BTreeMap<u32, VobPrototype>,
     /// Lowercased vob name to archive id, for name-addressed spawns.
     pub names: HashMap<String, u32>,
+    /// Cache of model-visual stem to its first animation particle effect.
+    pub(crate) model_pfx_cache: HashMap<String, Option<String>>,
 }
 
 /// A `zCVobSound` or `zCVobSoundDaytime` ambient emitter.
@@ -132,6 +138,28 @@ pub struct Decal {
     pub two_sided: bool,
     /// Linear alpha multiplier in `[0, 1]`.
     pub alpha: f32,
+}
+
+/// A `zCParticleFX` visual that emits a named particle effect.
+#[derive(Debug, Clone)]
+pub struct ParticleEffectSpawn {
+    /// Particle effect instance name in `PARTICLEFX.DAT`.
+    pub effect: String,
+    pub position: Vec3,
+    pub rotation: Quat,
+}
+
+/// A `zCPFXController` that starts and stops a named particle effect.
+#[derive(Debug, Clone)]
+pub struct PfxControllerSpawn {
+    /// Raw vob name; triggers address it by this name.
+    pub name: String,
+    /// Particle effect instance name in `PARTICLEFX.DAT`.
+    pub effect: String,
+    pub position: Vec3,
+    pub rotation: Quat,
+    pub initially_running: bool,
+    pub kill_when_done: bool,
 }
 
 /// Area that loads another world when the player enters it

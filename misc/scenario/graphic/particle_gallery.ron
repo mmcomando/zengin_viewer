@@ -1,0 +1,38 @@
+[
+    // Setup
+    IncludeScenario(path: "/common/test_room_free_camera"),
+    ZenginSpawnParticleEffect(effect: "FIRE", translation: (-5.0, 1.0, -14.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "FIRE_HOT", translation: (-3.0, 1.0, -14.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "FIRE_MEDIUM", translation: (-1.0, 1.0, -14.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "FIREFLOOR", translation: (1.0, 1.0, -14.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "FIRE_SMOKE", translation: (3.0, 1.0, -14.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "FIRE_SPARKS", translation: (5.0, 1.0, -14.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "ANVIL_SPARKS", translation: (-5.0, 1.0, -12.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "BLAST", translation: (-3.0, 1.0, -12.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "EXPLOSION1", translation: (-1.0, 1.0, -12.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "EXPLOSION2", translation: (1.0, 1.0, -12.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "ELECTRIC", translation: (3.0, 1.0, -12.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "ACID", translation: (5.0, 1.0, -12.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "BLOODWATER", translation: (-5.0, 1.0, -10.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "BUBBLES", translation: (-3.0, 1.0, -10.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "CS_WATERSPLASH", translation: (-1.0, 1.0, -10.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "AMBIENTFOG", translation: (1.0, 1.0, -10.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "BREATH", translation: (3.0, 1.0, -10.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "MAGICCLOUD", translation: (5.0, 1.0, -10.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "MAGICGLOW", translation: (-5.0, 1.0, -8.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "LIGHTSMOKE", translation: (-3.0, 1.0, -8.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "DRAGONLOCATION_LAVA", translation: (-1.0, 1.0, -8.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "LAVAOUTBURST", translation: (1.0, 1.0, -8.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "CRW_GREENSMOKE", translation: (3.0, 1.0, -8.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "GREENSMOKE", translation: (5.0, 1.0, -8.0), rotation: (0.0, 0.0, 0.0)),
+    SetCameraLocation(
+        translation: (0.0, 24.0, 24.0),
+        rotation: (-32.0, 0.0, 0.0),
+    ),
+    Wait(frame_dt: 90),
+
+    // Assert
+    Screenshot(path: "00_particles.png"),
+
+    ExitGame,
+]

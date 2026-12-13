@@ -1,0 +1,22 @@
+[
+    // Setup
+    IncludeScenario(path: "/common/test_room_free_camera"),
+    ZenginLoadWorldPrototypes(world: "NEWWORLD/NEWWORLD"),
+    ZenginSpawnVob(
+        visual: "NW_MISC_FIREPLACE_01",
+        translation: (3.0, 0.0, 0.0),
+        rotation: (0.0, 0.0, 0.0),
+    ),
+    ZenginSpawnParticleEffect(effect: "FIRE_HOT", translation: (2.88, 0.02, 0.04), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnParticleEffect(effect: "FIRE_SMOKE", translation: (2.83, 0.7, -0.14), rotation: (0.0, 0.0, 0.0)),
+    SetCameraLocation(
+        translation: (3.0, 1.2, 3.0),
+        rotation: (-8.0, 0.0, 0.0),
+    ),
+    Wait(frame_dt: 90),
+
+    // Assert
+    TestScreenshot(path: "00_fireplace.png"),
+
+    ExitGame,
+]
