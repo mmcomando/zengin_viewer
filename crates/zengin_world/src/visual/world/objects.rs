@@ -320,9 +320,9 @@ pub(super) fn handle_other_vob(
         VobType::zCVob => {
             warn_unimplemented!("VobType::zCVob");
         }
-        VobType::zCVobLevelCompo => {
-            warn_unimplemented!("VobType::zCVobLevelCompo");
-        }
+        // The level component is the ZEN root container: it has no behavior of
+        // its own, and its children are visited separately.
+        VobType::zCVobLevelCompo => return,
         VobType::zCPFXController => {
             warn_unimplemented!("VobType::zCPFXControlle");
         }
