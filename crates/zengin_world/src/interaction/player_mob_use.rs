@@ -134,7 +134,7 @@ pub fn apply_mob_use_outcome(
     mut effects: MessageReader<SimEffects>,
     index: Res<InstanceIndex>,
     mut commands: Commands,
-    mut mobs: Query<(&mut GameMob, &mut MobPose)>,
+    mut mobs: Query<(&mut GameMob, &mut MobPose, &MobBase)>,
     players: Query<(), (With<PlayerCharacter>, Without<NpcMobUse>)>,
     pending: Query<&MobUsePending>,
     mut vob_trigger: MessageWriter<VobTrigger>,
@@ -167,10 +167,10 @@ pub fn apply_mob_use_outcome(
                 auto_end,
                 ..
             } => {
-                let Ok((mut game_mob, _pose)) = mobs.get_mut(mob) else {
+                let Ok((mut game_mob, _pose, base)) = mobs.get_mut(mob) else {
                     continue;
                 };
-                fire_trigger(&mut game_mob, &mut vob_trigger);
+                fire_trigger(&mut game_mob, &base.vob_name, &mut vob_trigger);
                 let action = if *auto_end {
                     UseMobAction::player_switch(mob, scheme.clone(), *state)
                 } else {
@@ -179,11 +179,11 @@ pub fn apply_mob_use_outcome(
                 commands.entity(player_entity).insert(action);
             }
             MobUseOutcome::Toggle { state, .. } => {
-                let Ok((mut game_mob, mut pose)) = mobs.get_mut(mob) else {
+                let Ok((mut game_mob, mut pose, base)) = mobs.get_mut(mob) else {
                     continue;
                 };
                 pose.state = *state;
-                fire_trigger(&mut game_mob, &mut vob_trigger);
+                fire_trigger(&mut game_mob, &base.vob_name, &mut vob_trigger);
             }
             MobUseOutcome::Denied { .. } => {}
         }
@@ -192,12 +192,13 @@ pub fn apply_mob_use_outcome(
 
 /// Notifies the mob's `triggerTarget` (mover, gate, ...) on use, unless it was
 /// already fired and does not rewind.
-fn fire_trigger(mob: &mut GameMob, vob_trigger: &mut MessageWriter<VobTrigger>) {
+fn fire_trigger(mob: &mut GameMob, emitter: &str, vob_trigger: &mut MessageWriter<VobTrigger>) {
     if mob.trigger_target.is_empty() || (!mob.rewind && mob.trigger_fired) {
         return;
     }
     mob.trigger_fired = true;
     vob_trigger.write(VobTrigger {
         target: mob.trigger_target.clone(),
+        emitter: emitter.to_string(),
     });
 }

@@ -203,7 +203,10 @@ fn fire_world_start_triggers(
 ) {
     let _perf = perf_debug!();
     for target in pending.0.drain(..) {
-        triggers.write(VobTrigger { target });
+        triggers.write(VobTrigger {
+            target,
+            emitter: String::new(),
+        });
     }
 }
 

@@ -157,6 +157,7 @@ mod tests {
             .resource_mut::<Messages<VobTrigger>>()
             .write(VobTrigger {
                 target: "QUAKE".to_string(),
+                emitter: String::new(),
             });
 
         world.run_system_once(start_earthquakes).unwrap();

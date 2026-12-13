@@ -244,9 +244,15 @@ impl ScriptOutputPort for BevyScriptOutput {
             }
             ScriptOutput::VobTrigger { target, untrigger } => {
                 if untrigger {
-                    self.messages.vob_untriggers.send(VobUntrigger { target });
+                    self.messages.vob_untriggers.send(VobUntrigger {
+                        target,
+                        emitter: String::new(),
+                    });
                 } else {
-                    self.messages.vob_triggers.send(VobTrigger { target });
+                    self.messages.vob_triggers.send(VobTrigger {
+                        target,
+                        emitter: String::new(),
+                    });
                 }
             }
             ScriptOutput::PassivePerception {

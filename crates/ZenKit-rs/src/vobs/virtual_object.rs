@@ -310,6 +310,42 @@ impl VirtualObject<'_> {
         unsafe { ZkMessageFilter_getOnUntrigger(self.ptr.as_ptr().cast()) }
     }
 
+    /// Name of the vob a `zCCodeMaster` notifies after all slaves activated.
+    pub fn code_master_target(&self) -> String {
+        unsafe { ZkCodeMaster_getTarget(self.ptr.as_ptr().cast()).to_string() }
+    }
+
+    /// Name of the vob a `zCCodeMaster` notifies when its sequence fails.
+    pub fn code_master_failure_target(&self) -> String {
+        unsafe { ZkCodeMaster_getFailureTarget(self.ptr.as_ptr().cast()).to_string() }
+    }
+
+    /// Whether a `zCCodeMaster` requires its slaves to activate in order.
+    pub fn code_master_ordered(&self) -> bool {
+        unsafe { ZkCodeMaster_getOrdered(self.ptr.as_ptr().cast()).to_bool() }
+    }
+
+    /// Whether an out-of-order activation fails a `zCCodeMaster` immediately.
+    pub fn code_master_first_false_is_failure(&self) -> bool {
+        unsafe { ZkCodeMaster_getFirstFalseIsFailure(self.ptr.as_ptr().cast()).to_bool() }
+    }
+
+    /// Whether an untrigger from a slave cancels its activation.
+    pub fn code_master_untriggered_cancels(&self) -> bool {
+        unsafe { ZkCodeMaster_getUntriggeredCancels(self.ptr.as_ptr().cast()).to_bool() }
+    }
+
+    /// Slave vob names a `zCCodeMaster` waits for.
+    pub fn code_master_slaves(&self) -> Vec<String> {
+        unsafe {
+            let ptr = self.ptr.as_ptr().cast();
+            let count = ZkCodeMaster_getSlaveCount(ptr);
+            (0..count)
+                .map(|i| ZkCodeMaster_getSlave(ptr, i).to_string())
+                .collect()
+        }
+    }
+
     /// Damage applied by an `oCTouchDamage` per hit.
     pub fn touch_damage(&self) -> f32 {
         unsafe { ZkTouchDamage_getDamage(self.ptr.as_ptr().cast()) }

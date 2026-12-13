@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use zen_kit_rs::misc::{MessageFilterAction, TriggerBatchMode};
 
 use crate::AppState;
-use crate::common::{AreaTrigger, TriggerAction};
+use crate::common::{AreaTrigger, CodeMasterSpec, TriggerAction};
 use crate::sim_port::{SimPort, SimRequest};
 use crate::world_entity::WorldEntityMarker;
 
@@ -38,12 +38,16 @@ impl Plugin for TriggersPlugin {
 #[derive(Message, Debug, Clone)]
 pub struct VobTrigger {
     pub target: String,
+    /// Vob that emitted the event; empty for script-issued events.
+    pub emitter: String,
 }
 
 /// Untrigger event addressed to every vob whose name matches `target`.
 #[derive(Message, Debug, Clone)]
 pub struct VobUntrigger {
     pub target: String,
+    /// Vob that emitted the event; empty for script-issued events.
+    pub emitter: String,
 }
 
 /// Enable-state change addressed to every vob whose name matches `target`.
@@ -91,6 +95,12 @@ enum PendingAction {
     Script(String),
 }
 
+/// Per-entity activation bookkeeping of a `zCCodeMaster`.
+struct CodeMasterState {
+    keys: Vec<bool>,
+    count: usize,
+}
+
 /// Runtime state of one trigger vob.
 #[derive(Component)]
 #[allow(
@@ -111,6 +121,7 @@ pub struct Trigger {
     pending: Vec<PendingFire>,
     list_next: usize,
     random_state: u32,
+    code_master: Option<CodeMasterState>,
 }
 
 impl Trigger {
@@ -118,6 +129,13 @@ impl Trigger {
         let random_state = data.name.bytes().fold(0x9E37_79B9u32, |state, byte| {
             state.wrapping_mul(31).wrapping_add(u32::from(byte))
         });
+        let code_master = match &data.action {
+            TriggerAction::CodeMaster(spec) => Some(CodeMasterState {
+                keys: vec![false; spec.slaves.len()],
+                count: 0,
+            }),
+            _ => None,
+        };
         Self {
             name: data.name,
             action: data.action,
@@ -132,6 +150,7 @@ impl Trigger {
             pending: Vec::new(),
             list_next: 0,
             random_state,
+            code_master,
         }
     }
 
@@ -229,6 +248,83 @@ impl Trigger {
                     self.queue(target.clone(), *delay);
                 }
             },
+            TriggerAction::CodeMaster(_) => {}
+        }
+    }
+
+    fn code_master_on_trigger(&mut self, emitter: &str) {
+        let TriggerAction::CodeMaster(spec) = self.action.clone() else {
+            return;
+        };
+        let Some(state) = self.code_master.as_mut() else {
+            return;
+        };
+        let Some(index) = spec
+            .slaves
+            .iter()
+            .position(|slave| slave.eq_ignore_ascii_case(emitter))
+        else {
+            return;
+        };
+
+        let mut outcome = None;
+        if !spec.ordered || state.count == index {
+            state.keys[index] = true;
+        } else if spec.first_false_is_failure {
+            outcome = Some(false);
+        }
+        if outcome.is_none() {
+            state.count += 1;
+            if state.count >= state.keys.len() {
+                if state.keys.iter().all(|key| *key) {
+                    outcome = Some(true);
+                } else if spec.ordered {
+                    outcome = Some(false);
+                }
+            }
+        }
+
+        if let Some(success) = outcome {
+            self.code_master_complete(&spec, success);
+        }
+    }
+
+    fn code_master_on_untrigger(&mut self, emitter: &str) {
+        let TriggerAction::CodeMaster(spec) = &self.action else {
+            return;
+        };
+        if !spec.untriggered_cancels || spec.ordered {
+            return;
+        }
+        let Some(index) = spec
+            .slaves
+            .iter()
+            .position(|slave| slave.eq_ignore_ascii_case(emitter))
+        else {
+            return;
+        };
+        let Some(state) = self.code_master.as_mut() else {
+            return;
+        };
+        if state.keys[index] {
+            state.keys[index] = false;
+            state.count = state.count.saturating_sub(1);
+        }
+    }
+
+    fn code_master_complete(&mut self, spec: &CodeMasterSpec, success: bool) {
+        if let Some(state) = self.code_master.as_mut() {
+            state.keys.fill(false);
+            state.count = 0;
+        }
+        let target = if success {
+            &spec.target
+        } else {
+            &spec.failure_target
+        };
+        if !target.is_empty() {
+            let target = target.clone();
+            self.queue(target, 0.0);
         }
     }
 }
@@ -281,10 +377,16 @@ fn on_vob_trigger(
     let now = time.elapsed_secs();
     for event in events.read() {
         for mut trigger in &mut triggers {
-            if !trigger.react_to_name
-                || !trigger.name.eq_ignore_ascii_case(&event.target)
-                || !can_fire(&trigger, now)
-            {
+            if !trigger.react_to_name || !trigger.name.eq_ignore_ascii_case(&event.target) {
+                continue;
+            }
+            if matches!(&trigger.action, TriggerAction::CodeMaster(_)) {
+                if trigger.enabled {
+                    trigger.code_master_on_trigger(&event.emitter);
+                }
+                continue;
+            }
+            if !can_fire(&trigger, now) {
                 continue;
             }
             activate(&mut trigger, now, Incoming::Trigger);
@@ -306,6 +408,12 @@ fn on_vob_untrigger(
             }
             // A message filter transforms every event it receives, so it takes
             // untriggers regardless of the `sendUntrigger` flag.
+            if matches!(&trigger.action, TriggerAction::CodeMaster(_)) {
+                if trigger.enabled {
+                    trigger.code_master_on_untrigger(&event.emitter);
+                }
+                continue;
+            }
             if matches!(&trigger.action, TriggerAction::Filter { .. }) {
                 if can_fire(&trigger, now) {
                     activate(&mut trigger, now, Incoming::Untrigger);
@@ -319,12 +427,12 @@ fn on_vob_untrigger(
                 continue;
             };
             if !target.is_empty() {
-                targets.push(target.clone());
+                targets.push((target.clone(), trigger.name.clone()));
             }
         }
     }
-    for target in targets {
-        events.p1().write(VobUntrigger { target });
+    for (target, emitter) in targets {
+        events.p1().write(VobUntrigger { target, emitter });
     }
 }
 
@@ -385,6 +493,7 @@ fn advance_pending_triggers(
         if trigger.pending.is_empty() {
             continue;
         }
+        let emitter = trigger.name.clone();
         trigger.pending.retain_mut(|pending| {
             pending.remaining -= dt;
             if pending.remaining > 0.0 {
@@ -394,11 +503,13 @@ fn advance_pending_triggers(
                 PendingAction::Trigger(target) => {
                     out.write(VobTrigger {
                         target: target.clone(),
+                        emitter: emitter.clone(),
                     });
                 }
                 PendingAction::Untrigger(target) => {
                     untrigger_out.write(VobUntrigger {
                         target: target.clone(),
+                        emitter: emitter.clone(),
                     });
                 }
                 PendingAction::Enable { target, change } => {
@@ -421,7 +532,7 @@ fn advance_pending_triggers(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::common::AreaTrigger;
+    use crate::common::{AreaTrigger, CodeMasterSpec};
     use bevy::ecs::system::RunSystemOnce;
     use bevy::shape::Aabb3d;
 
@@ -456,10 +567,15 @@ mod tests {
     }
 
     fn send(world: &mut World, name: &str) {
+        send_from(world, name, "");
+    }
+
+    fn send_from(world: &mut World, target: &str, emitter: &str) {
         world
             .resource_mut::<Messages<VobTrigger>>()
             .write(VobTrigger {
-                target: name.to_string(),
+                target: target.to_string(),
+                emitter: emitter.to_string(),
             });
     }
 
@@ -531,6 +647,7 @@ mod tests {
             .resource_mut::<Messages<VobUntrigger>>()
             .write(VobUntrigger {
                 target: "TRIG".to_string(),
+                emitter: String::new(),
             });
         world.run_system_once(on_vob_untrigger).unwrap();
         assert_eq!(pending(&world, entity), vec!["OUT".to_string()]);
@@ -557,5 +674,74 @@ mod tests {
         world.run_system_once(on_vob_enable).unwrap();
 
         assert!(!world.get::<Trigger>(target).unwrap().enabled);
+    }
+
+    fn code_master(spec: CodeMasterSpec) -> (World, Entity) {
+        trigger_world(TriggerAction::CodeMaster(spec), -1)
+    }
+
+    #[test]
+    fn code_master_fires_after_all_slaves() {
+        let (mut world, entity) = code_master(CodeMasterSpec {
+            target: "OUT".to_string(),
+            failure_target: String::new(),
+            slaves: vec!["A".to_string(), "B".to_string()],
+            ordered: false,
+            first_false_is_failure: false,
+            untriggered_cancels: false,
+        });
+
+        send_from(&mut world, "TRIG", "A");
+        world.run_system_once(on_vob_trigger).unwrap();
+        assert!(pending(&world, entity).is_empty());
+
+        world.resource_mut::<Messages<VobTrigger>>().clear();
+        send_from(&mut world, "TRIG", "B");
+        world.run_system_once(on_vob_trigger).unwrap();
+        assert_eq!(pending(&world, entity), vec!["OUT".to_string()]);
+    }
+
+    #[test]
+    fn code_master_out_of_order_fails_immediately() {
+        let (mut world, entity) = code_master(CodeMasterSpec {
+            target: "OUT".to_string(),
+            failure_target: "FAIL".to_string(),
+            slaves: vec!["A".to_string(), "B".to_string()],
+            ordered: true,
+            first_false_is_failure: true,
+            untriggered_cancels: false,
+        });
+
+        send_from(&mut world, "TRIG", "B");
+        world.run_system_once(on_vob_trigger).unwrap();
+        assert_eq!(pending(&world, entity), vec!["FAIL".to_string()]);
+    }
+
+    #[test]
+    fn code_master_untriggered_cancels_resets_a_slave() {
+        let (mut world, entity) = code_master(CodeMasterSpec {
+            target: "OUT".to_string(),
+            failure_target: String::new(),
+            slaves: vec!["A".to_string(), "B".to_string()],
+            ordered: false,
+            first_false_is_failure: false,
+            untriggered_cancels: true,
+        });
+
+        send_from(&mut world, "TRIG", "A");
+        world.run_system_once(on_vob_trigger).unwrap();
+        world
+            .resource_mut::<Messages<VobUntrigger>>()
+            .write(VobUntrigger {
+                target: "TRIG".to_string(),
+                emitter: "A".to_string(),
+            });
+        world.run_system_once(on_vob_untrigger).unwrap();
+
+        // A was cancelled, so B alone is not enough to complete the sequence.
+        world.resource_mut::<Messages<VobTrigger>>().clear();
+        send_from(&mut world, "TRIG", "B");
+        world.run_system_once(on_vob_trigger).unwrap();
+        assert!(pending(&world, entity).is_empty());
     }
 }

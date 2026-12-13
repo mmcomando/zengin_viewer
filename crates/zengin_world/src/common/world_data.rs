@@ -195,6 +195,20 @@ pub enum TriggerAction {
         on_trigger: MessageFilterAction,
         on_untrigger: MessageFilterAction,
     },
+    /// Fire after every slave activated, optionally in order (`zCCodeMaster`).
+    CodeMaster(CodeMasterSpec),
+}
+
+/// A `zCCodeMaster` sequence: it succeeds once every slave activated, or fails
+/// when the activation order is wrong.
+#[derive(Debug, Clone)]
+pub struct CodeMasterSpec {
+    pub target: String,
+    pub failure_target: String,
+    pub slaves: Vec<String>,
+    pub ordered: bool,
+    pub first_false_is_failure: bool,
+    pub untriggered_cancels: bool,
 }
 
 #[cfg(test)]
