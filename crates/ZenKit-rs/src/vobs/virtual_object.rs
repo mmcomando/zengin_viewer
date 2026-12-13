@@ -295,6 +295,21 @@ impl VirtualObject<'_> {
         unsafe { ZkTriggerUntouch_getTarget(self.ptr.as_ptr().cast()).to_string() }
     }
 
+    /// Name of the vob a `zCMessageFilter` forwards transformed events to.
+    pub fn message_filter_target(&self) -> String {
+        unsafe { ZkMessageFilter_getTarget(self.ptr.as_ptr().cast()).to_string() }
+    }
+
+    /// Action a `zCMessageFilter` performs on an incoming trigger event.
+    pub fn message_filter_on_trigger(&self) -> MessageFilterAction {
+        unsafe { ZkMessageFilter_getOnTrigger(self.ptr.as_ptr().cast()) }
+    }
+
+    /// Action a `zCMessageFilter` performs on an incoming untrigger event.
+    pub fn message_filter_on_untrigger(&self) -> MessageFilterAction {
+        unsafe { ZkMessageFilter_getOnUntrigger(self.ptr.as_ptr().cast()) }
+    }
+
     /// Damage applied by an `oCTouchDamage` per hit.
     pub fn touch_damage(&self) -> f32 {
         unsafe { ZkTouchDamage_getDamage(self.ptr.as_ptr().cast()) }

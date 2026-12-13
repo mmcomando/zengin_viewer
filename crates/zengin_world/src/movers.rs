@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use zen_kit_rs::misc::MoverBehavior;
 
 use crate::AppState;
-use crate::areas::VobTrigger;
+use crate::areas::{VobEnable, VobTrigger};
 use dev_util::perf_debug;
 
 pub struct MoversPlugin;
@@ -15,7 +15,7 @@ pub struct MoversPlugin;
 impl Plugin for MoversPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<PendingWorldStartTriggers>();
-        app.add_systems(Update, (apply_vob_triggers, advance_movers));
+        app.add_systems(Update, (apply_vob_triggers, on_vob_enable, advance_movers));
         app.add_systems(OnEnter(AppState::InGame), fire_world_start_triggers);
     }
 }
@@ -180,6 +180,17 @@ fn apply_vob_triggers(mut triggers: MessageReader<VobTrigger>, mut movers: Query
             .any(|target| mover.name.eq_ignore_ascii_case(target))
         {
             mover.trigger();
+        }
+    }
+}
+
+fn on_vob_enable(mut events: MessageReader<VobEnable>, mut movers: Query<&mut GameMover>) {
+    let _perf = perf_debug!();
+    for event in events.read() {
+        for mut mover in &mut movers {
+            if mover.name.eq_ignore_ascii_case(&event.target) {
+                event.change.apply(&mut mover.enabled);
+            }
         }
     }
 }

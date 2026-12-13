@@ -328,7 +328,24 @@ pub(super) fn handle_other_vob(
         }
 
         VobType::zCMessageFilter => {
-            warn_unimplemented!("VobType::zCMessageFilter");
+            data.area_triggers.push(AreaTrigger {
+                name: name.clone(),
+                bounds: vob_bounds(obj),
+                action: TriggerAction::Filter {
+                    target: obj.message_filter_target(),
+                    on_trigger: obj.message_filter_on_trigger(),
+                    on_untrigger: obj.message_filter_on_untrigger(),
+                },
+                start_enabled: true,
+                max_activations: -1,
+                retrigger_wait: 0.0,
+                fire_delay: 0.0,
+                send_untrigger: true,
+                react_to_name: true,
+                react_to_on_touch: false,
+                respond_to_pc: false,
+                respond_to_npc: false,
+            });
         }
         VobType::zCCodeMaster => {
             warn_unimplemented!("VobType::zCCodeMaster");

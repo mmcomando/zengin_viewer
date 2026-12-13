@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 use bevy::color::Srgba;
 use bevy::prelude::*;
 use bevy::shape::Aabb3d;
-use zen_kit_rs::misc::TriggerBatchMode;
+use zen_kit_rs::misc::{MessageFilterAction, TriggerBatchMode};
 
 use super::Aabb3dExt;
 use crate::waypoint_graph::WaypointGraph;
@@ -187,6 +187,13 @@ pub enum TriggerAction {
     List {
         mode: TriggerBatchMode,
         targets: Vec<(String, f32)>,
+    },
+    /// Transform an incoming trigger/untrigger event before forwarding it
+    /// (`zCMessageFilter`).
+    Filter {
+        target: String,
+        on_trigger: MessageFilterAction,
+        on_untrigger: MessageFilterAction,
     },
 }
 
