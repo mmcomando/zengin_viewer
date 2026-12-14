@@ -430,7 +430,11 @@ pub(super) fn handle_other_vob(
         VobType::zCVobLevelCompo => return,
         VobType::zCPFXController => {
             let effect = obj.pfx_controller_effect();
-            if effect.is_empty() {
+            let visual = obj.visual();
+            let visual = (visual.get_type() == VisualType::PARTICLE_EFFECT)
+                .then(|| visual.name())
+                .unwrap_or_default();
+            if effect.is_empty() && visual.is_empty() {
                 warn!("zCPFXController vob({name}) without an effect");
                 return;
             }
@@ -438,6 +442,7 @@ pub(super) fn handle_other_vob(
             data.pfx_controllers.push(PfxControllerSpawn {
                 name: name.clone(),
                 effect,
+                visual,
                 position: tr.translation,
                 rotation: tr.rotation,
                 initially_running: obj.pfx_controller_initially_running(),

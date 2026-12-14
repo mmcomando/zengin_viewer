@@ -156,8 +156,10 @@ pub struct ParticleEffectSpawn {
 pub struct PfxControllerSpawn {
     /// Raw vob name; triggers address it by this name.
     pub name: String,
-    /// Particle effect instance name in `PARTICLEFX.DAT`.
+    /// Particle effect instance name in `PARTICLEFX.DAT` started by triggers.
     pub effect: String,
+    /// Visual effect played constantly by the controller, e.g. a torch flame.
+    pub visual: String,
     pub position: Vec3,
     pub rotation: Quat,
     pub initially_running: bool,

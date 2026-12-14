@@ -356,7 +356,7 @@ fn alpha_mode(func: &str) -> bevy_hanabi::AlphaMode {
 fn normalize_effect_name(name: &str) -> &str {
     let name = name.trim();
     let suffix = name.len().saturating_sub(4);
-    if name.len() > 4 && name.as_bytes()[suffix..].eq_ignore_ascii_case(b".PFX") {
+    if name.len() >= 4 && name.as_bytes()[suffix..].eq_ignore_ascii_case(b".PFX") {
         name.get(..suffix).unwrap_or(name)
     } else {
         name
@@ -468,7 +468,8 @@ pub(crate) fn spawn_particle_effects(
     }
 }
 
-/// Spawns the `zCPFXController` vobs; their effects are toggled at runtime.
+/// Spawns the `zCPFXController` vobs. The controller's visual effect runs
+/// constantly, its named effect is toggled by triggers at runtime.
 pub(crate) fn spawn_pfx_controllers(
     commands: &mut Commands,
     asset_server: &AssetServer,
@@ -479,18 +480,31 @@ pub(crate) fn spawn_pfx_controllers(
     spawns: Vec<PfxControllerSpawn>,
 ) {
     for spawn in spawns {
-        let Some(effect) =
-            cache.get_or_build(&spawn.effect, definitions, asset_server, vfs, effects)
-        else {
-            warn!("Particle effect({}) not found", spawn.effect);
-            continue;
-        };
+        let trigger = build_controller_effect(
+            &spawn.effect,
+            definitions,
+            asset_server,
+            vfs,
+            cache,
+            effects,
+        );
+        let visual = build_controller_effect(
+            &spawn.visual,
+            definitions,
+            asset_server,
+            vfs,
+            cache,
+            effects,
+        );
         let transform = Transform::from_translation(spawn.position).with_rotation(spawn.rotation);
+        if let Some(visual) = &visual {
+            spawn_effect(commands, visual, transform);
+        }
         commands.spawn((
             WorldEntityMarker,
             PfxController {
                 name: spawn.name,
-                effect,
+                effect: trigger,
                 running: spawn.initially_running,
                 kill_when_done: spawn.kill_when_done,
                 remaining: 0.0,
@@ -502,10 +516,30 @@ pub(crate) fn spawn_pfx_controllers(
     }
 }
 
+/// Builds one controller effect; an absent name (e.g. the `.PFX` placeholder
+/// the base game stores for trigger-only controllers) yields `None` silently.
+fn build_controller_effect(
+    name: &str,
+    definitions: &ParticleDefinitions,
+    asset_server: &AssetServer,
+    vfs: &ZenginVfs,
+    cache: &mut ParticleEffectCache,
+    effects: &mut Assets<EffectAsset>,
+) -> Option<CachedEffect> {
+    if normalize_effect_name(name).is_empty() {
+        return None;
+    }
+    let built = cache.get_or_build(name, definitions, asset_server, vfs, effects);
+    if built.is_none() {
+        warn!("Particle effect({name}) not found");
+    }
+    built
+}
+
 #[derive(Component)]
 pub(crate) struct PfxController {
     name: String,
-    effect: CachedEffect,
+    effect: Option<CachedEffect>,
     running: bool,
     kill_when_done: bool,
     remaining: f32,
@@ -575,25 +609,29 @@ fn update_pfx_controllers(
 
     for (mut controller, transform) in &mut controllers {
         let name = controller.name.to_ascii_lowercase();
-        if started.contains(&name) {
+        if started.contains(&name)
+            && let Some(lifetime) = controller.effect.as_ref().map(|effect| effect.lifetime)
+        {
             controller.running = true;
-            controller.remaining = controller.effect.lifetime;
+            controller.remaining = lifetime;
         }
         if stopped.contains(&name) {
             controller.running = false;
         }
 
-        if controller.running {
+        if controller.running
+            && let Some(effect) = &controller.effect
+        {
             if controller.active.is_none() {
                 let mut entity = commands.spawn((
                     WorldEntityMarker,
-                    ParticleEffect::new(controller.effect.handle.clone()),
+                    ParticleEffect::new(effect.handle.clone()),
                     Visibility::default(),
                     *transform,
                 ));
-                if !controller.effect.images.is_empty() {
+                if !effect.images.is_empty() {
                     entity.insert(EffectMaterial {
-                        images: controller.effect.images.clone(),
+                        images: effect.images.clone(),
                     });
                 }
                 controller.active = Some(entity.id());
@@ -611,5 +649,19 @@ fn update_pfx_controllers(
         {
             commands.entity(entity).try_despawn();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::normalize_effect_name;
+
+    #[test]
+    fn effect_names_drop_the_pfx_suffix() {
+        assert_eq!(normalize_effect_name("TORCH.pfx"), "TORCH");
+        assert_eq!(normalize_effect_name("TORCH"), "TORCH");
+        // The base game stores this placeholder for trigger-only controllers.
+        assert_eq!(normalize_effect_name(".PFX"), "");
+        assert_eq!(normalize_effect_name(""), "");
     }
 }
