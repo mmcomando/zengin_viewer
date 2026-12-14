@@ -55,14 +55,14 @@ pub fn animation_file_names(vfs: &ZenginVfs) -> HashSet<String> {
         .collect()
 }
 
-/// Standing body state animation of an animation scheme. `S_RUN` is the human
-/// idle, most creatures only provide `S_FISTRUN`; probe the anims archive for
-/// the one the scheme has.
+/// Standing body state animation of an animation scheme. Most schemes provide
+/// `S_RUN` or `S_FISTRUN`, animals such as the waran only have the walk
+/// variants (`S_FISTWALK`).
 /// Stand (walk) animation of an animation scheme, resolved against the shared
 /// vfs, used when spawning npcs from spawn messages.
 pub fn resolve_stand_animation(vfs: &ZenginVfs, scheme: &str) -> Option<String> {
     let vfs = vfs.0.lock().unwrap();
-    ["S_RUN", "S_FISTRUN"]
+    ["S_RUN", "S_FISTRUN", "S_WALK", "S_FISTWALK"]
         .into_iter()
         .find(|ani| {
             vfs.resolve_path(&format!("/_WORK/DATA/ANIMS/_COMPILED/{scheme}-{ani}.MAN"))
@@ -201,6 +201,17 @@ mod tests {
         assert_eq!(
             mesh_body_path(&vfs, "Hammel_Body").as_deref(),
             Some("zengin://_WORK/DATA/ANIMS/_COMPILED/HAMMEL_BODY.MDM")
+        );
+    }
+
+    #[test]
+    #[ignore = "requires a Gothic 2 install"]
+    fn waran_stand_falls_back_to_walk() {
+        let vfs = ZenginVfs(create_zengin_vfs());
+        // The waran has no `S_RUN`/`S_FISTRUN`, only `S_FISTWALK`.
+        assert_eq!(
+            resolve_stand_animation(&vfs, "WARAN").as_deref(),
+            Some("S_FISTWALK")
         );
     }
 

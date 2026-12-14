@@ -40,5 +40,4 @@ pub fn debug_equipment_on_start(
         warn!("sim control stream is closed, debug equipment not granted");
         return;
     }
-    info!("Requested debug equipment for player({player_id})");
 }

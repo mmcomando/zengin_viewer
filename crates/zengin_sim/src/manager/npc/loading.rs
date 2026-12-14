@@ -28,6 +28,10 @@ impl crate::manager::ScriptManager {
         let Some(symbol) = self.instance_symbol(object) else {
             return;
         };
+        let symbol_raw = u32::try_from(symbol.value()).unwrap_or_default();
+        if self.is_well_known_instance(symbol_raw) {
+            return;
+        }
         if !self.store.data().typed.has_function(symbol.value() as u32) {
             return;
         }

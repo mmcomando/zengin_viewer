@@ -45,6 +45,23 @@ impl ScriptManager {
         ids
     }
 
+    /// Whether the symbol is one of the engine's well-known instance globals
+    /// (`SELF`, `OTHER`, `VICTIM`, `ITEM`, `HERO`). They are declared as
+    /// instances but are scratch variables, not spawnable types.
+    pub(crate) fn is_well_known_instance(&self, symbol: u32) -> bool {
+        let known = self.store.data().well_known_symbols;
+        [
+            known.self_symbol,
+            known.other_symbol,
+            known.victim_symbol,
+            known.item_symbol,
+            known.hero_symbol,
+        ]
+        .into_iter()
+        .flatten()
+        .any(|known| u32::try_from(known).ok() == Some(symbol))
+    }
+
     /// Materializes every item type object and returns its symbol name, object
     /// id and visual. Published once at world load so the ECS can resolve item
     /// visuals without the script mutex.
@@ -68,6 +85,11 @@ impl ScriptManager {
             let Some(object) = self.ensure_object(symbol) else {
                 continue;
             };
+            // Keep allocating the engine globals so object ids stay stable, but
+            // they are not item types the ECS should resolve visuals through.
+            if self.is_well_known_instance(symbol.raw_u32()) {
+                continue;
+            }
             let Some(runtime) = self.store.data().loaded_state.items_instances.get(&object) else {
                 continue;
             };
@@ -221,6 +243,16 @@ impl ScriptManager {
         let previous_self = self_symbol
             .and_then(|symbol| u32::try_from(symbol).ok())
             .map_or(0, |symbol| self.store.data().typed.binding(symbol));
+        // The init body may run long after `Wld_InsertNpc` created the object;
+        // repeated inserts of one instance symbol rebind it to the newest
+        // object, so the body's `PushInstance(symbol)` would otherwise target
+        // the wrong one. Point the symbol at this object for the duration of
+        // its init body.
+        let previous_binding = self.store.data().typed.binding(source_raw);
+        self.store
+            .data_mut()
+            .typed
+            .bind(source_raw, object.raw_u32());
 
         self.set_self(object);
         self.set_instance(object);
@@ -232,6 +264,10 @@ impl ScriptManager {
                 source.value()
             );
         }
+        self.store.data_mut().typed.bind(
+            source_raw,
+            u32::try_from(previous_binding).unwrap_or_default(),
+        );
 
         if let Some(symbol) = self_symbol {
             self.store.data_mut().typed.write_symbol(

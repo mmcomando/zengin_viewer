@@ -992,24 +992,34 @@ fn spawn_npc_from_facts(
     } else {
         // Routine waypoint takes precedence over the spawn location,
         // spots take precedence over way points.
-        let name = facts
+        let lookup = |name: &StringCanon| {
+            way_points
+                .points
+                .get(name.as_str())
+                .or_else(|| spots.0.get(name.as_str()))
+                .copied()
+        };
+        let routine_name = facts
             .routine_entry
             .as_ref()
-            .map(|entry| entry.way_point.clone())
-            .or_else(|| spawn.location_name.as_deref().map(StringCanon::new))
-            .unwrap_or_default();
-        let tr = way_points
-            .points
-            .get(name.as_str())
-            .or_else(|| spots.0.get(name.as_str()));
-        let Some(tr) = tr else {
+            .map(|entry| entry.way_point.clone());
+        let location_name = spawn.location_name.as_deref().map(StringCanon::new);
+        // Release worlds can miss a routine waypoint (the guard office guards),
+        // then the `Wld_InsertNpc` spot is still a valid placement.
+        let transform = routine_name
+            .as_ref()
+            .and_then(|name| lookup(name))
+            .or_else(|| location_name.as_ref().and_then(|name| lookup(name)));
+        let Some(transform) = transform else {
+            let name = routine_name.as_ref().or(location_name.as_ref());
             warn!(
                 "No location found for npc({}) on({})",
-                spawn.instance_id, name
+                spawn.instance_id,
+                name.map_or("", StringCanon::as_str)
             );
             return;
         };
-        *tr
+        transform
     };
     // Place the visual on the ground, matching the engine placement. A restore
     // spawn uses the saved transform verbatim.
