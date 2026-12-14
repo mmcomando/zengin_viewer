@@ -1,6 +1,6 @@
 //! Debug equipment and journal seeding requested by the debug input actions.
 
-use bevy::log::{info, warn};
+use bevy::log::warn;
 use bevy::prelude::*;
 use zengin_protocol::{DebugCommand, SimControl};
 

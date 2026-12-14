@@ -1,0 +1,30 @@
+[
+    // Setup
+    IncludeScenario(path: "/common/test_room_free_camera"),
+    TeleportPlayer(translation: (0.0, 0.0, 10.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginLoadWorldPrototypes(world: "NEWWORLD/NEWWORLD"),
+    ZenginSpawnVob(
+        visual: "HERB_NW_MISC_01",
+        translation: (0.0, 0.0, 0.0),
+        rotation: (0.0, 0.0, 0.0),
+    ),
+    ZenginSpawnNpc(
+        name: "vlk_462_thorben",
+        translation: (0.0, 0.0, 0.0),
+        rotation: (0.0, 0.0, 0.0),
+    ),
+    ZenginSetDebugNpc(name: "vlk_462_thorben"),
+    SetCameraLocation(translation: (4.0, 1.0, -1.0), rotation: (-10.0, 90.0, 0.0)),
+
+    // Act
+    TestClearLogBuffer,
+    ZenginNpcUseMob(name: "vlk_462_thorben", scheme: "HERB", state: 1),
+    Wait(frame_dt: 120),
+
+    // Assert
+    TestLogExists(regex: "uses mob\\(.*\\) .*scheme\\(herb\\)"),
+    TestLogExists(regex: "visual_stem\\(HERB_NW_MISC_01\\).*focus\\(MOBNAME_WINEMAKER\\)"),
+    TestScreenshot(path: "00_novize_winemaker.png"),
+
+    ExitGame,
+]

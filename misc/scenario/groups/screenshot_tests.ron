@@ -6,6 +6,7 @@
     "tests/npc_death_scripts.ron",
     "tests/npc_drinks.ron",
     "tests/npc_use_mob.ron",
+    "tests/npc_use_winemaker.ron",
     "tests/player_use_bed.ron",
     "tests/player_use_chair.ron",
     "tests/player_use_chair_throne.ron",
