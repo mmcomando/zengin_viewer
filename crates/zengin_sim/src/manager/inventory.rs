@@ -1,4 +1,4 @@
-use tracing::{debug, info, warn};
+use tracing::{debug, warn};
 
 use daedalus_typed::{ITEM_KAT_FOOD, ITEM_KAT_POTIONS};
 
@@ -141,10 +141,6 @@ impl super::ScriptManager {
         if mode == Some(WeaponMode::Melee) {
             return;
         }
-        info!(
-            "npc({}) drawing its melee weapon for the attack",
-            npc.value()
-        );
         self.draw_weapon(npc, false);
     }
 
