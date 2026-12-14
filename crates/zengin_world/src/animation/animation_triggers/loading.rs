@@ -6,40 +6,30 @@ use zen_kit_rs::stream::Read;
 
 use super::defs::{AnimationItemEventDef, AnimationSoundDef, AnimationTriggerDef, AttackTimeline};
 use super::runtime::AnimationTriggers;
-use crate::{ZenginVfs, get_zengin_asset_bytes, to_world_units};
+use crate::{ZenginVfs, to_world_units};
 use dev_util::perf_debug;
 
-/// Compiled model script of the human visual scheme. In Gothic 2 compiled
-/// `.MDS` scripts are stored with the `.MSB` extension.
-const HUMANS_MODEL_SCRIPT: &str = "_WORK/DATA/ANIMS/_COMPILED/HUMANS.MSB";
+/// Compiled model scripts. In Gothic 2 compiled `.MDS` scripts are stored with
+/// the `.MSB` extension.
+const COMPILED_ANIMS_DIR: &str = "/_WORK/DATA/ANIMS/_COMPILED";
 
-/// Scheme of [`HUMANS_MODEL_SCRIPT`], used for the bare name fallback.
+/// Scheme of the human model script, used for the bare name fallback.
 pub(super) const HUMANS_SCHEME: &str = "HUMANS";
 
-/// Weapon talent overlays carrying their own attack combo timings.
-const SKILL_MODEL_SCRIPTS: &[(&str, &str)] = &[
-    (
-        "HUMANS_1HST1",
-        "_WORK/DATA/ANIMS/_COMPILED/HUMANS_1HST1.MSB",
-    ),
-    (
-        "HUMANS_1HST2",
-        "_WORK/DATA/ANIMS/_COMPILED/HUMANS_1HST2.MSB",
-    ),
-    (
-        "HUMANS_2HST1",
-        "_WORK/DATA/ANIMS/_COMPILED/HUMANS_2HST1.MSB",
-    ),
-    (
-        "HUMANS_2HST2",
-        "_WORK/DATA/ANIMS/_COMPILED/HUMANS_2HST2.MSB",
-    ),
+/// Human model script and its weapon talent overlays. Their triggers, item
+/// events and attack combo timings drive human combat and equipment; the other
+/// model scripts only contribute their sound effects.
+const HUMAN_SCHEMES: &[&str] = &[
+    "HUMANS",
+    "HUMANS_1HST1",
+    "HUMANS_1HST2",
+    "HUMANS_2HST1",
+    "HUMANS_2HST2",
 ];
 
-/// Loads the model script triggers. Best effort: without the script no
-/// triggers are registered.
-#[allow(clippy::cognitive_complexity)]
-pub(super) fn load_human_animation_data(mut commands: Commands, vfs: Res<ZenginVfs>) {
+/// Loads the model script data. Best effort: without any script nothing is
+/// registered.
+pub(super) fn load_animation_data(mut commands: Commands, vfs: Res<ZenginVfs>) {
     let _perf = perf_debug!();
     let (triggers, source) = load_triggers_or_fallback(&vfs);
 
@@ -63,26 +53,41 @@ pub(super) fn load_human_animation_data(mut commands: Commands, vfs: Res<ZenginV
     commands.insert_resource(triggers);
 }
 
-/// Loads the model script triggers, falling back to an empty set when the
-/// script is missing or unparsable.
+/// Loads the model scripts, falling back to an empty set when none is
+/// available. Every scheme contributes its sound effects; only [`HUMAN_SCHEMES`]
+/// additionally contribute triggers, item events and attack timelines.
 fn load_triggers_or_fallback(vfs: &ZenginVfs) -> (AnimationTriggers, &'static str) {
     let mut triggers = AnimationTriggers::default();
     let mut loaded = false;
     let vfs = vfs.0.lock().unwrap();
-    for (scheme, path) in std::iter::once((HUMANS_SCHEME, HUMANS_MODEL_SCRIPT))
-        .chain(SKILL_MODEL_SCRIPTS.iter().copied())
-    {
-        let Some(bytes) = get_zengin_asset_bytes(&vfs, path) else {
-            warn!(
-                "Model script({path}) not found in the anims archive, its triggers are not loaded"
-            );
+    let Some(dir) = vfs.resolve_path(COMPILED_ANIMS_DIR) else {
+        warn!(
+            "Compiled anim archive directory({COMPILED_ANIMS_DIR}) not found, animation triggers and sounds are not loaded"
+        );
+        return (AnimationTriggers::default(), "script missing");
+    };
+    for node in dir.enumerate_children() {
+        let name = node.name();
+        let Some((stem, extension)) = name.rsplit_once('.') else {
             continue;
         };
-        let Some(scheme_triggers) = load_script_triggers(&bytes) else {
-            warn!("Model script({path}) failed to parse, its triggers are not loaded");
+        if !extension.eq_ignore_ascii_case("MSB") && !extension.eq_ignore_ascii_case("MDS") {
+            continue;
+        }
+        let Some(read) = node.open() else {
+            warn!("Model script({name}) could not be opened, its data is not loaded");
             continue;
         };
-        triggers.merge_scheme(scheme, scheme_triggers);
+        let Some(scheme_triggers) = load_script_triggers(&read) else {
+            warn!("Model script({name}) failed to parse, its data is not loaded");
+            continue;
+        };
+        let scheme = stem.to_uppercase();
+        if HUMAN_SCHEMES.contains(&scheme.as_str()) {
+            triggers.merge_scheme(&scheme, scheme_triggers);
+        } else {
+            triggers.merge_scheme_sounds(&scheme, scheme_triggers);
+        }
         loaded = true;
     }
     if !loaded {
@@ -104,9 +109,8 @@ pub(super) struct SchemeTriggers {
 /// and attack combo timings. Event tags combine the event type and item (e.g.
 /// `ITEM_INSERT_ITRW_ARROW`), sound effects use the sound definition name.
 /// Frame lists expand to one trigger per frame.
-fn load_script_triggers(bytes: &[u8]) -> Option<SchemeTriggers> {
-    let read = Read::from_slice(bytes)?;
-    let script = ModelScript::load(&read)?;
+fn load_script_triggers(read: &Read) -> Option<SchemeTriggers> {
+    let script = ModelScript::load(read)?;
     let mut data = SchemeTriggers::default();
 
     for animation in script.animations() {

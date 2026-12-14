@@ -82,6 +82,15 @@ impl AnimationTriggers {
             scheme_timelines.insert(animation, timeline);
         }
     }
+
+    /// Merges only the sound effects of `scheme`. Creature model scripts carry
+    /// their own sounds but keep the `HUMANS` triggers and attack timelines.
+    pub(super) fn merge_scheme_sounds(&mut self, scheme: &str, data: SchemeTriggers) {
+        let scheme_sounds = self.scheme_sounds.entry(scheme.to_string()).or_default();
+        for (animation, sounds) in data.sounds {
+            scheme_sounds.insert(animation, sounds);
+        }
+    }
 }
 
 /// Triggers whose frame the animation crossed between `old_progress` and
