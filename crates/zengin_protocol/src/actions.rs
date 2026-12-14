@@ -41,6 +41,8 @@ pub enum ActionCommand {
     StandUp,
     /// Take one step backwards.
     Dodge,
+    /// Run away from another npc.
+    Flee(InstanceId),
     /// Hold for a few frames between two script actions so the sim and the ECS
     /// can settle pending messages before the next action starts.
     Settle,

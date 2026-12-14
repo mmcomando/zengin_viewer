@@ -386,6 +386,9 @@ impl NpcFlow {
             ActionCommand::Dodge => {
                 self.queue.push_dodge();
             }
+            ActionCommand::Flee(target) => {
+                self.queue.push_flee(target);
+            }
             // Synthesized by the flow itself, a script never sends it.
             ActionCommand::Settle => {}
             ActionCommand::AlignToWp => {
@@ -826,6 +829,7 @@ fn action_command(action: &QueuedAction) -> Option<ActionCommand> {
         QueuedAction::Settle => ActionCommand::Settle,
         QueuedAction::StandUp => ActionCommand::StandUp,
         QueuedAction::Dodge => ActionCommand::Dodge,
+        QueuedAction::Flee(target) => ActionCommand::Flee(*target),
         QueuedAction::DialogOutput | QueuedAction::StartState { .. } => return None,
     })
 }

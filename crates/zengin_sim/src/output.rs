@@ -73,6 +73,11 @@ pub enum ScriptOutput {
     StandUp { instance_id: InstanceId },
     /// `AI_Dodge`.
     Dodge { instance_id: InstanceId },
+    /// `AI_Flee`: run away from `target`.
+    Flee {
+        instance_id: InstanceId,
+        target: InstanceId,
+    },
     /// `AI_StartState`.
     StartState {
         instance_id: InstanceId,

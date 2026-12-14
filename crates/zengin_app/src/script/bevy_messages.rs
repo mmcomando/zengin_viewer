@@ -14,8 +14,8 @@ use super::messages::JournalChange;
 use zengin_world::SpawnFromSavedObject;
 use zengin_world::messages::{
     AlignToWpChange, AnimationChange, AttackChange, ClearAiQueueChange, DialogOutputChange,
-    DodgeChange, FinishingMoveChange, GotoChange, GotoFpChange, GotoNpcChange, InventoryGain,
-    NpcFlowMessage, OverlayChange, PassivePerception, PrintLine, ProcessInfosChange,
+    DodgeChange, FinishingMoveChange, FleeChange, GotoChange, GotoFpChange, GotoNpcChange,
+    InventoryGain, NpcFlowMessage, OverlayChange, PassivePerception, PrintLine, ProcessInfosChange,
     RefreshJournalTopics, ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, ShowDocument,
     StandUpChange, StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange,
     WaitChange,
@@ -61,6 +61,8 @@ pub struct ScriptMessages {
     pub stand_up: ExternalMessageSender<StandUpChange>,
     /// `AI_Dodge` requests produced by the script.
     pub dodge: ExternalMessageSender<DodgeChange>,
+    /// `AI_Flee` requests produced by the script.
+    pub flee: ExternalMessageSender<FleeChange>,
     /// `Npc_ClearAIQueue` requests produced by the script.
     pub clear_ai_queue: ExternalMessageSender<ClearAiQueueChange>,
     /// Item and npc spawn requests queued by the world load and
@@ -121,6 +123,7 @@ impl ScriptMessages {
         self.wait.clear();
         self.stand_up.clear();
         self.dodge.clear();
+        self.flee.clear();
         self.clear_ai_queue.clear();
         self.spawn_objects.clear();
         self.inventory_gains.clear();

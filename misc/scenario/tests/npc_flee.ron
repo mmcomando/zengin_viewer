@@ -1,0 +1,20 @@
+[
+    // Setup
+    ZenginFilterSpawnWithPosition(points: [(center: (0, 0, 0), radius: 10.0)]),
+    ZenginFilterNpcWithName(filters: ["sheep"]),
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    ZenginSpawnNpc(name: "sheep", translation: (0.0, 0.0, -3.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSetDebugNpc(name: "sheep"),
+    Wait(frame_dt: 50),
+
+    // Act
+    TestClearLogBuffer,
+    ZenginDamageNpc(name: "sheep"),
+    Wait(frame_dt: 120),
+
+    // Assert
+    TestLogExists(regex: "DebugNPC: actions .*Flee\\(target="),
+    TestLogExists(regex: "DebugNPC: animation .*current=SHEEP-S_FISTRUNL next=- root_motion=true"),
+
+    ExitGame,
+]

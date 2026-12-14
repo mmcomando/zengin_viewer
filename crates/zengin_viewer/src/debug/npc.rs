@@ -231,7 +231,8 @@ fn log_action_changes(
             actions.push(format!("GoTo({})", action.waypoint.as_str()));
         }
         if let Some(action) = go_to_npc {
-            actions.push(format!("GoToNpc(target={})", action.target));
+            let name = if action.flee { "Flee" } else { "GoToNpc" };
+            actions.push(format!("{name}(target={})", action.target));
         }
         if let Some(action) = use_mob {
             actions.push(format!(

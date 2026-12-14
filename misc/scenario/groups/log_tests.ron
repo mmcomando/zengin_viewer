@@ -12,6 +12,7 @@
     "tests/knockout.ron",
     "tests/npc_attacked_during_goto.ron",
     "tests/npc_falls.ron",
+    "tests/npc_flee.ron",
     "tests/npc_script_death.ron",
     "tests/npc_sleep_routine.ron",
     "tests/npc_use_repair.ron",

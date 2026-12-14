@@ -343,7 +343,21 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
     fn ai_standupquick(&mut self, npc: i32) {
         self.request_standup(npc);
     }
-    fake_impl!(ai_flee(_0));
+    /// Runs the npc away from its current target (`Npc_SetTarget`), applied by
+    /// the ECS side. Without a target the call is a no-op, like the engine.
+    fn ai_flee(&mut self, npc: i32) {
+        let Some(npc) = self.symbol_table.instance(npc) else {
+            warn!("AI_Flee with invalid npc instance({npc})");
+            return;
+        };
+        let Some(target) = self.npc_state(npc).and_then(|state| state.live.target) else {
+            return;
+        };
+        self.output.send(ScriptOutput::Flee {
+            instance_id: npc,
+            target,
+        });
+    }
     fake_impl!(ai_aimat(_0, _1));
     fake_impl!(ai_stopaim(_0));
     fake_impl!(ai_shootat(_0, _1));

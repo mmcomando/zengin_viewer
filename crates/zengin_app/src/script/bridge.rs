@@ -26,11 +26,11 @@ use zengin_sim::state::{
 use zengin_sim::{ItemHandle, JournalAction, JournalSection, JournalStatus, NpcHandle};
 use zengin_world::messages::{
     AlignToWpChange, AnimationChange, AttackChange, ChapterIntro, ClearAiQueueChange, DialogClose,
-    DialogOutputChange, DodgeChange, FinishingMoveChange, GotoChange, GotoFpChange, GotoNpcChange,
-    InventoryGain, NpcFlowMessage, OverlayChange, PassivePerception, PrintLine, ProcessInfosChange,
-    RefreshJournalTopics, ScreenMessage, ScriptNpcDeath, ScriptSound, SetGameTime, ShowDocument,
-    StandUpChange, StartStateChange, SvmLine, TurnToNpcChange, UseItemStateChange, UseMobChange,
-    WaitChange,
+    DialogOutputChange, DodgeChange, FinishingMoveChange, FleeChange, GotoChange, GotoFpChange,
+    GotoNpcChange, InventoryGain, NpcFlowMessage, OverlayChange, PassivePerception, PrintLine,
+    ProcessInfosChange, RefreshJournalTopics, ScreenMessage, ScriptNpcDeath, ScriptSound,
+    SetGameTime, ShowDocument, StandUpChange, StartStateChange, SvmLine, TurnToNpcChange,
+    UseItemStateChange, UseMobChange, WaitChange,
 };
 use zengin_world::{
     AppState, GameItem, GameLogEntry, GameNpc, ItemData, ItemObjectId, NpcScriptStats, NpcStats,
@@ -79,6 +79,7 @@ impl Plugin for ScriptBridgePlugin {
             wait: app.add_external_message::<WaitChange>(),
             stand_up: app.add_external_message::<StandUpChange>(),
             dodge: app.add_external_message::<DodgeChange>(),
+            flee: app.add_external_message::<FleeChange>(),
             clear_ai_queue: app.add_external_message::<ClearAiQueueChange>(),
             spawn_objects,
             inventory_gains: app.add_external_message::<InventoryGain>(),
@@ -127,6 +128,7 @@ impl Plugin for ScriptBridgePlugin {
                 pump_external_messages::<WaitChange>,
                 pump_external_messages::<StandUpChange>,
                 pump_external_messages::<DodgeChange>,
+                pump_external_messages::<FleeChange>,
             )
                 .in_set(ScriptOutputFlush),
         );

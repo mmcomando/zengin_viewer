@@ -31,6 +31,7 @@ pub enum QueuedAction {
     Settle,
     StandUp,
     Dodge,
+    Flee(InstanceId),
     /// Wait for the dialog lines produced by the current dialog call to finish.
     DialogOutput,
     StartState {
@@ -141,6 +142,19 @@ impl ActionQueue {
             return true;
         }
         self.push_back(QueuedAction::Dodge)
+    }
+
+    /// A repeated `AI_Flee` while one is queued is a no-op; the flee action runs
+    /// until the script clears the queue.
+    pub fn push_flee(&mut self, target: InstanceId) -> bool {
+        if self
+            .actions
+            .iter()
+            .any(|action| matches!(action, QueuedAction::Flee(_)))
+        {
+            return true;
+        }
+        self.push_back(QueuedAction::Flee(target))
     }
 
     /// A repeated `AI_StartState` for the same state is a no-op.

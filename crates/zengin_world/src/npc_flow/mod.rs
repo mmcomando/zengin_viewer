@@ -8,8 +8,8 @@ use bevy::prelude::*;
 use crate::instance_index::InstanceIndex;
 use crate::messages::{
     AlignToWpChange, AttackChange, ClearAiQueueChange, DialogOutputChange, DodgeChange,
-    FinishingMoveChange, GotoChange, GotoFpChange, GotoNpcChange, NpcFlowMessage, StandUpChange,
-    StartStateChange, UseItemStateChange, UseMobChange, WaitChange,
+    FinishingMoveChange, FleeChange, GotoChange, GotoFpChange, GotoNpcChange, NpcFlowMessage,
+    StandUpChange, StartStateChange, UseItemStateChange, UseMobChange, WaitChange,
 };
 use crate::npc_actions::{
     AttackAction, DodgeAction, ExecutingActionMarker, FinishingMoveAction, GoToNpcAction,
@@ -127,6 +127,11 @@ impl Plugin for NpcFlowPlugin {
                 forward_routine_entries.after(spawn_npc_flows),
                 forward_talk.after(spawn_npc_flows),
                 forward_ai_commands.after(ScriptOutputFlush),
+                // Routed after the clear queue so a flee of the same batch still
+                // lands after the clear, like the other enqueues.
+                forward_flee_commands
+                    .after(forward_ai_commands)
+                    .after(ScriptOutputFlush),
                 handle_npc_flow_commands
                     .after(forward_ai_commands)
                     .after(ScriptOutputFlush),
@@ -337,6 +342,7 @@ fn forward_ai_commands(
     for change in dodge.read() {
         registry.route(&port, change.instance_id, ActionCommand::Dodge);
     }
+
     for change in goto.read() {
         registry.route(
             &port,
@@ -403,6 +409,21 @@ fn forward_ai_commands(
             ActionCommand::Wait {
                 milliseconds: change.milliseconds,
             },
+        );
+    }
+}
+
+fn forward_flee_commands(
+    mut registry: ResMut<NpcFlowRegistry>,
+    port: Res<SimPort>,
+    mut flee: MessageReader<FleeChange>,
+) {
+    let _perf = perf_debug!();
+    for change in flee.read() {
+        registry.route(
+            &port,
+            change.instance_id,
+            ActionCommand::Flee(change.target),
         );
     }
 }
@@ -506,9 +527,13 @@ fn begin_action(
                 });
                 return;
             };
-            commands
-                .entity(entity)
-                .insert((GoToNpcAction { target }, ExecutingActionMarker));
+            commands.entity(entity).insert((
+                GoToNpcAction {
+                    target,
+                    flee: false,
+                },
+                ExecutingActionMarker,
+            ));
         }
         ActionCommand::Attack(target) => {
             let Some(&target) = index.npcs(*target).first() else {
@@ -572,6 +597,18 @@ fn begin_action(
             commands
                 .entity(entity)
                 .insert((DodgeAction::default(), ExecutingActionMarker));
+        }
+        ActionCommand::Flee(target) => {
+            let Some(&target) = index.npcs(*target).first() else {
+                port.send(SimRequest::SendNpcEvent {
+                    instance,
+                    event: NpcPortEvent::ActionFinished { seq },
+                });
+                return;
+            };
+            commands
+                .entity(entity)
+                .insert((GoToNpcAction { target, flee: true }, ExecutingActionMarker));
         }
         ActionCommand::Settle => {
             commands
