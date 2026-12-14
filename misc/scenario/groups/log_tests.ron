@@ -24,6 +24,8 @@
     "tests/player_draw_weapon.ron",
     "tests/player_finish_hit.ron",
     "tests/player_move_after_dialog.ron",
+    "tests/player_parry.ron",
+    "tests/player_parry_block.ron",
     "tests/player_use_item.ron",
     "tests/quicksave.ron",
     "tests/shadowbeast_combat.ron",

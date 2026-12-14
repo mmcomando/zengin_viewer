@@ -35,10 +35,13 @@ use crate::AppState;
 
 mod facing;
 mod melee_hits;
+mod player_parry;
 mod selection;
 
 use facing::update_model_facing;
 use melee_hits::emit_melee_hits_on_optimal_frame;
+pub(crate) use player_parry::parry_is_active;
+use player_parry::player_parry;
 pub(crate) use selection::move_back_candidates;
 pub use selection::{DesiredAnimation, MeleeAttackKind, TurnDirection};
 use selection::{MELEE_ATTACK_ANIMATIONS, MOVE_BACK_ANIMATIONS, PARADE_ANIMATIONS};
@@ -76,6 +79,7 @@ impl Plugin for AutoAnimSequencerPlugin {
                 apply_weapon_mode_change,
                 apply_weapon_sheathe,
                 player_melee_combo,
+                player_parry,
                 update_model_facing,
             )
                 .chain()
@@ -1405,5 +1409,33 @@ mod tests {
         run_sequencer(&mut world);
 
         assert_eq!(queued_next(&world, model), Some(jump));
+    }
+
+    #[test]
+    fn parade_uses_the_one_handed_pose() {
+        let (mut world, model) = run_sequencer_world("S_1HRUN");
+        world
+            .entity_mut(model)
+            .insert(NpcWeaponMode(WeaponMode::Melee));
+        let parry = animation_handle(&mut world, "T_1HPARADE_0");
+
+        send_desired_force(&mut world, model, DesiredAnimation::Parade, true);
+        run_sequencer(&mut world);
+
+        assert_eq!(queued_next(&world, model), Some(parry));
+    }
+
+    #[test]
+    fn two_handed_parade_uses_the_2h_pose() {
+        let (mut world, model) = run_sequencer_world("S_2H");
+        world
+            .entity_mut(model)
+            .insert((NpcWeaponMode(WeaponMode::Melee), two_handed_weapon()));
+        let parry = animation_handle(&mut world, "T_2HPARADE_0");
+
+        send_desired_force(&mut world, model, DesiredAnimation::Parade, true);
+        run_sequencer(&mut world);
+
+        assert_eq!(queued_next(&world, model), Some(parry));
     }
 }

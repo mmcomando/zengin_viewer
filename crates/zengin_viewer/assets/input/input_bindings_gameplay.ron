@@ -49,6 +49,11 @@
                 "GamepadButton": North,
             },
         ],
+        Parry: [
+            {
+                "MouseButton": Right,
+            },
+        ],
     },
     axislike_map: {},
     dual_axislike_map: {

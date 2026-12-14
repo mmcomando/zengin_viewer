@@ -1,0 +1,24 @@
+[
+    // Setup
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    ZenginEquipWeapon(item: "itmw_1h_mil_sword"),
+    ZenginSetDebugNpc(name: "hero"),
+    Wait(frame_dt: 100),
+
+    // Act
+    TestClearLogBuffer,
+    PressRelease(action: Gameplay(Parry)),
+    Wait(frame_dt: 10),
+
+    // Assert
+    TestLogExists(regex: "current=HUMANS-T_1HPARADE_0"),
+
+    // Act
+    TestClearLogBuffer,
+    Wait(frame_dt: 50),
+
+    // Assert
+    TestLogExists(regex: "current=HUMANS-S_1HRUN"),
+
+    ExitGame,
+]

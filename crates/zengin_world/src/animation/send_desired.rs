@@ -15,7 +15,7 @@ use input_core::{GameplayAction, GameplayInputMarker};
 
 use super::auto_anim_sequencer::{
     AutoAnimSequencer, DesiredAnimation, MeleeAttackKind, SetDesiredAnimation, TurnDirection,
-    is_melee_attack_animation,
+    is_melee_attack_animation, parry_is_active,
 };
 use super::controller::AnimationController;
 use dev_util::perf_debug;
@@ -76,6 +76,12 @@ pub fn send_desired_animations(
             return;
         }
         set_forced_stand_animation(entity, &mut writer);
+        return;
+    }
+
+    // A parry pose owns the animation until it ends; locomotion and attacks
+    // resume afterwards.
+    if parry_is_active(&controller) {
         return;
     }
 

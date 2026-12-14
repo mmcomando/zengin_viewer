@@ -27,7 +27,7 @@ use super::animation_triggers::defs::AttackTimeline;
 use super::animation_triggers::{AnimationTriggers, animation_ident_from_path};
 use super::auto_anim_sequencer::{
     AutoAnimSequencer, DesiredAnimation, MeleeAttackKind, is_melee_attack_animation,
-    queue_desired_now,
+    parry_is_active, queue_desired_now,
 };
 use super::components::AnimationState;
 use super::controller::AnimationController;
@@ -116,6 +116,11 @@ pub fn player_melee_combo(
     };
 
     if !views.enabled() || mob_use.is_some() || executing_action.is_some() {
+        combo.combo_len = 0;
+        combo.timeline = None;
+        return;
+    }
+    if parry_is_active(&controller) {
         combo.combo_len = 0;
         combo.timeline = None;
         return;

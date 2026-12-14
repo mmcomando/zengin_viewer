@@ -100,6 +100,9 @@ pub enum GameplayAction {
     DrawWeapon,
     /// Move faster while held.
     Accelerate,
+    /// One-shot parry pose with a melee block window, with a melee weapon or
+    /// fists.
+    Parry,
 }
 
 /// Actions used to navigate menus and other UI.
