@@ -1,0 +1,27 @@
+[
+    // Setup
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    TeleportPlayer(translation: (0.0, 0.0, 20.0), rotation: (0.0, 0.0, 0.0)),
+    Wait(frame_dt: 30),
+    ZenginSpawnNpc(name: "shadowbeast", translation: (0.0, 0.0, -18.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSetDebugNpc(name: "shadowbeast"),
+    Wait(frame_dt: 300),
+
+    // Assert: a sleeping monster ignores a silent approach
+    TestClearLogBuffer,
+    TeleportPlayer(translation: (0.0, 0.0, -10.0), rotation: (0.0, 0.0, 0.0)),
+    Wait(frame_dt: 150),
+    TestLogNotExists(regex: "DebugNPC: actions Attack\\("),
+
+    // Act: footsteps wake it
+    Axis(action: Gameplay(Move), value: (0.0, 1.0)),
+    Wait(frame_dt: 300),
+    Axis(action: Gameplay(Move), value: (0.0, 0.0)),
+
+    // Assert
+    Wait(frame_dt: 500),
+    TestLogExists(regex: "DebugNPC: actions Attack\\(target="),
+    TestLogExists(regex: "DebugNPC: animation .*current=SHADOW-S_FISTATTACK next=- root_motion=true"),
+
+    ExitGame,
+]

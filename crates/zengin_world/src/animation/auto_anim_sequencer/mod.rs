@@ -817,6 +817,7 @@ mod tests {
         world.insert_resource(Time::<()>::default());
         world.init_resource::<Messages<AnimationEnds>>();
         world.init_resource::<Messages<AnimationTrigger>>();
+        world.init_resource::<Messages<crate::animation::AnimationGroundSound>>();
         world.init_resource::<Messages<SetDesiredAnimation>>();
         world.init_resource::<Messages<ArrowShot>>();
         world.init_resource::<Messages<MeleeHit>>();

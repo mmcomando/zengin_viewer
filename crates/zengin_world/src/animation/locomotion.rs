@@ -18,7 +18,8 @@ use dev_util::perf_debug;
 
 use super::auto_anim_sequencer::AutoAnimSequencer;
 use super::components::{
-    AnimationEnds, AnimationSound, AnimationState, AnimationTrigger, BoneAnimationData,
+    AnimationEnds, AnimationGroundSound, AnimationSound, AnimationState, AnimationTrigger,
+    BoneAnimationData,
 };
 use super::controller::AnimationController;
 use super::data::AnimationData;
@@ -143,6 +144,7 @@ pub fn update_animations(
     mut ends: MessageWriter<AnimationEnds>,
     mut animation_triggers: MessageWriter<AnimationTrigger>,
     mut animation_sounds: MessageWriter<AnimationSound>,
+    mut animation_ground_sounds: MessageWriter<AnimationGroundSound>,
     mut query: Query<(
         Entity,
         &GlobalTransform,
@@ -297,6 +299,7 @@ pub fn update_animations(
             entity,
             global_transform.translation(),
             &mut animation_sounds,
+            &mut animation_ground_sounds,
         );
 
         // // Uncomment to debug animations
@@ -432,6 +435,7 @@ fn write_animation_sounds(
     entity: Entity,
     position: Vec3,
     animation_sounds: &mut MessageWriter<AnimationSound>,
+    animation_ground_sounds: &mut MessageWriter<AnimationGroundSound>,
 ) {
     let Some(path) = controller.current().path() else {
         return;
@@ -455,6 +459,14 @@ fn write_animation_sounds(
             position,
             range: sound.range,
         });
+    }
+    for _ in crossed_sounds(
+        triggers.ground_sounds(scheme, animation),
+        update.old_progress,
+        update.new_progress,
+        update.finished,
+    ) {
+        animation_ground_sounds.write(AnimationGroundSound { who: entity });
     }
 }
 

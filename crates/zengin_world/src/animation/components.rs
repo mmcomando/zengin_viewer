@@ -112,3 +112,10 @@ pub struct AnimationSound {
     /// Audible distance in world units
     pub range: f32,
 }
+
+/// Sent when an animation crosses a footstep (`soundeffectground`) frame.
+#[derive(Message, Debug, Clone)]
+pub struct AnimationGroundSound {
+    /// Skeleton entity playing the animation
+    pub who: Entity,
+}

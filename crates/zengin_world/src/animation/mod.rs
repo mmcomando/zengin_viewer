@@ -32,8 +32,8 @@ pub use auto_anim_sequencer::{
     SetDesiredAnimation, is_melee_attack_animation, is_move_back_animation,
 };
 pub use components::{
-    AnimatedJoint, AnimationEnds, AnimationSound, AnimationState, BoneAnimationData, FrameState,
-    NpcAnimations,
+    AnimatedJoint, AnimationEnds, AnimationGroundSound, AnimationSound, AnimationState,
+    BoneAnimationData, FrameState, NpcAnimations,
 };
 pub use controller::AnimationController;
 pub use corpse::apply_corpse_animation;
@@ -67,6 +67,7 @@ impl Plugin for SkeletalAnimations {
         app.add_message::<AnimationEnds>();
         app.add_message::<AnimationTrigger>();
         app.add_message::<AnimationSound>();
+        app.add_message::<AnimationGroundSound>();
         app.add_plugins(auto_anim_sequencer::AutoAnimSequencerPlugin);
 
         // Root movement has to be applied before the character controller,

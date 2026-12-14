@@ -20,3 +20,7 @@ pub const PERC_ASSESSOTHERSDAMAGE: i32 = 9;
 
 /// `PERC_ASSESSFIGHTSOUND`, the "a fight is happening" cue (`b_assessfightsound`).
 pub const PERC_ASSESSFIGHTSOUND: i32 = 13;
+
+/// `PERC_ASSESSQUIETSOUND`, a footstep or other quiet noise. Sleeping npcs use
+/// it to wake (`b_mm_assessquietsound_sleep`).
+pub const PERC_ASSESSQUIETSOUND: i32 = 14;

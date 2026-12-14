@@ -1,0 +1,12 @@
+[
+    GatherFrameTimes(name: "frame_times"),
+    SetCameraLocation(translation: (-3.0, 1.0, -3.0), rotation: (-11.095805, -11.309935, 0.00000010875469)),
+    ZenginSpawnWorld(world: "NEWWORLD/NEWWORLD"),
+    ZenginSpawnPlayerCharacter(translation: (-3.0, 1.0, -3.0), rotation: (0.0, 0.0, 0.0)),
+    SetCameraLocation(translation: (-5.0, 1.0, -3.0), rotation: (-11.095805, -11.309935, 0.00000010875469)),
+    PressRelease(action: Editor(ToggleEditorMode)),
+    Wait(frame_dt: 500),
+    Axis(action: Gameplay(Move), value: (0.0, 1.0)),
+    Wait(frame_dt: 500),
+    ExitGame,
+]

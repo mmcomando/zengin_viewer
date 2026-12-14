@@ -257,10 +257,21 @@ impl Animation<'_> {
             .collect()
     }
 
-    // pub fn ZkAnimation_getSoundEffectGround(
-    //     slf: *const ZkAnimation,
-    //     i: ZkSize,
-    // ) -> *const ZkEventSoundEffectGround;
+    pub fn sound_effect_ground(&self, index: u64) -> Option<SoundEffectGround<'_>> {
+        unsafe {
+            SoundEffectGround::from_raw_ptr(ZkAnimation_getSoundEffectGround(
+                self.ptr.as_ptr(),
+                index,
+            ))
+        }
+    }
+
+    /// Footstep (`soundeffectground`) events of this animation.
+    pub fn sound_effects_ground(&self) -> Vec<SoundEffectGround<'_>> {
+        (0..self.sound_effect_ground_count())
+            .map_while(|i| self.sound_effect_ground(i))
+            .collect()
+    }
 
     // pub fn ZkAnimation_getMorphAnimation(
     //     slf: *const ZkAnimation,
@@ -413,5 +424,36 @@ impl SoundEffect<'_> {
 
     pub fn range(&self) -> f32 {
         unsafe { ZkEventSoundEffect_getRange(self.ptr.as_ptr()) }
+    }
+}
+
+/// Footstep event of a model script animation (`soundeffectground`), e.g. the
+/// step frames of `S_RUNL`.
+#[derive(Debug)]
+pub struct SoundEffectGround<'a> {
+    ptr: NonNull<ZkEventSoundEffectGround>,
+    _marker: PhantomData<&'a ZkAnimation>,
+}
+
+impl SoundEffectGround<'_> {
+    pub unsafe fn from_raw_ptr(ptr: *const ZkEventSoundEffectGround) -> Option<Self> {
+        NonNull::new(ptr.cast_mut()).map(|ptr| Self {
+            ptr,
+            _marker: PhantomData,
+        })
+    }
+
+    pub fn frame(&self) -> i32 {
+        unsafe { ZkEventSoundEffectGround_getFrame(self.ptr.as_ptr()) }
+    }
+
+    /// Ground sound definition name (e.g. `STEP_GRASS`), empty for an unused
+    /// slot.
+    pub fn name(&self) -> String {
+        unsafe { ZkEventSoundEffectGround_getName(self.ptr.as_ptr()).to_string() }
+    }
+
+    pub fn range(&self) -> f32 {
+        unsafe { ZkEventSoundEffectGround_getRange(self.ptr.as_ptr()) }
     }
 }

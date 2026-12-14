@@ -73,6 +73,7 @@ fn lateral_root_movement_moves_entity_sideways() {
     world.init_resource::<Messages<AnimationEnds>>();
     world.init_resource::<Messages<AnimationTrigger>>();
     world.init_resource::<Messages<super::components::AnimationSound>>();
+    world.init_resource::<Messages<super::components::AnimationGroundSound>>();
     world.init_resource::<AnimationTriggers>();
 
     let lateral: Vec<Vec2> = runl_movement()
@@ -109,6 +110,7 @@ fn root_motion_becomes_velocity_for_physics_npcs() {
     world.init_resource::<Messages<AnimationEnds>>();
     world.init_resource::<Messages<AnimationTrigger>>();
     world.init_resource::<Messages<super::components::AnimationSound>>();
+    world.init_resource::<Messages<super::components::AnimationGroundSound>>();
     world.init_resource::<AnimationTriggers>();
 
     let lateral: Vec<Vec2> = runl_movement()
@@ -508,6 +510,7 @@ fn run_update_animations(
     world.init_resource::<Messages<AnimationEnds>>();
     world.init_resource::<Messages<AnimationTrigger>>();
     world.init_resource::<Messages<super::components::AnimationSound>>();
+    world.init_resource::<Messages<super::components::AnimationGroundSound>>();
     world.init_resource::<AnimationTriggers>();
     let model = world
         .spawn((state, controller, GlobalTransform::default()))

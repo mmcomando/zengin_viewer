@@ -571,16 +571,20 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
         let until = (seconds > 0).then(|| self.clock.world_seconds() + f64::from(seconds));
         self.npc_state_mut(npc).social.refuse_talk_until = until;
     }
-    /// `Npc_CanSeeSource`: the npc sees the npc it currently looks at. Sound
-    /// sources are not tracked, so this is the engine's look-at fallback.
+    /// `Npc_CanSeeSource`: whether the npc sees the source of the current
+    /// perception. The source is the bound `other` (quiet sounds pass the
+    /// player); the look-at target is the fallback when no perception is bound.
     fn npc_canseesource(&mut self, npc: i32) -> i32 {
         let Some(npc) = self.symbol_table.instance(npc) else {
             return 0;
         };
-        let Some(look_at) = self.npc_state(npc).and_then(|state| state.live.look_at) else {
+        let source = self
+            .other_instance()
+            .or_else(|| self.npc_state(npc).and_then(|state| state.live.look_at));
+        let Some(source) = source else {
             return 0;
         };
-        i32::from(self.can_see(npc, look_at, false))
+        i32::from(self.can_see(npc, source, true))
     }
     fake_impl!(npc_checkavailablemission(_0, _1, _2) -> i32);
     fake_impl!(npc_checkrunningmission(_0, _1) -> i32);

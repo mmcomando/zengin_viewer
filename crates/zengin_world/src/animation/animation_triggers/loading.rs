@@ -101,6 +101,7 @@ fn load_triggers_or_fallback(vfs: &ZenginVfs) -> (AnimationTriggers, &'static st
 pub(super) struct SchemeTriggers {
     pub(super) animations: HashMap<String, Vec<AnimationTriggerDef>>,
     pub(super) sounds: HashMap<String, Vec<AnimationSoundDef>>,
+    pub(super) ground_sounds: HashMap<String, Vec<AnimationSoundDef>>,
     pub(super) items: HashMap<String, Vec<AnimationItemEventDef>>,
     pub(super) timelines: HashMap<String, AttackTimeline>,
 }
@@ -116,6 +117,7 @@ fn load_script_triggers(read: &Read) -> Option<SchemeTriggers> {
     for animation in script.animations() {
         let mut triggers = Vec::new();
         let mut animation_sounds = Vec::new();
+        let mut animation_ground_sounds = Vec::new();
         let mut animation_items = Vec::new();
         let mut hit_end = Vec::new();
         let mut window_frames = Vec::new();
@@ -128,6 +130,17 @@ fn load_script_triggers(read: &Read) -> Option<SchemeTriggers> {
                 continue;
             }
             animation_sounds.push(AnimationSoundDef {
+                frame: (effect.frame() - first_frame).max(0) as u32,
+                name: effect.name(),
+                range: to_world_units(effect.range()),
+            });
+        }
+
+        for effect in animation.sound_effects_ground() {
+            if effect.frame() < 0 || effect.name().is_empty() {
+                continue;
+            }
+            animation_ground_sounds.push(AnimationSoundDef {
                 frame: (effect.frame() - first_frame).max(0) as u32,
                 name: effect.name(),
                 range: to_world_units(effect.range()),
@@ -181,6 +194,7 @@ fn load_script_triggers(read: &Read) -> Option<SchemeTriggers> {
 
         triggers.sort_by_key(|trigger| trigger.frame);
         animation_sounds.sort_by_key(|sound| sound.frame);
+        animation_ground_sounds.sort_by_key(|sound| sound.frame);
         animation_items.sort_by_key(|event| event.frame);
         let name = animation.name().to_uppercase();
         if !hit_end.is_empty() {
@@ -199,6 +213,8 @@ fn load_script_triggers(read: &Read) -> Option<SchemeTriggers> {
         }
         data.animations.insert(name.clone(), triggers);
         data.sounds.insert(name.clone(), animation_sounds);
+        data.ground_sounds
+            .insert(name.clone(), animation_ground_sounds);
         data.items.insert(name, animation_items);
     }
 

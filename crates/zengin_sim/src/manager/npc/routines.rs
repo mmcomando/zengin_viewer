@@ -136,6 +136,9 @@ impl crate::manager::ScriptManager {
         {
             let mut instance = self.npc_state_mut(npc);
             instance.routine.state_time = 0;
+            // The engine disables every perception on a state change; the
+            // state start hook enables the ones it reacts to.
+            instance.perception.callbacks.clear();
             if let Some(previous) = instance.routine.current_state.replace(functions.start)
                 && previous != functions.start
             {

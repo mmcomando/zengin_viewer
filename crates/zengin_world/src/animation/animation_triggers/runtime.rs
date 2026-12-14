@@ -18,6 +18,8 @@ pub struct AnimationTriggers {
     pub(super) scheme_animations: HashMap<String, HashMap<String, Vec<AnimationTriggerDef>>>,
     pub(super) sounds: HashMap<String, Vec<AnimationSoundDef>>,
     pub(super) scheme_sounds: HashMap<String, HashMap<String, Vec<AnimationSoundDef>>>,
+    pub(super) ground_sounds: HashMap<String, Vec<AnimationSoundDef>>,
+    pub(super) scheme_ground_sounds: HashMap<String, HashMap<String, Vec<AnimationSoundDef>>>,
     pub(super) items: HashMap<String, Vec<AnimationItemEventDef>>,
     pub(super) timelines: HashMap<String, HashMap<String, AttackTimeline>>,
 }
@@ -38,6 +40,15 @@ impl AnimationTriggers {
             .get(scheme)
             .and_then(|animations| animations.get(animation))
             .or_else(|| self.sounds.get(animation))
+            .map_or(&[], |sounds| sounds)
+    }
+
+    /// Footstep events of an animation, with the `HUMANS` fallback.
+    pub fn ground_sounds(&self, scheme: &str, animation: &str) -> &[AnimationSoundDef] {
+        self.scheme_ground_sounds
+            .get(scheme)
+            .and_then(|animations| animations.get(animation))
+            .or_else(|| self.ground_sounds.get(animation))
             .map_or(&[], |sounds| sounds)
     }
 
@@ -74,6 +85,16 @@ impl AnimationTriggers {
             }
             scheme_sounds.insert(animation, sounds);
         }
+        let scheme_ground_sounds = self
+            .scheme_ground_sounds
+            .entry(scheme.to_string())
+            .or_default();
+        for (animation, sounds) in data.ground_sounds {
+            if scheme == HUMANS_SCHEME {
+                self.ground_sounds.insert(animation.clone(), sounds.clone());
+            }
+            scheme_ground_sounds.insert(animation, sounds);
+        }
         if scheme == HUMANS_SCHEME {
             self.items = data.items;
         }
@@ -89,6 +110,13 @@ impl AnimationTriggers {
         let scheme_sounds = self.scheme_sounds.entry(scheme.to_string()).or_default();
         for (animation, sounds) in data.sounds {
             scheme_sounds.insert(animation, sounds);
+        }
+        let scheme_ground_sounds = self
+            .scheme_ground_sounds
+            .entry(scheme.to_string())
+            .or_default();
+        for (animation, sounds) in data.ground_sounds {
+            scheme_ground_sounds.insert(animation, sounds);
         }
     }
 }

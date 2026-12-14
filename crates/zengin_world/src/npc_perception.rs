@@ -16,12 +16,15 @@ use crate::GameNpc;
 use crate::NpcCorpseMarker;
 use crate::NpcScriptStats;
 use crate::NpcUnconsciousMarker;
+use crate::PlayerCharacter;
 use crate::STATIC_OBJECT;
+use crate::animation::AnimationGroundSound;
 use crate::common::{DEFAULT_SIGHT_RANGE_METERS, to_world_units};
 use crate::instance_index::InstanceIndexUpdated;
 
 use crate::messages::PassivePerception;
 use crate::sim_bridge::ScriptChangesApplied;
+use daedalus_typed::PERC_ASSESSQUIETSOUND;
 use dev_util::perf_debug;
 use zengin_protocol::{InstanceId, NpcObjectId};
 use zengin_protocol::{PerceptionFacts, Tick};
@@ -38,6 +41,7 @@ impl Plugin for NpcPerceptionPlugin {
             (
                 seed_npc_perception_flows,
                 cancel_stale_perception_flows,
+                dispatch_player_footstep_perceptions,
                 dispatch_passive_perceptions.after(ScriptChangesApplied),
             )
                 .chain()
@@ -168,7 +172,9 @@ fn publish_perception_facts(
 }
 
 /// Rebuilds every active observer's sight set immediately when an event can
-/// have changed what it sees. A perception broadcast is such a cue.
+/// have changed what it sees: a `VisibilityRefresh` or a perception broadcast.
+/// Quiet sounds are excluded, they only report noise and would make every
+/// footstep rebuild the sight cache of every observer.
 fn refresh_perception_on_events(
     mut requests: MessageReader<VisibilityRefresh>,
     mut broadcasts: MessageReader<PassivePerception>,
@@ -180,7 +186,9 @@ fn refresh_perception_on_events(
 ) {
     let _perf = perf_debug!();
     let invalidated = requests.read().count() > 0;
-    let broadcast = broadcasts.read().count() > 0;
+    let broadcast = broadcasts
+        .read()
+        .any(|broadcast| broadcast.perception != PERC_ASSESSQUIETSOUND);
     if !invalidated && !broadcast {
         return;
     }
@@ -290,6 +298,34 @@ fn cancel_stale_perception_flows(
             instance: npc.instance_id(),
         });
         commands.entity(entity).remove::<PerceptionFlowMarker>();
+    }
+}
+
+/// Turns the player's footstep frames into `PERC_ASSESSQUIETSOUND` broadcasts.
+/// Sleeping npcs wake through `b_mm_assessquietsound_sleep`, the engine's
+/// footsteps-as-noise path.
+fn dispatch_player_footstep_perceptions(
+    mut sounds: MessageReader<AnimationGroundSound>,
+    players: Query<&GameNpc, With<PlayerCharacter>>,
+    mut broadcasts: MessageWriter<PassivePerception>,
+) {
+    if sounds.is_empty() {
+        return;
+    }
+    let Ok(player) = players.single() else {
+        return;
+    };
+    let player_id = player.instance_id();
+    for sound in sounds.read() {
+        if players.get(sound.who).is_err() {
+            continue;
+        }
+        broadcasts.write(PassivePerception {
+            source: player_id,
+            other: player_id,
+            victim: Some(player_id),
+            perception: PERC_ASSESSQUIETSOUND,
+        });
     }
 }
 
