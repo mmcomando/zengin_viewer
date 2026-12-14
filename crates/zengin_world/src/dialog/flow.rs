@@ -73,7 +73,7 @@ pub fn show_closest_npc_dialog(
         return;
     };
 
-    info!("Selected npc: {}", closest_npc.instance_id());
+    info!("Selected npc: {}", closest_npc.script_instance_id());
 
     requests.write(DialogRequest::Talk {
         npc_entity: closest_entity,

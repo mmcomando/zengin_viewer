@@ -207,6 +207,8 @@ pub struct ItemSpawnFacts {
     pub requested: InstanceId,
     /// Resolved item object.
     pub object: InstanceId,
+    /// Script instance symbol the item object was created from.
+    pub script_instance: InstanceId,
     /// Symbol name, used as the entity name.
     pub name: String,
     /// Display name with the guest `get-name` fallback.
@@ -241,6 +243,8 @@ pub struct NpcSpawnFacts {
     pub requested: InstanceId,
     /// Npc instance of the resolved handle.
     pub instance: InstanceId,
+    /// Script instance symbol the runtime object was created from.
+    pub script_instance: InstanceId,
     /// Script symbol name.
     pub symbol_name: String,
     /// Localized display name, `None` when the script has no name.
@@ -276,6 +280,8 @@ pub struct NpcSpawnFacts {
 pub struct PlayerSpawnFacts {
     /// Player script instance.
     pub instance: InstanceId,
+    /// Script instance symbol the player object was created from.
+    pub script_instance: InstanceId,
     /// One-handed weapon skill talent.
     pub one_hand_skill: i32,
     /// Two-handed weapon skill talent.

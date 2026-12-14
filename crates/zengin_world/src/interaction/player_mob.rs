@@ -313,7 +313,11 @@ pub fn stand_up_player_from_mob(
             mob_name: mob_use.scheme.clone(),
             state: 0,
         });
-        info!("Player({}) leaves mob({})", npc.instance_id(), mob_use.mob);
+        info!(
+            "Player({}) leaves mob({})",
+            npc.script_instance_id(),
+            mob_use.mob
+        );
     }
 }
 

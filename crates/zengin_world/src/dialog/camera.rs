@@ -163,12 +163,17 @@ pub fn aim_dialog_camera(
     camera_info.set_dialog_shot(pose);
 }
 
-/// Seed of the per-dialog shot randomness, derived from the two script
-/// instances so the same dialog always produces the same shot sequence.
+/// Seed of the per-dialog shot randomness, derived from the npc's script
+/// symbol name so the sequence does not depend on runtime object id allocation.
 fn dialog_seed(dialog_ui: &DialogUiState) -> u32 {
-    let npc = dialog_ui.npc_talk_to.map_or(0, |id| id.value() as u32);
-    let player = dialog_ui.npc_player.map_or(0, |id| id.value() as u32);
-    (npc ^ player.rotate_left(16)) ^ 0x9E37_79B9
+    const FNV_OFFSET: u32 = 0x811C_9DC5;
+    const FNV_PRIME: u32 = 0x0100_0193;
+    let mut hash = FNV_OFFSET;
+    for byte in dialog_ui.npc_name.as_bytes() {
+        hash ^= u32::from(*byte);
+        hash = hash.wrapping_mul(FNV_PRIME);
+    }
+    hash
 }
 
 /// Computes and collision-checks the frames for both speaker directions.

@@ -57,16 +57,34 @@ pub struct PlayerCharacter;
 #[require(WorldEntityMarker)]
 pub struct GameNpc {
     instance_id: InstanceId,
+    /// Script instance symbol the runtime object was created from
+    script_instance: InstanceId,
 }
 
 impl GameNpc {
     pub fn new(instance_id: InstanceId) -> Self {
-        Self { instance_id }
+        Self {
+            instance_id,
+            script_instance: instance_id,
+        }
     }
 
-    /// Script instance id of this npc.
+    /// Npc whose object and script instance symbol are known.
+    pub fn with_script_instance(instance_id: InstanceId, script_instance: InstanceId) -> Self {
+        Self {
+            instance_id,
+            script_instance,
+        }
+    }
+
+    /// Runtime object id of this npc.
     pub fn instance_id(&self) -> InstanceId {
         self.instance_id
+    }
+
+    /// Script instance symbol this npc was created from.
+    pub fn script_instance_id(&self) -> InstanceId {
+        self.script_instance
     }
 }
 

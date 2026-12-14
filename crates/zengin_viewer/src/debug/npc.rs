@@ -175,14 +175,14 @@ fn mark_debug_npc(
                 info!(
                     "DebugNPC: tracing npc({}) instance({}) entity({entity})",
                     symbol_name.map_or("", |name| name.0.as_str()),
-                    npc.instance_id()
+                    npc.script_instance_id()
                 );
                 commands.entity(entity).insert(DebugNpcTrace::default());
             }
             (false, true) => {
                 info!(
                     "DebugNPC: stopped tracing entity({entity}) instance({})",
-                    npc.instance_id()
+                    npc.script_instance_id()
                 );
                 commands.entity(entity).remove::<DebugNpcTrace>();
             }
@@ -303,7 +303,7 @@ fn log_mob_use_changes(
         test_log!(
             "DebugNPC: mob entity({}) {actor}({}) uses mob({}) vob({}) scheme({}) state({}) animation({animation}) transition({transition:?}) visual_stem({}) focus({}) condition_func({}) on_state_func({}) -> state({})",
             mob_use.mob,
-            npc.instance_id(),
+            npc.script_instance_id(),
             mob_use.mob,
             base.vob_name,
             mob_use.scheme,
@@ -336,7 +336,7 @@ fn log_mob_release_changes(
         let actor = if snapshot.is_player { "Player" } else { "npc" };
         test_log!(
             "DebugNPC: release {actor}({}) released mob({})",
-            npc.instance_id(),
+            npc.script_instance_id(),
             snapshot.mob
         );
     }

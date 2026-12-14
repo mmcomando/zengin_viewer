@@ -87,7 +87,7 @@ fn initial_animation_path(npc: &GameNpc, model: &NpcModel, animations: &NpcAnima
         .unwrap_or_else(|| {
             warn_once!(
                 "NPC({}), body({}) doesn't have idle animation",
-                npc.instance_id(),
+                npc.script_instance_id(),
                 &model.body_model
             );
             EXAMPLE_ANIMATION.to_string()

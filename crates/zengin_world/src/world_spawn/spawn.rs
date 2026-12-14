@@ -899,7 +899,7 @@ fn spawn_player(
         TransformInterpolation,
         transform.unwrap_or_else(default_player_transform),
         PlayerCharacter,
-        GameNpc::new(player.instance),
+        GameNpc::with_script_instance(player.instance, player.script_instance),
         PlayerMeleeCombo::default(),
         talent_overlay,
         NpcModel {
@@ -982,7 +982,7 @@ fn spawn_npc_from_facts(
     if !npc_filter.allows(&facts.symbol_name, facts.display_name.as_deref()) {
         debug!(
             "Skipping npc({}) {} spawn, filtered by name",
-            spawn.instance_id, facts.symbol_name
+            facts.script_instance, facts.symbol_name
         );
         return;
     }
@@ -1014,7 +1014,7 @@ fn spawn_npc_from_facts(
             let name = routine_name.as_ref().or(location_name.as_ref());
             warn!(
                 "No location found for npc({}) on({})",
-                spawn.instance_id,
+                facts.script_instance,
                 name.map_or("", StringCanon::as_str)
             );
             return;
@@ -1032,7 +1032,7 @@ fn spawn_npc_from_facts(
     if !position_filter.allows(transform.translation) {
         debug!(
             "Skipping npc({}) {} spawn, outside the spawn position filter",
-            spawn.instance_id, facts.symbol_name
+            facts.script_instance, facts.symbol_name
         );
         return;
     }
@@ -1040,7 +1040,7 @@ fn spawn_npc_from_facts(
     let Some(body_model) = mesh_body_path(vfs, &facts.body_model) else {
         warn!(
             "No mesh for npc({}) body model({})",
-            spawn.instance_id, facts.body_model
+            facts.script_instance, facts.body_model
         );
         return;
     };
@@ -1049,7 +1049,7 @@ fn spawn_npc_from_facts(
         if path.is_none() {
             warn!(
                 "No mesh for npc({}) head model({})",
-                spawn.instance_id, name
+                facts.script_instance, name
             );
         }
         path
@@ -1057,7 +1057,10 @@ fn spawn_npc_from_facts(
     let hierarchy = facts.hierarchy.as_deref().and_then(|name| {
         let path = mesh_model_path(vfs, name);
         if path.is_none() {
-            warn!("No mesh for npc({}) hierarchy({})", spawn.instance_id, name);
+            warn!(
+                "No mesh for npc({}) hierarchy({})",
+                facts.script_instance, name
+            );
         }
         path
     });
@@ -1079,7 +1082,7 @@ fn spawn_npc_from_facts(
         Name::new(npc_name),
         DisplayName(facts.spawn_name.clone()),
         Visibility::default(),
-        GameNpc::new(facts.instance),
+        GameNpc::with_script_instance(facts.instance, facts.script_instance),
         ResidencyManagedMarker,
         ResidencyMovingMarker,
         //
@@ -1261,17 +1264,17 @@ pub(crate) fn spawn_item_entities(
                 if !position_filter.allows(waypoint_tr.translation) {
                     debug!(
                         "Skipping item({}) spawn, outside the spawn position filter",
-                        spawn.instance_id
+                        facts.script_instance
                     );
                     continue;
                 }
                 let Some(model) = mesh_model_path(&vfs, &facts.visual) else {
-                    warn_once!("No mesh path for item({})", spawn.instance_id);
+                    warn_once!("No mesh path for item({})", facts.script_instance);
                     continue;
                 };
                 let model_handle = handles_map.get_model_handle(&asset_server, &model, None);
                 let Some(object_id) = crate::ItemObjectId::from_instance(facts.object) else {
-                    warn!("No object id for item({})", spawn.instance_id);
+                    warn!("No object id for item({})", facts.script_instance);
                     continue;
                 };
                 let mut entity = commands.spawn((

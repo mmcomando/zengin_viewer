@@ -400,6 +400,10 @@ fn resolve_item_spawns(
         items.push(ItemSpawnFacts {
             requested,
             object,
+            script_instance: script
+                .instance_symbol(object)
+                .and_then(|symbol| InstanceId::new(symbol.value()))
+                .unwrap_or(object),
             name,
             display_name,
             visual,
@@ -464,6 +468,10 @@ fn resolve_npc_spawns(
         npcs.push(NpcSpawnFacts {
             requested,
             instance: handle.instance_id(),
+            script_instance: script
+                .instance_symbol(requested)
+                .and_then(|symbol| InstanceId::new(symbol.value()))
+                .unwrap_or(requested),
             symbol_name,
             display_name,
             spawn_name,
@@ -502,6 +510,10 @@ fn resolve_player_spawn(scripts: Option<&ScriptResource>) -> Option<PlayerSpawnF
     };
     Some(PlayerSpawnFacts {
         instance: handle.instance_id(),
+        script_instance: script
+            .instance_symbol(player)
+            .and_then(|symbol| InstanceId::new(symbol.value()))
+            .unwrap_or(player),
         one_hand_skill,
         two_hand_skill,
     })
