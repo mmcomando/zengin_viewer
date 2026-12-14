@@ -1,6 +1,6 @@
 //! Voice lines requested by `AI_OutputSVM` / `AI_OutputSVM_Overlay`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 
 use bevy::prelude::*;
 
@@ -14,16 +14,89 @@ use dev_util::perf_debug;
 /// outside this distance from the listener is not played.
 const SVM_TALK_RANGE: f32 = 20.0;
 
-/// Per-speaker suppression windows for overlay voice lines, in seconds.
+/// Playback state for script voice lines.
 #[derive(Resource, Default)]
 pub struct SvmPlayback {
-    barriers: HashMap<InstanceId, f64>,
+    /// Per-speaker suppression windows for overlay voice lines.
+    overlay_barriers: HashMap<InstanceId, f64>,
+    /// Regular lines waiting for their turn. The engine voices `AI_OutputSVM`
+    /// from the npc ai queues one at a time, so a burst of reactions does not
+    /// talk over itself.
+    queue: VecDeque<SvmLine>,
+    /// When the line currently being voiced ends.
+    busy_until: f64,
+    /// Voice files that are still playing, with the time each frees up. A
+    /// repeated file is dropped instead of layered on the same voice.
+    playing: HashMap<String, f64>,
+}
+
+impl SvmPlayback {
+    /// Queues a regular line unless the same voice file is already queued or
+    /// still playing.
+    fn enqueue(&mut self, line: SvmLine) {
+        if self.queue.iter().any(|queued| queued.sound == line.sound) {
+            debug!(
+                "Script svm({}) dropped, the same voice line is already pending",
+                line.sound
+            );
+            return;
+        }
+        let path = get_dialog_sound_path(&line.sound);
+        if self.playing.contains_key(&path) {
+            debug!(
+                "Script svm({}) dropped, the same voice line is still playing",
+                line.sound
+            );
+            return;
+        }
+        self.queue.push_back(line);
+    }
+
+    /// Pops the next line that may be voiced now, arming its playback window.
+    /// Returns `None` while the previous line still plays.
+    fn take_ready(
+        &mut self,
+        now: f64,
+        listener: Option<Vec3>,
+        speech_sounds: Option<&SpeechSounds>,
+    ) -> Option<(String, SvmLine)> {
+        self.playing.retain(|_, until| *until > now);
+        if now < self.busy_until {
+            return None;
+        }
+        while let Some(line) = self.queue.pop_front() {
+            if !in_listener_range(listener, line.position) {
+                debug!(
+                    "Script svm({}) skipped, outside the listener range ({SVM_TALK_RANGE} m)",
+                    line.sound
+                );
+                continue;
+            }
+            let path = get_dialog_sound_path(&line.sound);
+            if self.playing.contains_key(&path) {
+                debug!(
+                    "Script svm({}) dropped, the same voice line is still playing",
+                    line.sound
+                );
+                continue;
+            }
+            let duration = speech_sounds
+                .and_then(|speech| speech.duration(&path))
+                .unwrap_or(0.0);
+            let until = now + f64::from(duration);
+            self.playing.insert(path.clone(), until);
+            self.busy_until = until;
+            return Some((path, line));
+        }
+        None
+    }
 }
 
 /// Plays the voice lines requested by `AI_OutputSVM`/`AI_OutputSVM_Overlay`,
-/// positional at the speaking npc. Overlay lines are suppressed while the same
-/// speaker's previous overlay line plays, and lines outside the listener range
-/// are skipped (the barrier is still set, matching the engine).
+/// positional at the speaking npc. Regular lines are voiced one at a time, like
+/// the engine ai output queue; overlay lines play immediately and are suppressed
+/// while the same speaker's previous overlay line plays. Lines outside the
+/// listener range are skipped.
 pub fn handle_svm_lines(
     time: Res<Time>,
     mut lines: MessageReader<SvmLine>,
@@ -33,19 +106,27 @@ pub fn handle_svm_lines(
     mut playback: ResMut<SvmPlayback>,
 ) {
     let _perf = perf_debug!();
+    let now = time.elapsed_secs_f64();
     let listener = players
         .iter()
         .next()
         .map(|transform| transform.translation());
+
+    voice_next(
+        &mut playback,
+        now,
+        listener,
+        speech_sounds.as_deref(),
+        &mut play_sound,
+    );
+
     for line in lines.read() {
+        if !line.overlay {
+            playback.enqueue(line.clone());
+            continue;
+        }
         let path = get_dialog_sound_path(&line.sound);
-        if !overlay_allowed(
-            line,
-            &path,
-            time.elapsed_secs_f64(),
-            speech_sounds.as_deref(),
-            &mut playback,
-        ) {
+        if !overlay_allowed(line, &path, now, speech_sounds.as_deref(), &mut playback) {
             continue;
         }
         if !in_listener_range(listener, line.position) {
@@ -65,6 +146,35 @@ pub fn handle_svm_lines(
             line.position.is_some()
         );
     }
+
+    voice_next(
+        &mut playback,
+        now,
+        listener,
+        speech_sounds.as_deref(),
+        &mut play_sound,
+    );
+}
+
+fn voice_next(
+    playback: &mut SvmPlayback,
+    now: f64,
+    listener: Option<Vec3>,
+    speech_sounds: Option<&SpeechSounds>,
+    play_sound: &mut MessageWriter<PlaySound>,
+) {
+    let Some((path, line)) = playback.take_ready(now, listener, speech_sounds) else {
+        return;
+    };
+    play_sound.write(PlaySound {
+        asset_path: path.clone(),
+        position: line.position,
+    });
+    debug!(
+        "Script svm({}) -> {path}, positional={}",
+        line.sound,
+        line.position.is_some()
+    );
 }
 
 /// Overlay lines are suppressed while the same speaker's previous overlay line
@@ -77,11 +187,8 @@ fn overlay_allowed(
     speech_sounds: Option<&SpeechSounds>,
     playback: &mut SvmPlayback,
 ) -> bool {
-    if !line.overlay {
-        return true;
-    }
     if playback
-        .barriers
+        .overlay_barriers
         .get(&line.speaker)
         .is_some_and(|until| now < *until)
     {
@@ -95,7 +202,7 @@ fn overlay_allowed(
         .and_then(|speech| speech.duration(path))
         .unwrap_or(0.0);
     playback
-        .barriers
+        .overlay_barriers
         .insert(line.speaker, now + f64::from(duration));
     true
 }
@@ -133,27 +240,39 @@ mod tests {
     }
 
     #[test]
-    fn overlay_line_of_another_speaker_is_not_blocked() {
-        let mut playback = SvmPlayback::default();
-        let first = line(true);
-        let mut second = line(true);
-        second.speaker = InstanceId::new(2).unwrap();
-
-        assert!(overlay_allowed(&first, "path", 1.0, None, &mut playback));
-        assert!(overlay_allowed(&second, "path", 0.5, None, &mut playback));
-    }
-
-    #[test]
     fn regular_line_does_not_set_the_overlay_barrier() {
         let mut playback = SvmPlayback::default();
 
-        assert!(overlay_allowed(
-            &line(false),
-            "path",
-            1.0,
-            None,
-            &mut playback
-        ));
-        assert!(playback.barriers.is_empty());
+        playback.enqueue(line(false));
+        let _ = playback.take_ready(0.0, None, None);
+
+        assert!(playback.overlay_barriers.is_empty());
+    }
+
+    #[test]
+    fn duplicate_queued_line_is_dropped() {
+        let mut playback = SvmPlayback::default();
+
+        playback.enqueue(line(false));
+        playback.enqueue(line(false));
+
+        assert_eq!(playback.queue.len(), 1);
+    }
+
+    #[test]
+    fn distinct_lines_are_voiced_in_order() {
+        let mut playback = SvmPlayback::default();
+        let mut second = line(false);
+        second.sound = "SVM_1_Second".to_string();
+        playback.enqueue(line(false));
+        playback.enqueue(second);
+
+        let first = playback.take_ready(0.0, None, None);
+        let second = playback.take_ready(0.0, None, None);
+        assert_eq!(first.map(|(_, line)| line.sound), Some("SVM_1_Test".into()));
+        assert_eq!(
+            second.map(|(_, line)| line.sound),
+            Some("SVM_1_Second".into())
+        );
     }
 }

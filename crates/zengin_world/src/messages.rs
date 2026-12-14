@@ -272,6 +272,9 @@ pub struct PassivePerception {
 /// Speech line requested by `AI_OutputSVM`/`AI_OutputSVM_Overlay`. `sound` is
 /// the `C_SVM` file name (e.g. `SVM_1_IGetYouStill`) resolved for the speaking
 /// npc voice, `position` is its world position in meters.
+///
+/// Regular lines are voiced one at a time, so a burst of npc reactions does not
+/// talk over itself; overlay lines keep only the per-speaker barrier.
 #[derive(Debug, Clone, Message)]
 pub struct SvmLine {
     pub speaker: InstanceId,
