@@ -1,10 +1,11 @@
 //! Helpers resolving zengin asset paths against the vfs: mesh names, item and
 //! npc model paths and stand animations.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use bevy::log::warn;
 use bevy::prelude::*;
+use zen_kit_rs::model_scripts::ModelScript;
 use zen_kit_rs::vfs::Vfs;
 
 use crate::common::{get_full_texture_path, to_asset_path};
@@ -53,6 +54,43 @@ pub fn animation_file_names(vfs: &ZenginVfs) -> HashSet<String> {
         .into_iter()
         .map(|child| child.name().to_uppercase())
         .collect()
+}
+
+/// Model script animation aliases of the compiled anim archive, keyed by
+/// scheme and alias name (both uppercased), e.g. `SNAPPER` -> `R_ROAM1` ->
+/// `R_HAPPY`. Alias animations have no own `.MAN` file.
+pub fn animation_aliases(vfs: &ZenginVfs) -> HashMap<String, HashMap<String, String>> {
+    let vfs = vfs.0.lock().unwrap();
+    let Some(dir) = vfs.resolve_path("/_WORK/DATA/ANIMS/_COMPILED") else {
+        warn!("Compiled anim archive directory not found, animation aliases cannot be resolved");
+        return HashMap::new();
+    };
+    let mut schemes = HashMap::new();
+    for node in dir.enumerate_children() {
+        let name = node.name();
+        let Some((stem, extension)) = name.rsplit_once('.') else {
+            continue;
+        };
+        if !extension.eq_ignore_ascii_case("MSB") && !extension.eq_ignore_ascii_case("MDS") {
+            continue;
+        }
+        let Some(read) = node.open() else {
+            continue;
+        };
+        let Some(script) = ModelScript::load(&read) else {
+            continue;
+        };
+        let aliases: HashMap<String, String> = script
+            .animation_aliases()
+            .into_iter()
+            .map(|alias| (alias.name().to_uppercase(), alias.alias().to_uppercase()))
+            .filter(|(name, alias)| !name.is_empty() && !alias.is_empty())
+            .collect();
+        if !aliases.is_empty() {
+            schemes.insert(stem.to_uppercase(), aliases);
+        }
+    }
+    schemes
 }
 
 /// Standing body state animation of an animation scheme. Most schemes provide
@@ -202,6 +240,16 @@ mod tests {
             mesh_body_path(&vfs, "Hammel_Body").as_deref(),
             Some("zengin://_WORK/DATA/ANIMS/_COMPILED/HAMMEL_BODY.MDM")
         );
+    }
+
+    #[test]
+    #[ignore = "requires a Gothic 2 install"]
+    fn snapper_roam_animations_are_aliases() {
+        let vfs = ZenginVfs(create_zengin_vfs());
+        let aliases = animation_aliases(&vfs);
+        let snapper = &aliases["SNAPPER"];
+        assert_eq!(snapper.get("R_ROAM1").map(String::as_str), Some("R_HAPPY"));
+        assert_eq!(snapper.get("R_ROAM3").map(String::as_str), Some("R_CLEAN"));
     }
 
     #[test]

@@ -6,7 +6,7 @@ use crate::common::{choose_animation_scheme, get_animation_path};
 use crate::gameplay::objects::NpcModel;
 use crate::instance_index::InstanceIndex;
 use crate::messages::AnimationChange;
-use crate::npc_routines::overlay::{AnimationFiles, NpcOverlay};
+use crate::npc_routines::overlay::{AnimationAliases, AnimationFiles, NpcOverlay};
 use crate::resources::CachedAssetHandles;
 use crate::{AnimationController, AutoAnimSequencer};
 use zengin_protocol::StringCanon;
@@ -20,6 +20,7 @@ pub fn apply_scripted_animations(
     mut changes: MessageReader<AnimationChange>,
     index: Res<InstanceIndex>,
     files: Res<AnimationFiles>,
+    aliases: Res<AnimationAliases>,
     mut handles: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
     mut npcs: Query<(
@@ -43,7 +44,8 @@ pub fn apply_scripted_animations(
                 .as_deref()
                 .unwrap_or(STANDING_ANIMATION);
             let animation = choose_script_animation(&change.animation, stand_animation);
-            let Some(animation) = resolve_script_animation(model, overlay, &files, &animation)
+            let Some(animation) =
+                resolve_script_animation(model, overlay, &files, &aliases, &animation)
             else {
                 // Scripts request animations for every scheme, not all of them
                 // exist in the archive (e.g. `SHADOW-T_PERCEPTION`). The engine
@@ -90,10 +92,16 @@ fn resolve_script_animation(
     model: &NpcModel,
     overlay: Option<&NpcOverlay>,
     files: &AnimationFiles,
+    aliases: &AnimationAliases,
     animation: &str,
 ) -> Option<String> {
     if has_animation(model, overlay, files, animation) {
         return Some(animation.to_string());
+    }
+    if let Some(target) = alias_target(model, overlay, aliases, animation)
+        && has_animation(model, overlay, files, &target)
+    {
+        return Some(target);
     }
     let is_roam = animation
         .get(..6)
@@ -107,9 +115,32 @@ fn resolve_script_animation(
         .map(|name| (*name).to_string())
 }
 
+/// Model script alias target of `animation` in the base or overlay scheme, e.g.
+/// `SNAPPER-R_ROAM1` is an alias of `SNAPPER-R_HAPPY` without its own file.
+fn alias_target(
+    model: &NpcModel,
+    overlay: Option<&NpcOverlay>,
+    aliases: &AnimationAliases,
+    animation: &str,
+) -> Option<String> {
+    let base = model.animation_scheme.as_deref()?;
+    let overlay = overlay.and_then(|overlay| overlay.0.as_deref());
+    let animation = animation.to_uppercase();
+    [Some(base), overlay]
+        .into_iter()
+        .flatten()
+        .find_map(|scheme| {
+            aliases
+                .0
+                .get(&scheme.to_uppercase())?
+                .get(&animation)
+                .cloned()
+        })
+}
+
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    use std::collections::{HashMap, HashSet};
 
     use super::*;
 
@@ -127,7 +158,13 @@ mod tests {
             "WOLF-R_ROAM3.MAN".to_string(),
         ]));
 
-        let resolved = resolve_script_animation(&model(), None, &files, "r_roam1");
+        let resolved = resolve_script_animation(
+            &model(),
+            None,
+            &files,
+            &AnimationAliases::default(),
+            "r_roam1",
+        );
 
         assert_eq!(resolved.as_deref(), Some("R_ROAM2"));
     }
@@ -136,7 +173,13 @@ mod tests {
     fn roam_without_any_variant_is_not_substituted() {
         let files = AnimationFiles(HashSet::from(["WOLF-S_FISTRUN.MAN".to_string()]));
 
-        let resolved = resolve_script_animation(&model(), None, &files, "r_roam3");
+        let resolved = resolve_script_animation(
+            &model(),
+            None,
+            &files,
+            &AnimationAliases::default(),
+            "r_roam3",
+        );
 
         assert_eq!(resolved, None);
     }
@@ -145,8 +188,32 @@ mod tests {
     fn missing_non_roam_animation_is_not_substituted() {
         let files = AnimationFiles(HashSet::from(["WOLF-R_ROAM2.MAN".to_string()]));
 
-        let resolved = resolve_script_animation(&model(), None, &files, "t_perception");
+        let resolved = resolve_script_animation(
+            &model(),
+            None,
+            &files,
+            &AnimationAliases::default(),
+            "t_perception",
+        );
 
         assert_eq!(resolved, None);
+    }
+
+    #[test]
+    fn missing_roam_resolves_a_model_script_alias() {
+        let files = AnimationFiles(HashSet::from(["SNAPPER-R_HAPPY.MAN".to_string()]));
+        let mut aliases = AnimationAliases::default();
+        aliases.0.insert(
+            "SNAPPER".to_string(),
+            HashMap::from([("R_ROAM1".to_string(), "R_HAPPY".to_string())]),
+        );
+        let model = NpcModel {
+            animation_scheme: Some("SNAPPER".to_string()),
+            ..Default::default()
+        };
+
+        let resolved = resolve_script_animation(&model, None, &files, &aliases, "r_roam1");
+
+        assert_eq!(resolved.as_deref(), Some("R_HAPPY"));
     }
 }

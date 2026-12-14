@@ -43,7 +43,7 @@ use weapons::{
 pub use armor::{NpcArmorItem, NpcArmorVisual, NpcBodyMarker};
 pub use health::NpcHealth;
 pub use overlay::overlay_scheme;
-pub use overlay::{AnimationFiles, NpcOverlay, NpcTalentOverlay, talent_overlay};
+pub use overlay::{AnimationAliases, AnimationFiles, NpcOverlay, NpcTalentOverlay, talent_overlay};
 pub use routines::{
     NPC_BODY_Y_OFFSET, NpcLookAt, NpcPath, NpcRoutineSchedule, NpcWalkMode, RoutineEntry,
     WayPoints, has_animation, queue_named_animation, queue_root_motion_animation,
@@ -57,6 +57,7 @@ pub struct NpcRoutinesPlugin;
 impl Plugin for NpcRoutinesPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<AnimationFiles>();
+        app.init_resource::<AnimationAliases>();
         app.add_systems(Startup, overlay::load_animation_files);
         app.init_resource::<NpcRoutineCheckState>();
         app.add_observer(remove_actions_on_marker_removed);

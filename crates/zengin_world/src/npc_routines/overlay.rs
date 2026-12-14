@@ -1,12 +1,12 @@
 //! Overlay animation scheme state of npcs.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use bevy::prelude::*;
 
 use crate::WeaponClass;
 use crate::ZenginVfs;
-use crate::loaders::asset_paths::animation_file_names;
+use crate::loaders::asset_paths::{animation_aliases, animation_file_names};
 
 use dev_util::perf_debug;
 
@@ -36,6 +36,11 @@ impl NpcTalentOverlay {
 /// File names in the compiled anim archive, used to resolve overlay animations.
 #[derive(Resource, Default)]
 pub struct AnimationFiles(pub HashSet<String>);
+
+/// Model script animation aliases per scheme, `None` for animations that only
+/// exist as an alias (e.g. `SNAPPER-R_ROAM1` is `SNAPPER-R_HAPPY`).
+#[derive(Resource, Default)]
+pub struct AnimationAliases(pub HashMap<String, HashMap<String, String>>);
 
 /// Strips a model file extension and uppercases: `Humans_Relaxed.mds` ->
 /// `HUMANS_RELAXED`.
@@ -75,9 +80,14 @@ pub fn talent_overlay(one_hand: i32, two_hand: i32) -> NpcTalentOverlay {
 /// Fills the anim archive inventory from the vfs once. It does not depend on a
 /// loaded world, so scenarios that spawn npcs without one still resolve their
 /// scripted animations.
-pub(crate) fn load_animation_files(vfs: Res<ZenginVfs>, mut files: ResMut<AnimationFiles>) {
+pub(crate) fn load_animation_files(
+    vfs: Res<ZenginVfs>,
+    mut files: ResMut<AnimationFiles>,
+    mut aliases: ResMut<AnimationAliases>,
+) {
     let _perf = perf_debug!();
     files.0 = animation_file_names(&vfs);
+    aliases.0 = animation_aliases(&vfs);
 }
 
 #[cfg(test)]
