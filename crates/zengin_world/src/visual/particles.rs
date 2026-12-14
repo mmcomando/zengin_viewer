@@ -28,6 +28,10 @@ use dev_util::{perf_debug, warn_unimplemented};
 /// brightness (`linear = v^1.0`).
 const PARTICLE_TEXTURE_GAMMA: f32 = 1.0;
 
+/// Debug A/B switch: when set, no particle emitter entities are created, so a
+/// render-side cost can be ruled out.
+const DISABLE_PARTICLES: bool = false;
+
 pub struct ParticlesPlugin;
 
 impl Plugin for ParticlesPlugin {
@@ -39,15 +43,48 @@ impl Plugin for ParticlesPlugin {
         if !renderless {
             app.add_plugins(HanabiPlugin);
         }
+        app.init_resource::<ParticleOptions>();
         app.init_resource::<ParticleDefinitions>();
         app.init_resource::<ParticleEffectCache>();
         app.add_systems(Startup, load_particle_definitions);
+        app.add_systems(Update, apply_particle_options);
         app.add_systems(
             Update,
             update_pfx_controllers
                 .run_if(in_state(AppState::InGame))
                 .run_if(resource_exists::<ParticleDefinitions>),
         );
+    }
+}
+
+/// Debug switch controlling whether particle effects simulate and render.
+#[derive(Resource, Debug, Clone, Copy)]
+pub struct ParticleOptions {
+    pub enabled: bool,
+}
+
+impl Default for ParticleOptions {
+    fn default() -> Self {
+        Self { enabled: true }
+    }
+}
+
+/// Hides every emitter when particles are disabled. Hanabi skips hidden effects
+/// with its default `WhenVisible` simulation condition, so this stops both the
+/// GPU simulation and the draw while keeping the entities for a later toggle.
+fn apply_particle_options(
+    options: Res<ParticleOptions>,
+    mut visuals: Query<&mut Visibility, Or<(With<ParticleEffect>, With<PfxController>)>>,
+) {
+    let target = if options.enabled {
+        Visibility::Inherited
+    } else {
+        Visibility::Hidden
+    };
+    for mut visibility in &mut visuals {
+        if *visibility != target {
+            *visibility = target;
+        }
     }
 }
 
@@ -436,78 +473,89 @@ fn color(channels: zen_kit_rs::misc::Vec3, alpha: f32) -> Vec4 {
     )
 }
 
-fn spawn_effect(commands: &mut Commands, effect: &CachedEffect, transform: Transform) {
+fn spawn_effect(
+    commands: &mut Commands,
+    effect: &CachedEffect,
+    transform: Transform,
+    parent: Option<Entity>,
+) -> Option<Entity> {
+    if DISABLE_PARTICLES {
+        return None;
+    }
+    let transform = if parent.is_some() {
+        Transform::default()
+    } else {
+        transform
+    };
     let mut entity = commands.spawn((
         WorldEntityMarker,
         ParticleEffect::new(effect.handle.clone()),
         Visibility::default(),
         transform,
     ));
+    if let Some(parent) = parent {
+        entity.insert(ChildOf(parent));
+    }
     if !effect.images.is_empty() {
         entity.insert(EffectMaterial {
             images: effect.images.clone(),
         });
     }
+    Some(entity.id())
 }
 
-/// Spawns the world's static `zCParticleFX` emitters.
-pub(crate) fn spawn_particle_effects(
+/// Spawns one static `zCParticleFX` emitter; `None` when its effect is unknown.
+pub(crate) fn spawn_particle_effect_visual(
     commands: &mut Commands,
     asset_server: &AssetServer,
     vfs: &ZenginVfs,
     definitions: &ParticleDefinitions,
     cache: &mut ParticleEffectCache,
     effects: &mut Assets<EffectAsset>,
-    spawns: &[crate::common::ParticleEffectSpawn],
-) {
-    for spawn in spawns {
-        let Some(effect) =
-            cache.get_or_build(&spawn.effect, definitions, asset_server, vfs, effects)
-        else {
-            warn!("Particle effect({}) not found", spawn.effect);
-            continue;
-        };
-        let transform = Transform::from_translation(spawn.position).with_rotation(spawn.rotation);
-        spawn_effect(commands, &effect, transform);
-    }
+    spawn: &crate::common::ParticleEffectSpawn,
+) -> Option<Entity> {
+    let Some(effect) = cache.get_or_build(&spawn.effect, definitions, asset_server, vfs, effects)
+    else {
+        warn!("Particle effect({}) not found", spawn.effect);
+        return None;
+    };
+    let transform = Transform::from_translation(spawn.position).with_rotation(spawn.rotation);
+    spawn_effect(commands, &effect, transform, None)
 }
 
-/// Spawns the `zCPFXController` vobs. The controller's visual effect runs
-/// constantly, its named effect is toggled by triggers at runtime.
-pub(crate) fn spawn_pfx_controllers(
+/// Spawns a `zCPFXController` and its always-on visual effect as its child.
+/// The named trigger effect is toggled by triggers at runtime.
+pub(crate) fn spawn_pfx_controller(
     commands: &mut Commands,
     asset_server: &AssetServer,
     vfs: &ZenginVfs,
     definitions: &ParticleDefinitions,
     cache: &mut ParticleEffectCache,
     effects: &mut Assets<EffectAsset>,
-    spawns: Vec<PfxControllerSpawn>,
-) {
-    for spawn in spawns {
-        let trigger = build_controller_effect(
-            &spawn.effect,
-            definitions,
-            asset_server,
-            vfs,
-            cache,
-            effects,
-        );
-        let visual = build_controller_effect(
-            &spawn.visual,
-            definitions,
-            asset_server,
-            vfs,
-            cache,
-            effects,
-        );
-        let transform = Transform::from_translation(spawn.position).with_rotation(spawn.rotation);
-        if let Some(visual) = &visual {
-            spawn_effect(commands, visual, transform);
-        }
-        commands.spawn((
+    spawn: &PfxControllerSpawn,
+) -> Entity {
+    let trigger = build_controller_effect(
+        &spawn.effect,
+        definitions,
+        asset_server,
+        vfs,
+        cache,
+        effects,
+    );
+    let visual = build_controller_effect(
+        &spawn.visual,
+        definitions,
+        asset_server,
+        vfs,
+        cache,
+        effects,
+    );
+    let transform = Transform::from_translation(spawn.position).with_rotation(spawn.rotation);
+    let controller = commands
+        .spawn((
             WorldEntityMarker,
             PfxController {
-                name: spawn.name,
+                name: spawn.name.clone(),
                 effect: trigger,
                 running: spawn.initially_running,
                 kill_when_done: spawn.kill_when_done,
@@ -516,8 +564,12 @@ pub(crate) fn spawn_pfx_controllers(
             },
             Visibility::default(),
             transform,
-        ));
+        ))
+        .id();
+    if let Some(visual) = &visual {
+        spawn_effect(commands, visual, transform, Some(controller));
     }
+    controller
 }
 
 /// Builds one controller effect; an absent name (e.g. the `.PFX` placeholder
@@ -552,6 +604,9 @@ pub(crate) struct PfxController {
 
 /// Spawns one named particle effect at `transform`.
 pub fn spawn_particle_effect(world: &mut World, name: &str, transform: Transform) {
+    if DISABLE_PARTICLES {
+        return;
+    }
     let Some(mut cache) = world.remove_resource::<ParticleEffectCache>() else {
         return;
     };
@@ -598,7 +653,7 @@ fn update_pfx_controllers(
     mut triggers: MessageReader<VobTrigger>,
     mut untriggers: MessageReader<VobUntrigger>,
     mut commands: Commands,
-    mut controllers: Query<(&mut PfxController, &Transform)>,
+    mut controllers: Query<(Entity, &mut PfxController)>,
 ) {
     let _perf = perf_debug!();
     let mut started = Vec::new();
@@ -611,7 +666,7 @@ fn update_pfx_controllers(
     }
     let dt = time.delta_secs();
 
-    for (mut controller, transform) in &mut controllers {
+    for (controller_entity, mut controller) in &mut controllers {
         let name = controller.name.to_ascii_lowercase();
         if started.contains(&name)
             && let Some(lifetime) = controller.effect.as_ref().map(|effect| effect.lifetime)
@@ -627,11 +682,15 @@ fn update_pfx_controllers(
             && let Some(effect) = &controller.effect
         {
             if controller.active.is_none() {
+                if DISABLE_PARTICLES {
+                    continue;
+                }
                 let mut entity = commands.spawn((
                     WorldEntityMarker,
                     ParticleEffect::new(effect.handle.clone()),
                     Visibility::default(),
-                    *transform,
+                    Transform::default(),
+                    ChildOf(controller_entity),
                 ));
                 if !effect.images.is_empty() {
                     entity.insert(EffectMaterial {

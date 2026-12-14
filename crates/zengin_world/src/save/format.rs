@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::gameplay::game_time::GameTime;
 use crate::{GameChest, GameItem, GameNpc, MobBase, NpcOverlay, PlayerCharacter, StaticMesh};
-use crate::{InstanceId, ItemSymbolId};
+use crate::{InstanceId, ItemSymbolId, WorldVisualId};
 
 pub use dev_util::time_format::{
     format_game_time, format_play_time, format_unix_utc, format_unix_utc_minutes,
@@ -125,6 +125,9 @@ pub struct SavedObject {
     pub static_object: Option<SavedStatic>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chest: Option<SavedChest>,
+    /// Runtime-only world-visual template id, never written to a save file.
+    #[serde(skip)]
+    pub visual_id: Option<WorldVisualId>,
 }
 
 impl SavedObject {
@@ -153,6 +156,7 @@ impl SavedObject {
         chest: Option<&GameChest>,
         base: Option<&MobBase>,
         static_mesh: Option<&StaticMesh>,
+        visual_id: Option<WorldVisualId>,
     ) -> Option<Self> {
         let mut builder = SavedObjectBuilder::new(*transform);
         if player.is_some() {
@@ -180,8 +184,11 @@ impl SavedObject {
                 cracked: chest.cracked,
             });
         }
+        if let Some(visual_id) = visual_id {
+            builder = builder.visual_id(visual_id);
+        }
         let object = builder.build();
-        (!object.is_empty()).then_some(object)
+        (!object.is_empty() || object.visual_id.is_some()).then_some(object)
     }
 }
 
@@ -204,6 +211,7 @@ impl SavedObjectBuilder {
                 mob_base: None,
                 static_object: None,
                 chest: None,
+                visual_id: None,
             },
         }
     }
@@ -245,6 +253,11 @@ impl SavedObjectBuilder {
 
     pub fn chest(mut self, chest: SavedChest) -> Self {
         self.object.chest = Some(chest);
+        self
+    }
+
+    pub fn visual_id(mut self, id: WorldVisualId) -> Self {
+        self.object.visual_id = Some(id);
         self
     }
 
@@ -501,6 +514,7 @@ mod tests {
             Some(&chest),
             Some(&base),
             None,
+            None,
         )
         .expect("chest object");
 
@@ -521,6 +535,7 @@ mod tests {
             None,
             None,
             Some(&base),
+            None,
             None,
         )
         .expect("mob base object");
@@ -546,6 +561,7 @@ mod tests {
             None,
             Some(&base),
             Some(&static_mesh),
+            None,
         )
         .expect("static object");
 
@@ -561,6 +577,7 @@ mod tests {
             None,
             None,
             Some(&overlay),
+            None,
             None,
             None,
             None,

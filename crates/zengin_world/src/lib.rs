@@ -191,13 +191,13 @@ pub use crate::sim_port::{
     MobUseRequest, NpcPortEvent, SimPort, SimRequest, sim_port_channel, sim_port_ready,
 };
 pub use crate::statistics::StatisticsZengin;
-pub use crate::visual::particles::spawn_particle_effect;
+pub use crate::visual::particles::{ParticleOptions, spawn_particle_effect};
 pub use crate::waypoint_graph::WaypointGraph;
 pub use crate::waypoint_graph::add_waypoint;
 pub use crate::world_entity::{
     DecalMarker, DisplayName, GameChest, GameItem, GameMob, GameNpc, PlayerCharacter,
     ResidencyBoost, ResidencyManagedMarker, ResidencyMovingMarker, StaticMesh, WorldEntityMarker,
-    WorldMesh,
+    WorldMesh, WorldVisualId,
 };
 pub use crate::world_plugin::{
     RestartWorld, START_WORLD, request_initial_world, request_player_spawn, request_world_spawn,
@@ -298,6 +298,7 @@ impl Plugin for ZenginWorldPlugin {
         app.add_plugins(crate::mobs::MobsPlugin);
         app.add_plugins(crate::movers::MoversPlugin);
         app.add_plugins(crate::visual::particles::ParticlesPlugin);
+        app.add_plugins(crate::world_spawn::WorldVisualPlugin);
         app.add_plugins(crate::areas::VolumeAreasPlugin);
         app.add_plugins(crate::change_level::ChangeLevelPlugin);
         app.add_plugins(crate::npc_routines::NpcRoutinesPlugin);

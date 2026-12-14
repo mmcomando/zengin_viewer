@@ -9,6 +9,7 @@ use zengin_world::PlayerCharacter;
 use zengin_world::SavedObject;
 use zengin_world::StaticMesh;
 use zengin_world::WorldEntityMarker;
+use zengin_world::WorldVisualId;
 use zengin_world::{
     GameChest, GameItem, GameNpc, MobBase, NpcOverlay, SpawnFromSavedObject, WorldSpawnMessages,
 };
@@ -125,11 +126,12 @@ fn collect_saved_objects(world: &mut World) -> Vec<SavedObject> {
         Option<&GameChest>,
         Option<&MobBase>,
         Option<&StaticMesh>,
+        Option<&WorldVisualId>,
     )>();
     query
         .iter(world)
         .filter_map(
-            |(transform, player, npc, overlay, item, chest, base, static_mesh)| {
+            |(transform, player, npc, overlay, item, chest, base, static_mesh, visual_id)| {
                 SavedObject::from_components(
                     transform,
                     player,
@@ -139,6 +141,7 @@ fn collect_saved_objects(world: &mut World) -> Vec<SavedObject> {
                     chest,
                     base,
                     static_mesh,
+                    visual_id.copied(),
                 )
             },
         )

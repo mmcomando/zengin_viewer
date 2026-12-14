@@ -1,4 +1,5 @@
 use bevy::prelude::*;
+use bevy_hanabi::{EffectSpawner, ParticleEffect};
 
 use crate::GameNpc;
 use crate::resources::ZenGinModelComponent;
@@ -16,6 +17,7 @@ impl Plugin for StatisticsZenginPlugin {
             zengin_model_added.run_if(on_message::<RefreshStatistics>),
         );
         app.add_systems(Update, npc_added.run_if(on_message::<RefreshStatistics>));
+        app.add_systems(Update, particle_statistics);
     }
 }
 
@@ -25,6 +27,10 @@ pub struct StatisticsZengin {
     pub zengin_models_visible: i64,
     pub npcs: i64,
     pub npcs_visible: i64,
+    pub particle_emitters: i64,
+    pub particle_emitters_visible: i64,
+    pub particle_emitters_running: i64,
+    pub particles_spawned_per_frame: i64,
 }
 
 fn zengin_model_added(
@@ -47,5 +53,28 @@ fn npc_added(mut statistics: ResMut<StatisticsZengin>, query: Query<&Visibility,
     for visibility in &query {
         statistics.npcs += 1;
         statistics.npcs_visible += i64::from(*visibility != Visibility::Hidden);
+    }
+}
+
+/// Recounts the particle emitters every frame, since emission is transient.
+fn particle_statistics(
+    mut statistics: ResMut<StatisticsZengin>,
+    query: Query<(&Visibility, Option<&EffectSpawner>), With<ParticleEffect>>,
+) {
+    let _perf = perf_debug!();
+    statistics.particle_emitters = 0;
+    statistics.particle_emitters_visible = 0;
+    statistics.particle_emitters_running = 0;
+    statistics.particles_spawned_per_frame = 0;
+    for (visibility, spawner) in &query {
+        statistics.particle_emitters += 1;
+        statistics.particle_emitters_visible += i64::from(*visibility != Visibility::Hidden);
+        let Some(spawner) = spawner else {
+            continue;
+        };
+        if spawner.active && !spawner.has_completed() {
+            statistics.particle_emitters_running += 1;
+        }
+        statistics.particles_spawned_per_frame += i64::from(spawner.spawn_count);
     }
 }

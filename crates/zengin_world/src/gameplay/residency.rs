@@ -20,7 +20,7 @@ use crate::save::format::SavedObject;
 use crate::world_spawn::SpawnFromSavedObject;
 use crate::{
     GameChest, GameItem, GameNpc, MobBase, NpcCorpseMarker, NpcOverlay, PlayerCharacter,
-    ResidencyBoost, ResidencyManagedMarker, ResidencyMovingMarker, StaticMesh,
+    ResidencyBoost, ResidencyManagedMarker, ResidencyMovingMarker, StaticMesh, WorldVisualId,
 };
 
 pub(crate) struct ResidencyPlugin;
@@ -273,6 +273,7 @@ fn apply_residency_requests(
         Option<&GameChest>,
         Option<&MobBase>,
         Option<&StaticMesh>,
+        Option<&WorldVisualId>,
     )>,
 ) {
     let _perf = dev_util::perf_debug!();
@@ -294,7 +295,7 @@ fn apply_residency_requests(
                     cache.0.remove(&handle);
                     continue;
                 };
-                let Ok((transform, player, npc, overlay, item, chest, base, static_mesh)) =
+                let Ok((transform, player, npc, overlay, item, chest, base, static_mesh, visual)) =
                     saveable.get(entity)
                 else {
                     manager.remove(handle);
@@ -315,6 +316,7 @@ fn apply_residency_requests(
                     chest,
                     base,
                     static_mesh,
+                    visual.copied(),
                 ) else {
                     warn!("Residency despawn found no saveable components");
                     manager.remove(handle);

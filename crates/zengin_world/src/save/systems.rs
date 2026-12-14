@@ -9,6 +9,7 @@ use zengin_protocol::{SimControl, SimEffect};
 
 use crate::PlayerCharacter;
 use crate::StaticMesh;
+use crate::WorldVisualId;
 use crate::gameplay::game_time::{GameTime, PlayTime};
 use crate::gameplay::residency::ResidencyCache;
 use crate::gui::GameLogEntry;
@@ -122,6 +123,7 @@ fn quick_save(
         Option<&GameChest>,
         Option<&MobBase>,
         Option<&StaticMesh>,
+        Option<&WorldVisualId>,
     )>,
     connection: Res<SimConnection>,
     mut pending: ResMut<PendingSave>,
@@ -146,7 +148,7 @@ fn quick_save(
     let mut objects: Vec<SavedObject> = entities
         .iter()
         .filter_map(
-            |(transform, player, npc, overlay, item, chest, base, static_mesh)| {
+            |(transform, player, npc, overlay, item, chest, base, static_mesh, visual_id)| {
                 SavedObject::from_components(
                     transform,
                     player,
@@ -156,12 +158,15 @@ fn quick_save(
                     chest,
                     base,
                     static_mesh,
+                    visual_id.copied(),
                 )
             },
         )
+        // World visuals exist only at runtime and are rebuilt from the world.
+        .filter(|object| !object.is_empty())
         .collect();
     if let Some(cache) = &residency_cache {
-        objects.extend(cache.objects().cloned());
+        objects.extend(cache.objects().filter(|object| !object.is_empty()).cloned());
     }
     if !objects.iter().any(|object| object.player.is_some()) {
         error!("Save requested without a player entity");

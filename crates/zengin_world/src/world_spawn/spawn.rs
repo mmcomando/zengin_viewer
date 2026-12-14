@@ -1,13 +1,11 @@
 use super::*;
 
 use bevy::render::render_resource::Face;
-use bevy_hanabi::EffectAsset;
 use dev_util::{ResidencyHandle, ResidencyManager, RoughPositionXZ, StreamingProxy, test_log};
 use zengin_protocol::{SimControl, SimEffect};
 
 use crate::gameplay::residency::ResidencyCache;
 use crate::sim_bridge::{SimConnection, SimEffects};
-use crate::visual::particles::{ParticleDefinitions, ParticleEffectCache};
 
 use crate::{
     ResidencyBoost, ResidencyManagedMarker, ResidencyMovingMarker,
@@ -302,11 +300,8 @@ pub(crate) fn apply_world_loaded(
     spawns: Res<WorldSpawnMessages>,
     mut residency: ResMut<ResidencyManager>,
     mut cache: ResMut<ResidencyCache>,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    particle_definitions: Option<Res<ParticleDefinitions>>,
-    mut particle_cache: Option<ResMut<ParticleEffectCache>>,
-    mut effect_assets: Option<ResMut<Assets<EffectAsset>>>,
+    mut visuals: WorldVisualSpawner,
+    mut visual_templates: ResMut<WorldVisualTemplates>,
     mut pending_load: ResMut<PendingWorldLoad>,
 ) {
     for effect in effects.read().flat_map(|batch| batch.0.iter()) {
@@ -363,37 +358,23 @@ pub(crate) fn apply_world_loaded(
         commands.insert_resource(music_zones);
         crate::areas::spawn_triggers(&mut commands, area_triggers);
         crate::audio::spawn_ambient_sounds(&mut commands, ambient_sounds);
-        spawn_decals(
-            &mut commands,
-            &mut meshes,
-            &mut materials,
-            &asset_server,
-            &vfs,
-            decals,
-        );
-        if let (Some(definitions), Some(cache), Some(effect_assets)) = (
-            particle_definitions.as_deref(),
-            particle_cache.as_deref_mut(),
-            effect_assets.as_deref_mut(),
-        ) {
-            crate::visual::particles::spawn_particle_effects(
-                &mut commands,
-                &asset_server,
-                &vfs,
-                definitions,
-                cache,
-                effect_assets,
-                &particle_effects,
-            );
-            crate::visual::particles::spawn_pfx_controllers(
-                &mut commands,
-                &asset_server,
-                &vfs,
-                definitions,
-                cache,
-                effect_assets,
-                pfx_controllers,
-            );
+        for decal in decals {
+            let id = visual_templates.add(WorldVisual::Decal(decal));
+            if let Some(visual) = visual_templates.get(id) {
+                visuals.spawn(&mut commands, &asset_server, &vfs, visual, id, None);
+            }
+        }
+        for spawn in particle_effects {
+            let id = visual_templates.add(WorldVisual::ParticleEffect(spawn));
+            if let Some(visual) = visual_templates.get(id) {
+                visuals.spawn(&mut commands, &asset_server, &vfs, visual, id, None);
+            }
+        }
+        for spawn in pfx_controllers {
+            let id = visual_templates.add(WorldVisual::PfxController(spawn));
+            if let Some(visual) = visual_templates.get(id) {
+                visuals.spawn(&mut commands, &asset_server, &vfs, visual, id, None);
+            }
         }
         for (order, zone) in fog_zones.into_iter().enumerate() {
             commands.spawn((
@@ -499,38 +480,53 @@ pub(crate) fn apply_world_loaded(
 
 /// Loads only the spawn prototypes of `world`, without spawning its entities or
 /// touching the scenario waypoints/spots.
-fn spawn_decals(
+/// Spawns one `zCDecal` quad; `None` when its texture is missing.
+pub(crate) fn spawn_decal(
     commands: &mut Commands,
     meshes: &mut Assets<Mesh>,
     materials: &mut Assets<StandardMaterial>,
+    visual_assets: &mut WorldVisualAssets,
     asset_server: &AssetServer,
     vfs: &ZenginVfs,
-    decals: Vec<crate::common::Decal>,
-) {
-    for decal in decals {
-        let Some(texture) = crate::resolve_texture_asset(vfs, &decal.texture) else {
-            warn!("Decal texture({}) not found", decal.texture);
-            continue;
-        };
-        let material = materials.add(decal_material(
-            asset_server.load(texture),
-            decal.alpha,
-            decal.alpha_func,
-            decal.two_sided,
-        ));
-        let mesh = meshes.add(Rectangle::new(decal.dimension.x, decal.dimension.y));
-        // Nudge the quad off the world surface along its normal to avoid
-        // z-fighting.
-        let normal = decal.rotation * Vec3::Z;
-        commands.spawn((
-            crate::DecalMarker,
-            Mesh3d(mesh),
-            MeshMaterial3d(material),
-            Visibility::default(),
-            Transform::from_translation(decal.position + normal * 0.01)
-                .with_rotation(decal.rotation),
-        ));
-    }
+    decal: &crate::common::Decal,
+) -> Option<Entity> {
+    let Some(texture) = crate::resolve_texture_asset(vfs, &decal.texture) else {
+        warn!("Decal texture({}) not found", decal.texture);
+        return None;
+    };
+    let material = visual_assets.decal_material(
+        materials,
+        DecalMaterialKey {
+            texture: texture.clone(),
+            alpha_bits: decal.alpha.to_bits(),
+            alpha_func: decal.alpha_func,
+            two_sided: decal.two_sided,
+        },
+        || {
+            decal_material(
+                asset_server.load(texture),
+                decal.alpha,
+                decal.alpha_func,
+                decal.two_sided,
+            )
+        },
+    );
+    let mesh = visual_assets.decal_mesh(meshes, decal.dimension);
+    // Nudge the quad off the world surface along its normal to avoid
+    // z-fighting.
+    let normal = decal.rotation * Vec3::Z;
+    Some(
+        commands
+            .spawn((
+                crate::DecalMarker,
+                Mesh3d(mesh),
+                MeshMaterial3d(material),
+                Visibility::default(),
+                Transform::from_translation(decal.position + normal * 0.01)
+                    .with_rotation(decal.rotation),
+            ))
+            .id(),
+    )
 }
 
 /// Builds the material for a decal quad.
@@ -732,12 +728,32 @@ pub(crate) fn spawn_from_saved_objects(
     spots: Res<Spots>,
     prototypes: Res<VobPrototypes>,
     spawns: Res<WorldSpawnMessages>,
+    templates: Res<WorldVisualTemplates>,
+    mut visuals: WorldVisualSpawner,
+    asset_server: Res<AssetServer>,
+    vfs: Res<ZenginVfs>,
+    mut commands: Commands,
     mut spawn_npc: MessageWriter<SpawnNpc>,
     mut player_spawn: MessageWriter<SpawnPlayer>,
 ) {
     let _perf = perf_debug!();
     for request in requests.read() {
         let object = &request.object;
+        if let Some(id) = object.visual_id {
+            let Some(visual) = templates.get(id) else {
+                warn!("No world visual template for id {}", id.0);
+                continue;
+            };
+            visuals.spawn(
+                &mut commands,
+                &asset_server,
+                &vfs,
+                visual,
+                id,
+                request.residency,
+            );
+            continue;
+        }
         if object.player.is_some() {
             let Some(transform) = saved_object_transform(object, &way_points, &spots) else {
                 continue;

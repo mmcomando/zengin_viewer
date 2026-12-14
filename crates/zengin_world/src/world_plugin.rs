@@ -318,6 +318,9 @@ pub fn reset_world_state(world: &mut World, reset_script: bool) {
     if let Some(mut cache) = world.get_resource_mut::<ResidencyCache>() {
         cache.0.clear();
     }
+    if let Some(mut cache) = world.get_resource_mut::<crate::world_spawn::WorldVisualTemplates>() {
+        cache.clear();
+    }
     if let Some(mut handles) = world.get_resource_mut::<EntityResidencyHandles>() {
         handles.0.clear();
     }

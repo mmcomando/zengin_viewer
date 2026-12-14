@@ -58,6 +58,12 @@ use zengin_protocol::StringCanon;
 
 mod spawn;
 mod systems;
+mod world_visual;
+
+pub(crate) use world_visual::{
+    DecalMaterialKey, WorldVisual, WorldVisualAssets, WorldVisualPlugin, WorldVisualSpawner,
+    WorldVisualTemplates,
+};
 
 pub(crate) use spawn::SpawnPlayer;
 pub use spawn::{

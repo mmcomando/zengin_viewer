@@ -9,7 +9,9 @@ use crate::gui_debug::toggle_visibility::{OptionsChanged, ShowOptions};
 use dev_util::statistics::{RefreshStatistics, Statistics};
 use zengin_world::AppState;
 use zengin_world::GameTime;
-use zengin_world::{NpcAutoTalkOptions, RestartWorld, SimConnection, StatisticsZengin};
+use zengin_world::{
+    NpcAutoTalkOptions, ParticleOptions, RestartWorld, SimConnection, StatisticsZengin,
+};
 use zengin_world::{QuickLoad, QuickSave};
 
 mod sections;
@@ -25,6 +27,7 @@ use zengin_world::TeleportToLocation;
 pub(crate) struct InfoParams<'w, 's> {
     game_time: ResMut<'w, GameTime>,
     auto_talk_options: ResMut<'w, NpcAutoTalkOptions>,
+    particle_options: ResMut<'w, ParticleOptions>,
     render_options: ResMut<'w, RenderOptions>,
     statistics: Res<'w, Statistics>,
     statistics_zengin: Res<'w, StatisticsZengin>,
@@ -60,7 +63,8 @@ pub(crate) fn info_tab_ui(ui: &mut Ui, info: &mut InfoParams) {
                 &info.statistics_zengin,
                 &mut info.refresh_statistics,
             );
-            options_changed |= visibility_section(ui, &mut info.show_options);
+            options_changed |=
+                visibility_section(ui, &mut info.show_options, &mut info.particle_options);
             gizmos_section(ui, &mut info.gizmos_options);
             debug_npc_section(ui, &mut info.debug_npc, &mut info.debug_npc_text);
             spawn_section(ui, &info.connection, &info.camera);
@@ -95,6 +99,13 @@ pub(super) fn add_visible_elements(ui: &mut Ui, label: &str, value_all: i64, val
     ui.label(label);
     ui.add_enabled(false, egui::DragValue::new(&mut value_visible_mut));
     ui.add_enabled(false, egui::DragValue::new(&mut value_all_mut));
+    ui.end_row();
+}
+
+pub(super) fn add_value(ui: &mut Ui, label: &str, value: i64) {
+    let mut value_mut = value;
+    ui.label(label);
+    ui.add_enabled(false, egui::DragValue::new(&mut value_mut));
     ui.end_row();
 }
 

@@ -8,12 +8,12 @@ use crate::gui_debug::toggle_visibility::ShowOptions;
 use dev_util::statistics::{RefreshStatistics, Statistics};
 use zengin_protocol::SimControl;
 use zengin_world::{
-    AppState, GameTime, NpcAutoTalkOptions, RestartWorld, SimConnection, StatisticsZengin,
-    TELEPORT_LOCATIONS, TeleportToLocation,
+    AppState, GameTime, NpcAutoTalkOptions, ParticleOptions, RestartWorld, SimConnection,
+    StatisticsZengin, TELEPORT_LOCATIONS, TeleportToLocation,
 };
 use zengin_world::{QuickLoad, QuickSave};
 
-use super::{add_checkbox, add_visible_elements, clock_string, parse_clock_string};
+use super::{add_checkbox, add_value, add_visible_elements, clock_string, parse_clock_string};
 
 /// Info grid with game time and render options.
 ///
@@ -87,6 +87,22 @@ pub(super) fn statistics_section(
                         statistics_zengin.npcs,
                         statistics_zengin.npcs_visible,
                     );
+                    add_visible_elements(
+                        ui,
+                        "Particle Emitters",
+                        statistics_zengin.particle_emitters,
+                        statistics_zengin.particle_emitters_visible,
+                    );
+                    add_value(
+                        ui,
+                        "Particle Emitters Running",
+                        statistics_zengin.particle_emitters_running,
+                    );
+                    add_value(
+                        ui,
+                        "Particles Spawned/Frame",
+                        statistics_zengin.particles_spawned_per_frame,
+                    );
 
                     ui.label("Refresh");
                     if ui.button("Refresh").clicked() {
@@ -100,7 +116,11 @@ pub(super) fn statistics_section(
 /// Visibility toggles for world entities, collapsed by default.
 ///
 /// Returns `true` when any toggle changed.
-pub(super) fn visibility_section(ui: &mut Ui, options: &mut ShowOptions) -> bool {
+pub(super) fn visibility_section(
+    ui: &mut Ui,
+    options: &mut ShowOptions,
+    particle_options: &mut ParticleOptions,
+) -> bool {
     let mut changed = false;
     egui::CollapsingHeader::new("Visibility")
         .default_open(false)
@@ -120,6 +140,7 @@ pub(super) fn visibility_section(ui: &mut Ui, options: &mut ShowOptions) -> bool
                     add_checkbox(ui, "Mobs", &mut options.show_mobs, &mut changed);
                     add_checkbox(ui, "Items", &mut options.show_items, &mut changed);
                     add_checkbox(ui, "Decals", &mut options.show_decals, &mut changed);
+                    add_checkbox(ui, "Particles", &mut particle_options.enabled, &mut false);
                 });
         });
     changed

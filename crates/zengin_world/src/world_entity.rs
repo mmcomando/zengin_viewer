@@ -42,10 +42,16 @@ pub struct WorldMesh {}
 #[require(WorldEntityMarker)]
 pub struct StaticMesh;
 
-/// A static `zCDecal` quad.
+/// Static `zCDecal` quad.
 #[derive(Component, Default)]
 #[require(WorldEntityMarker)]
 pub struct DecalMarker;
+
+/// Runtime id of the world-visual template used to respawn a despawned decal or
+/// particle emitter. Resolved against the current world's template list and
+/// never serialized.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct WorldVisualId(pub(crate) u32);
 
 /// The player entity.
 #[derive(Default, Component)]
