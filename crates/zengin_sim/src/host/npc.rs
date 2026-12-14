@@ -514,7 +514,22 @@ impl mmcomando::zengine_scripts::npc_scripts::Host for ImportCallState {
     }
     fake_impl!(npc_getnextwp(_0) -> i32);
     fake_impl!(npc_iswayblocked(_0) -> i32);
-    fake_impl!(npc_getreadiedweapon(_0) -> i32);
+    /// Instance symbol of the weapon currently readied (drawn), `0` when the
+    /// npc has no weapon drawn (sheathed or fists).
+    fn npc_getreadiedweapon(&mut self, npc: i32) -> i32 {
+        let Some(npc) = self.symbol_table.instance(npc) else {
+            return 0;
+        };
+        let Some(state) = self.npc_state(npc) else {
+            return 0;
+        };
+        let readied = match state.equipment.weapon_mode {
+            Some(WeaponMode::Melee) => state.equipment.melee,
+            Some(WeaponMode::Ranged) => state.equipment.ranged,
+            Some(WeaponMode::Fists) | None => None,
+        };
+        readied.map_or(0, |item| item.value())
+    }
     fake_impl!(npc_getequippedmeleeweapon(_0) -> i32);
     /// Instance symbol of the equipped ranged weapon, `0` when the npc has
     /// none.
