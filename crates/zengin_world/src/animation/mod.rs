@@ -24,12 +24,13 @@ use locomotion::{compute_animations, update_animations};
 
 pub use animation_graph::{AnimationGraph, AnimationIndex};
 pub use animation_triggers::{
-    AnimationTriggers, AnimationTriggersPlugin, animation_name_from_path, play_animation_sounds,
+    AnimationTriggers, AnimationTriggersPlugin, animation_ident_from_path,
+    animation_name_from_path, play_animation_sounds,
 };
 pub(crate) use auto_anim_sequencer::move_back_candidates;
 pub use auto_anim_sequencer::{
     AutoAnimSequencer, AutoAnimSequencerSet, DesiredAnimation, MeleeAttackKind,
-    SetDesiredAnimation, is_melee_attack_animation, is_move_back_animation,
+    SetDesiredAnimation, is_melee_attack_animation, is_move_back_animation, is_parade_animation,
 };
 pub use components::{
     AnimatedJoint, AnimationEnds, AnimationGroundSound, AnimationSound, AnimationState,

@@ -60,6 +60,14 @@ impl AnimationTriggers {
             .or_else(|| self.timelines.get(HUMANS_SCHEME)?.get(animation))
     }
 
+    /// Whether the attack animation still has an impact frame ahead of
+    /// `progress`; this is the enemy's wind-up window.
+    pub fn is_prehit(&self, scheme: &str, animation: &str, progress: f32) -> bool {
+        self.triggers(scheme, animation).iter().any(|trigger| {
+            trigger.name.starts_with("OPTIMAL_FRAME") && trigger.frame as f32 > progress
+        })
+    }
+
     /// Item slot events (`ITEM_CREATE`, `ITEM_INSERT`, ...) of an animation.
     pub fn item_events(&self, animation: &str) -> &[AnimationItemEventDef] {
         self.items

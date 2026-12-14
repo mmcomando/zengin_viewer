@@ -85,26 +85,41 @@ impl FightAiMove {
     }
 }
 
-/// Focused-enemy attack pools indexed by `C_Npc.fight_tactic`.
+/// Move pools of `FIGHT.DAT` indexed by `C_Npc.fight_tactic`.
 #[derive(Debug, Default, Clone)]
 pub struct FightAiTables {
     focus: Vec<Vec<FightAiMove>>,
+    enemy_prehit: Vec<Vec<FightAiMove>>,
 }
 
 impl FightAiTables {
     /// Builds the tables from one move pool per tactic index.
     #[must_use]
-    pub fn from_focus(focus: Vec<Vec<FightAiMove>>) -> Self {
-        Self { focus }
+    pub fn new(focus: Vec<Vec<FightAiMove>>, enemy_prehit: Vec<Vec<FightAiMove>>) -> Self {
+        Self {
+            focus,
+            enemy_prehit,
+        }
     }
 
     /// Focused-enemy attack pool of a tactic, empty for unknown tactics and
     /// for tactics whose table has no entries.
     #[must_use]
     pub fn focus_moves(&self, tactic: i32) -> &[FightAiMove] {
-        usize::try_from(tactic)
-            .ok()
-            .and_then(|tactic| self.focus.get(tactic))
-            .map_or(&[], Vec::as_slice)
+        pool(&self.focus, tactic)
     }
+
+    /// Reactions to an enemy winding up its attack (`FA_ENEMY_PREHIT_*`), empty
+    /// for unknown tactics and for tactics whose table has no entries.
+    #[must_use]
+    pub fn enemy_prehit_moves(&self, tactic: i32) -> &[FightAiMove] {
+        pool(&self.enemy_prehit, tactic)
+    }
+}
+
+fn pool(pools: &[Vec<FightAiMove>], tactic: i32) -> &[FightAiMove] {
+    usize::try_from(tactic)
+        .ok()
+        .and_then(|tactic| pools.get(tactic))
+        .map_or(&[], Vec::as_slice)
 }

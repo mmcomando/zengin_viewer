@@ -41,7 +41,7 @@ use facing::update_model_facing;
 use melee_hits::emit_melee_hits_on_optimal_frame;
 pub(crate) use selection::move_back_candidates;
 pub use selection::{DesiredAnimation, MeleeAttackKind, TurnDirection};
-use selection::{MELEE_ATTACK_ANIMATIONS, MOVE_BACK_ANIMATIONS};
+use selection::{MELEE_ATTACK_ANIMATIONS, MOVE_BACK_ANIMATIONS, PARADE_ANIMATIONS};
 
 pub struct AutoAnimSequencerPlugin;
 
@@ -675,6 +675,11 @@ pub fn is_melee_attack_animation(handle: &Handle<AnimationData>) -> bool {
 /// Whether the animation handle is one of the backwards jump-step animations.
 pub fn is_move_back_animation(handle: &Handle<AnimationData>) -> bool {
     animation_name(handle).is_some_and(|name| MOVE_BACK_ANIMATIONS.contains(&name))
+}
+
+/// Whether the animation handle is a parry pose.
+pub fn is_parade_animation(handle: &Handle<AnimationData>) -> bool {
+    animation_name(handle).is_some_and(|name| PARADE_ANIMATIONS.contains(&name))
 }
 
 /// Whether the animation handle is the `T_GOTHIT` hit reaction one-shot.

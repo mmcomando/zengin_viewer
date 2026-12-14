@@ -17,7 +17,7 @@ use crate::sim_bridge::{ScriptChangesApplied, ScriptOutputFlush};
 
 use crate::npc_actions::WaitAction;
 use crate::npc_actions::{
-    AttackAction, DodgeAction, FinishingMoveAction, GoToNpcAction, GoToWaypointAction,
+    AttackAction, DodgeAction, FinishingMoveAction, GoToNpcAction, GoToWaypointAction, PrehitNpcs,
     SettleAction, StandUpAction, UseItemStateAction, UseMobAction, advance_dodge_action,
     advance_finishing_move_action, advance_item_use_animations, advance_mob_use_pose,
     advance_npc_attack_swings, apply_item_use_effects, drop_item_pose_for_action,
@@ -27,7 +27,7 @@ use crate::npc_actions::{
     run_settle_action, run_use_item_state_action, run_use_mob_action, run_wait_action,
     start_attack_action, start_dodge_action, start_finishing_move_action, start_goto_action,
     start_goto_npc_action, start_stand_up_action, start_use_mob_action, sync_npc_item_body_state,
-    warn_direct_action_removal,
+    update_prehit_npcs, warn_direct_action_removal,
 };
 use armor::{materialize_armor_visuals, sync_npc_armor_visual};
 use routines::{
@@ -60,6 +60,7 @@ impl Plugin for NpcRoutinesPlugin {
         app.init_resource::<AnimationAliases>();
         app.add_systems(Startup, overlay::load_animation_files);
         app.init_resource::<NpcRoutineCheckState>();
+        app.init_resource::<PrehitNpcs>();
         app.add_observer(remove_actions_on_marker_removed);
         app.add_systems(
             Update,
@@ -88,6 +89,7 @@ impl Plugin for NpcRoutinesPlugin {
                     .after(advance_item_use_animations),
                 (
                     (
+                        update_prehit_npcs,
                         release_mob_use_actions,
                         (
                             end_goto_action,

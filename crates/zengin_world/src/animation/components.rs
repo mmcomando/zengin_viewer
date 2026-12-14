@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicBool, AtomicU32};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
 use bevy::prelude::*;
@@ -77,6 +77,13 @@ pub struct AnimationState {
     pub movement: Option<Vec<Vec2>>,
     /// Node index of the base pos bone, used to extract root movement of switched animations
     pub base_pos_node_index: usize,
+}
+
+impl AnimationState {
+    /// Current playback position in animation frames from the loop start.
+    pub fn progress_frames(&self) -> f32 {
+        self.time_us.load(Ordering::Acquire) as f32 / super::locomotion::TIME_SCALE * self.fps
+    }
 }
 
 /// Sent when an animation enters its `last_frame-2` window — the receiver has

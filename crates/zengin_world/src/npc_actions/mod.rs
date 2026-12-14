@@ -18,8 +18,8 @@ pub use action::{
     warn_direct_action_removal,
 };
 pub use attack::{
-    AttackAction, FightAiResource, advance_npc_attack_swings, end_attack_action, run_attack_action,
-    start_attack_action,
+    AttackAction, FightAiResource, PrehitNpcs, advance_npc_attack_swings, end_attack_action,
+    run_attack_action, start_attack_action, update_prehit_npcs,
 };
 pub use dodge::{DodgeAction, advance_dodge_action, end_dodge_action, start_dodge_action};
 pub use finishing_move::{

@@ -9,12 +9,13 @@ use super::selection::{Selection, SelectionKind};
 use crate::AnimationController;
 use crate::PlayerCharacter;
 use crate::SpawnFromSavedObject;
+use crate::animation::{AnimationState, AnimationTriggers, animation_ident_from_path};
 use crate::gameplay::objects::NpcModel;
 use crate::gui::GameLog;
 use crate::instance_index::InstanceIndex;
 use crate::messages::ScriptNpcDeath;
 use crate::npc_actions::ExecutingActionMarker;
-use crate::npc_actions::attack::AttackAction;
+use crate::npc_actions::attack::{AttackAction, FOCUS_ANGLE_COS};
 use crate::npc_flow::NpcFlowRegistry;
 use crate::npc_routines::NpcPath;
 use crate::npc_routines::{
@@ -30,6 +31,7 @@ use zengin_protocol::WeaponMode;
 use crate::sim_port::{NpcPortEvent, SimPort, SimRequest};
 use crate::{
     GameNpc, NpcCorpseMarker, NpcKnockoutDeathMarker, NpcUnconsciousMarker, VisibilityRefresh,
+    is_parade_animation,
 };
 use crate::{NpcHitReaction, npc_actions::FinishingMoveAction, play_hit_reaction};
 use dev_util::perf_debug;
@@ -44,6 +46,7 @@ pub type NpcHitQueryData = (
     Option<&'static NpcOverlay>,
     Option<&'static mut AnimationController>,
     Option<&'static NpcHitReaction>,
+    Option<&'static AnimationState>,
     Has<NpcUnconsciousMarker>,
     Has<FinishingMoveAction>,
     Has<PlayerCharacter>,
@@ -92,6 +95,8 @@ pub fn melee_swing_hit(
     selection: Res<Selection>,
     mut npcs: Query<NpcHitQueryData, Without<PlayerCharacter>>,
     player_npc: Query<&GameNpc, With<PlayerCharacter>>,
+    attacker_tr: Query<&GlobalTransform>,
+    triggers: Res<AnimationTriggers>,
     port: Res<SimPort>,
 ) {
     let _perf = perf_debug!();
@@ -106,9 +111,17 @@ pub fn melee_swing_hit(
         let Some(target) = selection.target else {
             continue;
         };
-        let Ok((npc, global_tr, .., is_player)) = npcs.get_mut(target) else {
+        let Ok((npc, global_tr, _, _, controller, _, state, .., is_player)) = npcs.get_mut(target)
+        else {
             continue;
         };
+        if let Ok(attacker_tr) = attacker_tr.get(hit.shooter)
+            && is_parrying(controller.as_deref(), state, &triggers)
+            && faces(attacker_tr.translation(), global_tr)
+        {
+            dev_util::test_log!("Npc({}) blocked the melee hit", npc.instance_id().value());
+            continue;
+        }
         let Ok(player_npc) = player_npc.single() else {
             continue;
         };
@@ -131,6 +144,7 @@ pub fn npc_melee_swing_hit(
     shooters: Query<(&GameNpc, &GlobalTransform, &AttackAction), Without<PlayerCharacter>>,
     mut targets: Query<NpcHitQueryData>,
     transforms: Query<&GlobalTransform>,
+    triggers: Res<AnimationTriggers>,
     port: Res<SimPort>,
 ) {
     let _perf = perf_debug!();
@@ -159,13 +173,24 @@ pub fn npc_melee_swing_hit(
             continue;
         }
 
-        let Ok((target_npc, target_gt, .., is_player)) = targets.get_mut(target_entity) else {
+        let Ok((target_npc, target_gt, _, _, controller, _, state, .., is_player)) =
+            targets.get_mut(target_entity)
+        else {
             warn!(
                 "Npc({}) melee hit ignored: target is not a damageable entity",
                 attacker_id.value()
             );
             continue;
         };
+        if is_parrying(controller.as_deref(), state, &triggers)
+            && faces(npc_tr.translation(), target_gt)
+        {
+            dev_util::test_log!(
+                "Npc({}) blocked the melee hit",
+                target_npc.instance_id().value()
+            );
+            continue;
+        }
         port.send(SimRequest::ForwardDamage(HitEvent {
             target: target_npc.instance_id(),
             shooter: attacker_id,
@@ -245,7 +270,7 @@ fn apply_damage_outcome_one(
         return;
     };
     let mut was_unconscious = false;
-    if let Ok((_, _, model, overlay, controller, reaction, unconscious, finishing, _)) =
+    if let Ok((_, _, model, overlay, controller, reaction, _, unconscious, finishing, _)) =
         targets.get_mut(target_entity)
     {
         was_unconscious = unconscious;
@@ -305,6 +330,36 @@ fn apply_damage_outcome_one(
             from_knockout: was_unconscious,
         });
     }
+}
+
+/// Whether the victim is in a parry pose and inside its block window.
+fn is_parrying(
+    controller: Option<&AnimationController>,
+    state: Option<&AnimationState>,
+    triggers: &AnimationTriggers,
+) -> bool {
+    let (Some(controller), Some(state)) = (controller, state) else {
+        return false;
+    };
+    if !is_parade_animation(controller.current()) {
+        return false;
+    }
+    let Some(path) = Handle::path(controller.current()) else {
+        return false;
+    };
+    let Some((scheme, animation)) = animation_ident_from_path(path.path()) else {
+        return false;
+    };
+    triggers
+        .timeline(scheme, animation)
+        .is_some_and(|timeline| timeline.contains_frame(state.progress_frames()))
+}
+
+/// Whether the defender's model faces the attacker.
+fn faces(attacker_position: Vec3, defender: &GlobalTransform) -> bool {
+    let to_attacker = (attacker_position - defender.translation()).with_y(0.0);
+    let facing = defender.back().with_y(0.0);
+    facing.dot(to_attacker.normalize_or_zero()) >= FOCUS_ANGLE_COS
 }
 
 /// Removes the drawn weapon from the dead npc's inventory and queues it on the

@@ -22,6 +22,11 @@ fn reads_known_human_tactics() {
             FightAiMove::Wait,
         ]
     );
+    assert_eq!(
+        tables.enemy_prehit_moves(42),
+        [FightAiMove::Parade, FightAiMove::JumpBack]
+    );
+    assert_eq!(tables.enemy_prehit_moves(4), [FightAiMove::Parade]);
 }
 
 #[test]
@@ -30,4 +35,6 @@ fn unknown_tactic_has_no_moves() {
 
     assert!(tables.focus_moves(999).is_empty());
     assert!(tables.focus_moves(-1).is_empty());
+    assert!(tables.enemy_prehit_moves(999).is_empty());
+    assert!(tables.enemy_prehit_moves(-1).is_empty());
 }

@@ -23,6 +23,13 @@ impl AttackTimeline {
     pub fn can_chain(&self, combo_len: usize) -> bool {
         combo_len + 1 < self.hit_end.len()
     }
+
+    /// Whether `frame` lies in any of the windows.
+    pub fn contains_frame(&self, frame: f32) -> bool {
+        self.windows
+            .iter()
+            .any(|(start, end)| (*start as f32) <= frame && frame < (*end as f32))
+    }
 }
 
 /// One item slot event: the event `kind` runs at `frame`, placing `item` into

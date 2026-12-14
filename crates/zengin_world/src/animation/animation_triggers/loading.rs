@@ -197,7 +197,7 @@ fn load_script_triggers(read: &Read) -> Option<SchemeTriggers> {
         animation_ground_sounds.sort_by_key(|sound| sound.frame);
         animation_items.sort_by_key(|event| event.frame);
         let name = animation.name().to_uppercase();
-        if !hit_end.is_empty() {
+        if !hit_end.is_empty() || !window_frames.is_empty() {
             data.timelines.insert(
                 name.clone(),
                 AttackTimeline {

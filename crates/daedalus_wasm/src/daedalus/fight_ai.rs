@@ -1,10 +1,11 @@
 //! Fighter tactic tables from `FIGHT.DAT`.
 //!
 //! In a retail install `FIGHT.DAT` carries the instantiated `C_FIGHTAI`
-//! tables: one instance per situation and tactic (`FA_MY_W_FOCUS_<tactic>`),
-//! each filling its `move[6]` array in the instance-init bytecode. The
-//! instance init only pushes constants and writes them into the member array,
-//! so the tables are read without a second script vm.
+//! tables: one instance per situation and tactic (`FA_MY_W_FOCUS_<tactic>`,
+//! `FA_ENEMY_PREHIT_<tactic>`), each filling its `move[6]` array in the
+//! instance-init bytecode. The instance init only pushes constants and writes
+//! them into the member array, so the tables are read without a second script
+//! vm.
 
 use std::io;
 use std::path::Path;
@@ -16,8 +17,10 @@ use daedalus_typed::{FIGHT_AI_MOVES, FightAiMove, FightAiTables};
 const MOVE_MEMBER_NAME: &str = "c_fightai.move";
 /// Name of the constant holding the number of tactic tables.
 const MAX_FIGHT_AI_NAME: &str = "max_fightai";
-/// Prefix of the per-tactic instance the move pool is read from.
+/// Prefix of the per-tactic instance the focused attack pool is read from.
 const FOCUS_PREFIX: &str = "fa_my_w_focus_";
+/// Prefix of the per-tactic instance the enemy wind-up reactions are read from.
+const PREHIT_PREFIX: &str = "fa_enemy_prehit_";
 
 /// Reads the tables from a compiled `FIGHT.DAT`.
 ///
@@ -36,27 +39,39 @@ pub fn load_fight_ai_tables(path: &Path) -> io::Result<FightAiTables> {
         ));
     };
 
-    let mut focus = vec![Vec::new(); tactic_count(&script)];
+    let count = tactic_count(&script);
+    let mut focus = vec![Vec::new(); count];
+    let mut enemy_prehit = vec![Vec::new(); count];
     for symbol in &script.symbols {
         if symbol.kind != SymbolKind::Instance {
             continue;
         }
-        let Some(tactic) = focus_tactic(&symbol.name) else {
+        let Some(slot) = pool_slot(&mut focus, &mut enemy_prehit, &symbol.name) else {
             continue;
         };
         let Some(moves) = instance_moves(&script.symbols, symbol, move_member as u32) else {
             continue;
         };
-        let moves = moves
+        let moves: Vec<FightAiMove> = moves
             .iter()
             .map_while(|value| FightAiMove::from_value(*value))
             .collect();
-        if let Some(slot) = focus.get_mut(tactic) {
-            *slot = moves;
-        }
+        *slot = moves;
     }
 
-    Ok(FightAiTables::from_focus(focus))
+    Ok(FightAiTables::new(focus, enemy_prehit))
+}
+
+/// Move pool of the instance's tactic, if the instance is a pool table.
+fn pool_slot<'a>(
+    focus: &'a mut [Vec<FightAiMove>],
+    enemy_prehit: &'a mut [Vec<FightAiMove>],
+    name: &str,
+) -> Option<&'a mut Vec<FightAiMove>> {
+    if let Some(tactic) = pool_tactic(name, FOCUS_PREFIX) {
+        return focus.get_mut(tactic);
+    }
+    enemy_prehit.get_mut(pool_tactic(name, PREHIT_PREFIX)?)
 }
 
 /// Number of tactic tables, from `MAX_FIGHTAI` widened to the highest
@@ -72,15 +87,18 @@ fn tactic_count(script: &CompiledDaedalusScript) -> usize {
     let instantiated = script
         .symbols
         .iter()
-        .filter_map(|symbol| focus_tactic(&symbol.name))
+        .filter_map(|symbol| {
+            pool_tactic(&symbol.name, FOCUS_PREFIX)
+                .or_else(|| pool_tactic(&symbol.name, PREHIT_PREFIX))
+        })
         .max()
         .map_or(0, |tactic| tactic + 1);
     declared.max(instantiated)
 }
 
-/// Tactic index of a `FA_MY_W_FOCUS_<tactic>` instance name.
-fn focus_tactic(name: &str) -> Option<usize> {
-    let tactic = name.strip_prefix(FOCUS_PREFIX)?;
+/// Tactic index of a `<prefix><tactic>` instance name.
+fn pool_tactic(name: &str, prefix: &str) -> Option<usize> {
+    let tactic = name.strip_prefix(prefix)?;
     tactic.parse().ok()
 }
 

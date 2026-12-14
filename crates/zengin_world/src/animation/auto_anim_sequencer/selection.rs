@@ -20,6 +20,8 @@ pub enum DesiredAnimation {
     /// Melee attack: the scheme swing or combo animation; hits land on its
     /// optimal frames.
     MeleeAttack(MeleeAttackKind),
+    /// Enemy wind-up parry: a short defensive pose with a block window.
+    Parade,
     /// Turn in place towards the camera direction.
     Turn(TurnDirection),
     /// Death: the final lying pose, reached through the scheme's death
@@ -96,6 +98,32 @@ impl MeleeAttackKind {
     }
 }
 
+/// Parry pose candidates for the drawn weapon, then the unarmed fallback.
+fn parade_candidates(
+    weapon_mode: WeaponMode,
+    melee_class: Option<WeaponClass>,
+) -> &'static [&'static str] {
+    let two_handed =
+        weapon_mode == WeaponMode::Melee && melee_class == Some(WeaponClass::TwoHanded);
+    match weapon_mode {
+        WeaponMode::Melee if two_handed => &[
+            "T_2HPARADE_0",
+            "T_2HPARADE_0_A2",
+            "T_2HPARADE_0_A3",
+            "T_1HPARADE_0",
+            "T_FISTPARADE_0",
+        ],
+        WeaponMode::Melee => &[
+            "T_1HPARADE_0",
+            "T_1HPARADE_0_A2",
+            "T_1HPARADE_0_A3",
+            "T_FISTPARADE_0",
+        ],
+        WeaponMode::Ranged => &["T_1HPARADE_0", "T_FISTPARADE_0"],
+        WeaponMode::Fists => &["T_FISTPARADE_0"],
+    }
+}
+
 /// Animation names of every melee swing, for recognizing attack animations.
 pub(super) const MELEE_ATTACK_ANIMATIONS: &[&str] = &[
     "T_1HATTACKR",
@@ -106,6 +134,17 @@ pub(super) const MELEE_ATTACK_ANIMATIONS: &[&str] = &[
     "S_2HATTACK",
     "S_FISTATTACK",
     "T_FISTATTACK",
+];
+
+/// Animation names of every parry pose, for recognizing the defensive one-shots.
+pub(super) const PARADE_ANIMATIONS: &[&str] = &[
+    "T_1HPARADE_0",
+    "T_1HPARADE_0_A2",
+    "T_1HPARADE_0_A3",
+    "T_2HPARADE_0",
+    "T_2HPARADE_0_A2",
+    "T_2HPARADE_0_A3",
+    "T_FISTPARADE_0",
 ];
 
 impl DesiredAnimation {
@@ -125,6 +164,7 @@ impl DesiredAnimation {
             DesiredAnimation::MoveBack => move_back_candidates(weapon_mode, melee_class, None),
             DesiredAnimation::Fire => &["T_BOWRELOAD"],
             DesiredAnimation::MeleeAttack(kind) => kind.candidates(weapon_mode, melee_class),
+            DesiredAnimation::Parade => parade_candidates(weapon_mode, melee_class),
             DesiredAnimation::Turn(direction) => direction.candidates(),
             DesiredAnimation::Dead => &["S_DEAD", "S_DEADB"],
             DesiredAnimation::Unconscious => &["S_WOUNDED", "S_WOUNDEDB"],

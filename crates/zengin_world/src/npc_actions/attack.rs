@@ -4,7 +4,7 @@
 //! picked, expanded into the engine's swing trace and played; when the trace is
 //! used up the next move is picked.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 
 use bevy::prelude::*;
 use daedalus_typed::{FightAiMove, FightAiTables};
@@ -15,8 +15,9 @@ use crate::npc_actions::action::ExecutingActionMarker;
 use crate::npc_routines::{NpcHealth, queue_root_motion_animation, queue_stand_unless_wounded};
 use crate::sim_port::{SimPort, SimRequest};
 use crate::{
-    AnimationController, AnimationEnds, AutoAnimSequencer, DesiredAnimation, MeleeAttackKind,
-    SetDesiredAnimation, is_melee_attack_animation, is_move_back_animation,
+    AnimationController, AnimationEnds, AnimationState, AnimationTriggers, AutoAnimSequencer,
+    DesiredAnimation, MeleeAttackKind, SetDesiredAnimation, animation_ident_from_path,
+    is_melee_attack_animation, is_move_back_animation, is_parade_animation,
 };
 use crate::{GameNpc, NpcScriptStats};
 use dev_util::perf_debug;
@@ -34,8 +35,17 @@ const ATTACK_RANGE: f32 = 1.0;
 /// in, mirroring the engine's weapon-range focus pool.
 const JUMP_BACK_RANGE: f32 = ATTACK_RANGE * 1.5;
 
+/// Horizontal distance within which a winding-up enemy provokes a reaction.
+/// Matches the range a swing can still connect, so an enemy at the edge of the
+/// weapon range is reacted to.
+const PREHIT_RANGE: f32 = ATTACK_RANGE * 2.5;
+
 /// Horizontal distance beyond which an attack action is abandoned.
 const ATTACK_MAX_DISTANCE: f32 = 100.0;
+
+/// Cosine of the largest angle at which a defender still sees an attacker as
+/// in front of it (the engine's 30 degree focus angle).
+pub(crate) const FOCUS_ANGLE_COS: f32 = 0.866_025_4;
 
 /// One executable step of an FAI move trace.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,6 +54,8 @@ pub enum CombatStep {
     Swing(MeleeAttackKind),
     /// One backwards jump-step (`MOVE_JUMPBACK`).
     JumpBack,
+    /// A parry pose (`MOVE_PARADE`) with a block window.
+    Parade,
 }
 
 /// Chases and melees the target entity.
@@ -72,12 +84,51 @@ impl AttackAction {
     }
 }
 
+/// Npcs whose melee attack animation is still winding up.
+#[derive(Resource, Default)]
+pub struct PrehitNpcs(HashSet<Entity>);
+
+impl PrehitNpcs {
+    pub fn contains(&self, entity: Entity) -> bool {
+        self.0.contains(&entity)
+    }
+}
+
+/// Recomputes the winding-up npcs of this frame.
+pub fn update_prehit_npcs(
+    mut prehit: ResMut<PrehitNpcs>,
+    triggers: Res<AnimationTriggers>,
+    skeletons: Query<(Entity, &AnimationController, &AnimationState)>,
+) {
+    let _perf = perf_debug!();
+    prehit.0.clear();
+    for (entity, controller, state) in &skeletons {
+        if !is_melee_attack_animation(controller.current()) {
+            continue;
+        }
+        let Some(path) = Handle::path(controller.current()) else {
+            continue;
+        };
+        let Some((scheme, animation)) = animation_ident_from_path(path.path()) else {
+            continue;
+        };
+        if triggers.is_prehit(scheme, animation, state.progress_frames()) {
+            prehit.0.insert(entity);
+        }
+    }
+}
+
+/// Transform and health of an attack target.
+type AttackTargetQuery<'w, 's> =
+    Query<'w, 's, (&'static GlobalTransform, Option<&'static NpcHealth>)>;
+
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn start_attack_action(
     mut commands: Commands,
     port: Res<SimPort>,
     fight_ai: Res<FightAiResource>,
-    targets: Query<(&GlobalTransform, Option<&NpcHealth>)>,
+    prehit: Res<PrehitNpcs>,
+    targets: AttackTargetQuery,
     mut npcs: Query<
         (
             Entity,
@@ -99,11 +150,17 @@ pub fn start_attack_action(
         port.send(SimRequest::DrawMeleeWeapon {
             npc: npc.instance_id(),
         });
-        let allow_jump_back = targets.get(action.target).is_ok_and(|(target_tr, _)| {
+        let allow_jump_back = targets.get(action.target).is_ok_and(|(target_tr, ..)| {
             horizontal_offset(transform.translation, target_tr.translation()).length()
                 <= JUMP_BACK_RANGE
         });
         action.jump_back_allowed = allow_jump_back;
+        let in_prehit_range = targets.get(action.target).is_ok_and(|(target_tr, ..)| {
+            horizontal_offset(transform.translation, target_tr.translation()).length()
+                <= PREHIT_RANGE
+        });
+        let target_prehit = in_prehit_range
+            && target_is_prehit(action.target, transform.translation, &prehit, &targets);
         let fai_move = begin_attack_move(
             &mut action,
             npc.instance_id(),
@@ -111,6 +168,7 @@ pub fn start_attack_action(
             &fight_ai,
             stats.map_or(0, |stats| stats.fight_tactic),
             allow_jump_back,
+            target_prehit,
         );
         debug!(
             "npc({}) attack starts FAI move({fai_move:?})",
@@ -123,7 +181,7 @@ pub fn start_attack_action(
 #[allow(clippy::too_many_arguments, clippy::type_complexity)]
 pub fn run_attack_action(
     mut commands: Commands,
-    targets: Query<(&GlobalTransform, Option<&NpcHealth>)>,
+    targets: AttackTargetQuery,
     mut desired: MessageWriter<SetDesiredAnimation>,
     mut npcs: Query<(
         Entity,
@@ -142,7 +200,7 @@ pub fn run_attack_action(
 
         let target_tr = targets
             .get(action.target)
-            .map(|(target_tr, _)| target_tr)
+            .map(|(target_tr, ..)| target_tr)
             .ok();
         let Some(target_tr) = target_tr else {
             continue;
@@ -155,6 +213,7 @@ pub fn run_attack_action(
         let step = action.steps.front().copied();
         let animation = match step {
             Some(CombatStep::JumpBack) => DesiredAnimation::MoveBack,
+            Some(CombatStep::Parade) => DesiredAnimation::Parade,
             _ if distance <= ATTACK_RANGE => {
                 let swing = match step {
                     Some(CombatStep::Swing(swing)) => swing,
@@ -187,10 +246,13 @@ pub fn end_attack_action(
 pub fn advance_npc_attack_swings(
     mut ends: MessageReader<AnimationEnds>,
     fight_ai: Res<FightAiResource>,
+    prehit: Res<PrehitNpcs>,
+    targets: AttackTargetQuery,
     mut npcs: Query<(
         Entity,
         &GameNpc,
         &mut AttackAction,
+        &Transform,
         &AnimationController,
         &mut AutoAnimSequencer,
         Option<&NpcScriptStats>,
@@ -198,7 +260,8 @@ pub fn advance_npc_attack_swings(
 ) {
     let _perf = perf_debug!();
     for end in ends.read() {
-        let Ok((entity, npc, mut action, controller, mut sequencer, stats)) = npcs.get_mut(end.who)
+        let Ok((entity, npc, mut action, transform, controller, mut sequencer, stats)) =
+            npcs.get_mut(end.who)
         else {
             continue;
         };
@@ -210,6 +273,7 @@ pub fn advance_npc_attack_swings(
         };
         let ended_step = match step {
             CombatStep::JumpBack => is_move_back_animation(&end.what_animation),
+            CombatStep::Parade => is_parade_animation(&end.what_animation),
             CombatStep::Swing(_) => is_melee_attack_animation(&end.what_animation),
         };
         if !ended_step {
@@ -219,16 +283,27 @@ pub fn advance_npc_attack_swings(
         action.steps.pop_front();
         if action.steps.is_empty() {
             let allow_jump_back = action.jump_back_allowed;
-            let Some(_fai_move) = begin_attack_move(
+            let in_prehit_range = targets.get(action.target).is_ok_and(|(target_tr, ..)| {
+                horizontal_offset(transform.translation, target_tr.translation()).length()
+                    <= PREHIT_RANGE
+            });
+            let target_prehit = in_prehit_range
+                && target_is_prehit(action.target, transform.translation, &prehit, &targets);
+            let Some(fai_move) = begin_attack_move(
                 &mut action,
                 npc.instance_id(),
                 entity,
                 &fight_ai,
                 stats.map_or(0, |stats| stats.fight_tactic),
                 allow_jump_back,
+                target_prehit,
             ) else {
                 continue;
             };
+            debug!(
+                "npc({}) next FAI move({fai_move:?}) prehit({target_prehit})",
+                npc.instance_id()
+            );
         }
 
         let Some(step) = action.steps.front().copied() else {
@@ -236,6 +311,7 @@ pub fn advance_npc_attack_swings(
         };
         let desired = match step {
             CombatStep::JumpBack => DesiredAnimation::MoveBack,
+            CombatStep::Parade => DesiredAnimation::Parade,
             CombatStep::Swing(swing) => DesiredAnimation::MeleeAttack(swing),
         };
         sequencer.set_desired_now(desired);
@@ -246,7 +322,7 @@ fn target_is_valid(
     instance: InstanceId,
     target: Entity,
     transform: &Transform,
-    targets: &Query<(&GlobalTransform, Option<&NpcHealth>)>,
+    targets: &AttackTargetQuery,
 ) -> bool {
     let Ok((target_tr, target_health)) = targets.get(target) else {
         warn!("npc({instance}) attack target({target}) is gone, dropping action");
@@ -268,8 +344,31 @@ fn target_is_valid(
     true
 }
 
+/// Whether `target` is winding up a melee attack and faces the attacker.
+fn target_is_prehit(
+    target: Entity,
+    attacker_position: Vec3,
+    prehit: &PrehitNpcs,
+    targets: &AttackTargetQuery,
+) -> bool {
+    if !prehit.contains(target) {
+        return false;
+    }
+    let Ok((target_tr, _)) = targets.get(target) else {
+        return false;
+    };
+    // The defender has to see the attacker for the reaction to make sense.
+    let to_attacker = (attacker_position - target_tr.translation()).with_y(0.0);
+    let facing = target_tr.back().with_y(0.0);
+    facing.dot(to_attacker.normalize_or_zero()) >= FOCUS_ANGLE_COS
+}
+
 /// Adds the steps of a freshly picked FAI move and returns it. `None` when the
 /// tactic has no executable entry.
+///
+/// A winding-up enemy makes the move come from the `enemy_prehit` pool; when
+/// that pool has no executable entry the focused pool is used instead.
+#[allow(clippy::too_many_arguments)]
 pub fn begin_attack_move(
     action: &mut AttackAction,
     instance: InstanceId,
@@ -277,13 +376,29 @@ pub fn begin_attack_move(
     fight_ai: &FightAiResource,
     fight_tactic: i32,
     allow_jump_back: bool,
+    target_prehit: bool,
 ) -> Option<FightAiMove> {
     let tactic = fight_tactic;
-    let pool = fight_ai.0.focus_moves(tactic);
+    let focus = fight_ai.0.focus_moves(tactic);
+    let prehit = fight_ai.0.enemy_prehit_moves(tactic);
     let previous = action.last_move;
     let chosen = {
         let rng = attack_rng(action, instance, entity);
-        pick_focus_move(pool, previous, allow_jump_back, rng)
+        let mut reacted = false;
+        let mut chosen = if target_prehit {
+            let picked = pick_move(prehit, previous, allow_jump_back, rng);
+            reacted = picked.is_some();
+            picked
+        } else {
+            None
+        };
+        if chosen.is_none() {
+            chosen = pick_move(focus, previous, allow_jump_back, rng);
+        }
+        if reacted {
+            dev_util::test_log!("Npc({}) prehit reaction move({chosen:?})", instance.value());
+        }
+        chosen
     }?;
     let steps = {
         let rng = attack_rng(action, instance, entity);
@@ -306,7 +421,7 @@ fn attack_rng(action: &mut AttackAction, instance: InstanceId, entity: Entity) -
 /// Never returns the previous move when the pool has another executable one;
 /// `None` when the pool has no executable entry. `MOVE_JUMPBACK` is only
 /// selectable when `allow_jump_back` is set (the target is in weapon range).
-fn pick_focus_move(
+fn pick_move(
     pool: &[FightAiMove],
     previous: Option<FightAiMove>,
     allow_jump_back: bool,
@@ -316,7 +431,9 @@ fn pick_focus_move(
         .iter()
         .copied()
         .filter(|fai_move| {
-            fai_move.is_attack() || (allow_jump_back && *fai_move == FightAiMove::JumpBack)
+            fai_move.is_attack()
+                || *fai_move == FightAiMove::Parade
+                || (allow_jump_back && *fai_move == FightAiMove::JumpBack)
         })
         .collect();
     if executable.is_empty() {
@@ -342,6 +459,7 @@ fn expand_fai_move(fai_move: FightAiMove, rng: &mut Mt) -> Vec<CombatStep> {
     use MeleeAttackKind::{Default, Left, Right};
     match fai_move {
         FightAiMove::JumpBack => vec![CombatStep::JumpBack],
+        FightAiMove::Parade => vec![CombatStep::Parade],
         FightAiMove::Attack => vec![Swing(Default)],
         FightAiMove::SideAttack => vec![Swing(Left), Swing(Right)],
         FightAiMove::FrontAttack => vec![Swing(random_side(rng)), Swing(Default)],
@@ -366,7 +484,6 @@ fn expand_fai_move(fai_move: FightAiMove, rng: &mut Mt) -> Vec<CombatStep> {
         | FightAiMove::Turn
         | FightAiMove::Strafe
         | FightAiMove::TurnToHit
-        | FightAiMove::Parade
         | FightAiMove::StandUp
         | FightAiMove::Wait
         | FightAiMove::WaitLonger
@@ -437,6 +554,26 @@ mod tests {
     }
 
     #[test]
+    fn parade_expands_into_one_parry_step() {
+        let mut rng = rng();
+
+        assert_eq!(
+            expand_fai_move(FightAiMove::Parade, &mut rng),
+            [CombatStep::Parade]
+        );
+    }
+
+    #[test]
+    fn parade_is_executable_without_jump_back_range() {
+        let mut rng = rng();
+
+        assert_eq!(
+            pick_move(&[FightAiMove::Parade], None, false, &mut rng),
+            Some(FightAiMove::Parade)
+        );
+    }
+
+    #[test]
     fn front_attack_starts_with_a_side_swing() {
         let mut rng = rng();
         let trace = expand_fai_move(FightAiMove::FrontAttack, &mut rng);
@@ -478,9 +615,9 @@ mod tests {
     fn pool_without_executable_moves_yields_no_move() {
         let mut rng = rng();
 
-        assert_eq!(pick_focus_move(&[], None, false, &mut rng), None);
+        assert_eq!(pick_move(&[], None, false, &mut rng), None);
         assert_eq!(
-            pick_focus_move(
+            pick_move(
                 &[FightAiMove::Wait, FightAiMove::Strafe],
                 None,
                 false,
@@ -497,7 +634,7 @@ mod tests {
 
         for _ in 0..16 {
             assert_eq!(
-                pick_focus_move(&pool, None, false, &mut rng),
+                pick_move(&pool, None, false, &mut rng),
                 Some(FightAiMove::Attack)
             );
         }
@@ -505,7 +642,7 @@ mod tests {
         let mut attacks = 0;
         let mut jump_backs = 0;
         for _ in 0..64 {
-            match pick_focus_move(&pool, None, true, &mut rng) {
+            match pick_move(&pool, None, true, &mut rng) {
                 Some(FightAiMove::Attack) => attacks += 1,
                 Some(FightAiMove::JumpBack) => jump_backs += 1,
                 other => panic!("unexpected move {other:?}"),
@@ -519,11 +656,11 @@ mod tests {
         let mut rng = rng();
 
         assert_eq!(
-            pick_focus_move(&[FightAiMove::JumpBack], None, false, &mut rng),
+            pick_move(&[FightAiMove::JumpBack], None, false, &mut rng),
             None
         );
         assert_eq!(
-            pick_focus_move(&[FightAiMove::JumpBack], None, true, &mut rng),
+            pick_move(&[FightAiMove::JumpBack], None, true, &mut rng),
             Some(FightAiMove::JumpBack)
         );
     }
@@ -535,11 +672,11 @@ mod tests {
 
         for _ in 0..16 {
             assert_eq!(
-                pick_focus_move(&pool, Some(FightAiMove::Attack), true, &mut rng),
+                pick_move(&pool, Some(FightAiMove::Attack), true, &mut rng),
                 Some(FightAiMove::JumpBack)
             );
             assert_eq!(
-                pick_focus_move(&pool, Some(FightAiMove::JumpBack), true, &mut rng),
+                pick_move(&pool, Some(FightAiMove::JumpBack), true, &mut rng),
                 Some(FightAiMove::Attack)
             );
         }
@@ -552,7 +689,7 @@ mod tests {
 
         for _ in 0..16 {
             assert_eq!(
-                pick_focus_move(&pool, Some(FightAiMove::Attack), false, &mut rng),
+                pick_move(&pool, Some(FightAiMove::Attack), false, &mut rng),
                 Some(FightAiMove::FrontAttack)
             );
         }
@@ -563,7 +700,7 @@ mod tests {
         let mut rng = rng();
 
         assert_eq!(
-            pick_focus_move(
+            pick_move(
                 &[FightAiMove::Attack],
                 Some(FightAiMove::Attack),
                 false,

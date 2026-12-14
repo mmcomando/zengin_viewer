@@ -67,6 +67,7 @@ fn model_turn_speed(seq: &AutoAnimSequencer, weapon_mode: Option<&NpcWeaponMode>
             | DesiredAnimation::Dead
             | DesiredAnimation::Unconscious
             | DesiredAnimation::MeleeAttack(_)
+            | DesiredAnimation::Parade
             | DesiredAnimation::StrafeLeft
             | DesiredAnimation::StrafeRight,
         )

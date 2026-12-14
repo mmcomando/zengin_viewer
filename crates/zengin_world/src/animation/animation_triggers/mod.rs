@@ -50,7 +50,7 @@ pub fn animation_ident_from_path(path: &Path) -> Option<(&str, &str)> {
 mod tests {
     use std::collections::HashMap;
 
-    use super::defs::{AnimationSoundDef, AttackTimeline};
+    use super::defs::{AnimationSoundDef, AnimationTriggerDef, AttackTimeline};
     use super::loading::{HUMANS_SCHEME, SchemeTriggers};
     use super::*;
 
@@ -98,6 +98,36 @@ mod tests {
 
         assert!(!timeline.can_chain(3));
         assert_eq!(timeline.window(3), Some((110, 113)));
+    }
+
+    #[test]
+    fn defence_window_is_half_open() {
+        let timeline = timeline(&[], &[(0, 12)]);
+
+        assert!(timeline.contains_frame(0.0));
+        assert!(timeline.contains_frame(11.9));
+        assert!(!timeline.contains_frame(12.0));
+    }
+
+    #[test]
+    fn prehit_ends_at_the_last_impact_frame() {
+        let mut triggers = AnimationTriggers::default();
+        triggers.merge_scheme(
+            HUMANS_SCHEME,
+            SchemeTriggers {
+                animations: HashMap::from([(
+                    "T_1HATTACKR".to_string(),
+                    vec![AnimationTriggerDef {
+                        frame: 5,
+                        name: "OPTIMAL_FRAME_".to_string(),
+                    }],
+                )]),
+                ..Default::default()
+            },
+        );
+
+        assert!(triggers.is_prehit(HUMANS_SCHEME, "T_1HATTACKR", 4.9));
+        assert!(!triggers.is_prehit(HUMANS_SCHEME, "T_1HATTACKR", 5.0));
     }
 
     #[test]
