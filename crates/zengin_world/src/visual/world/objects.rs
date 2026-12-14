@@ -190,7 +190,10 @@ fn fun_name(item_ids: &HashMap<String, ItemSymbolId>, token: &str) -> Option<(It
     }
     let name = name.trim().to_lowercase();
     let Some(instance_id) = item_ids.get(name.as_str()).copied() else {
-        warn!("Not found instance id for container item({name})");
+        // TODO hardcoded skip for cleaner logs, this is really itfo_mutton missing (itfomutton exists)
+        if name != "itfo_mutton" {
+            warn!("Not found instance id for container item({name})");
+        }
         return None;
     };
     Some((instance_id, count))
