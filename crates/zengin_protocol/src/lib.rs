@@ -36,7 +36,7 @@ pub use daedalus_typed::ids::{
 };
 pub use debug::DebugCommand;
 pub use dialog::{DialogChoice, DialogExecuted, DialogLine, DialogRoot};
-pub use documents::{DocumentBounds, DocumentModel, DocumentPage};
+pub use documents::{DocumentBounds, DocumentMargins, DocumentModel, DocumentPage};
 pub use effects::{
     DamageOutcome, ItemSpawnFacts, ItemVisual, MobBodyState, MobRoutine, MobSnapshot,
     MobUseOutcome, NpcSpawnFacts, NpcSpawnRoutine, PlayerSpawnFacts, SimControl, SimEffect,

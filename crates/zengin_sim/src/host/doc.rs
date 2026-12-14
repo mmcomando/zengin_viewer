@@ -1,5 +1,5 @@
 use super::*;
-use zengin_protocol::{DocumentBounds, DocumentModel, DocumentPage};
+use zengin_protocol::{DocumentBounds, DocumentMargins, DocumentModel, DocumentPage};
 
 impl mmcomando::zengine_scripts::doc_scripts::Host for ImportCallState {
     fn doc_create(&mut self) -> i32 {
@@ -70,9 +70,45 @@ impl mmcomando::zengine_scripts::doc_scripts::Host for ImportCallState {
         }
     }
     fake_impl!(doc_setfont(_0, _1, _2));
-    fake_impl!(doc_setmargins(_0, _1, _2, _3, _4, _5, _6));
-    fake_impl!(doc_printline(_0, _1, _2));
-    fake_impl!(doc_printlines(_0, _1, _2));
+    fn doc_setmargins(
+        &mut self,
+        document: i32,
+        page: i32,
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+        mul: i32,
+    ) {
+        let margins = DocumentMargins {
+            left: left.wrapping_mul(mul),
+            top: top.wrapping_mul(mul),
+            right: right.wrapping_mul(mul),
+            bottom: bottom.wrapping_mul(mul),
+        };
+        let Some(document) = self.document_mut(document) else {
+            return;
+        };
+        match usize::try_from(page)
+            .ok()
+            .and_then(|page| document.pages.get_mut(page))
+        {
+            Some(slot) => slot.margins = Some(margins),
+            None => document.margins = margins,
+        }
+    }
+    fn doc_printline(&mut self, document: i32, page: i32, text: i32) {
+        let Some(text) = self.symbol_table.string_content(text) else {
+            return;
+        };
+        self.append_document_line(document, page, text);
+    }
+    fn doc_printlines(&mut self, document: i32, page: i32, text: i32) {
+        let Some(text) = self.symbol_table.string_content(text) else {
+            return;
+        };
+        self.append_document_line(document, page, text);
+    }
     fake_impl!(doc_open(_0));
     fake_impl!(doc_font(_0));
     fake_impl!(doc_print(_0));
@@ -92,5 +128,18 @@ impl ImportCallState {
     fn document_mut(&mut self, handle: i32) -> Option<&mut DocumentModel> {
         let index = usize::try_from(handle).ok()?;
         self.documents.get_mut(index)?.as_mut()
+    }
+
+    fn append_document_line(&mut self, handle: i32, page: i32, line: String) {
+        let Some(document) = self.document_mut(handle) else {
+            return;
+        };
+        let Some(page) = usize::try_from(page)
+            .ok()
+            .and_then(|page| document.pages.get_mut(page))
+        else {
+            return;
+        };
+        page.lines.push(line);
     }
 }

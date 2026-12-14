@@ -3,11 +3,14 @@
 //! Pages are drawn side by side at a fixed layout size on a transparent
 //! full-screen root, so the world stays visible around them. The viewer blocks
 //! gameplay input and closes on `Back`, `CancelAction` or the inventory key.
-//! Text pages and the player cursor are not rendered yet.
+//! Page text is drawn with the default UI font; the player cursor is not
+//! rendered yet.
 
 use bevy::prelude::*;
+use bevy::ui::UiSystems;
 use bevy::window::PrimaryWindow;
 use leafwing_input_manager::prelude::ActionState;
+use zengin_protocol::DocumentMargins;
 
 use crate::gui::InventoryUiState;
 use crate::messages::ShowDocument;
@@ -36,6 +39,12 @@ impl Plugin for DocumentUiPlugin {
             )
                 .run_if(in_state(crate::AppState::InGame)),
         );
+        app.add_systems(
+            PostUpdate,
+            layout_page_text
+                .after(UiSystems::Layout)
+                .run_if(in_state(crate::AppState::InGame)),
+        );
     }
 }
 
@@ -58,6 +67,21 @@ impl DocumentUiState {
 
 #[derive(Component)]
 struct DocumentRootMarker;
+
+/// Page text waiting for its background texture to load before it can be laid
+/// out against the texture's pixel size.
+#[derive(Component)]
+struct PageTextMarker {
+    lines: Vec<String>,
+    margins: DocumentMargins,
+}
+
+/// Resolved data needed to draw one page.
+struct PageRender<'a> {
+    image: &'a str,
+    lines: &'a [String],
+    margins: DocumentMargins,
+}
 
 fn spawn_document_root(mut commands: Commands) {
     let _perf = perf_debug!();
@@ -92,15 +116,15 @@ fn show_document(
         return;
     };
 
-    let mut textures = Vec::new();
-    for image in document_images(&document.0) {
-        let Some(path) = resolve_texture_asset(&vfs, image) else {
-            warn!("Document page texture({image}) not found");
+    let mut pages = Vec::new();
+    for page in render_pages(&document.0) {
+        let Some(path) = resolve_texture_asset(&vfs, page.image) else {
+            warn!("Document page texture({}) not found", page.image);
             continue;
         };
-        textures.push(path);
+        pages.push((path, page.lines.to_vec(), page.margins));
     }
-    if textures.is_empty() {
+    if pages.is_empty() {
         warn!("Document has no usable page image");
         return;
     }
@@ -109,19 +133,27 @@ fn show_document(
     set_visibility(&mut visibility, true);
     commands.entity(root_entity).despawn_children();
 
-    let scale = windows.iter().next().map_or(1.0, Window::scale_factor);
-    for texture in textures {
-        let mut image = ImageNode::new(asset_server.load(texture));
+    let size_px = PAGE_SIZE * windows.iter().next().map_or(1.0, Window::scale_factor);
+    for (path, lines, margins) in pages {
+        let mut image = ImageNode::new(asset_server.load(path));
         image.image_mode = NodeImageMode::Stretch;
-        commands.spawn((
-            ChildOf(root_entity),
-            image,
-            Node {
-                width: Val::Px(PAGE_SIZE.x * scale),
-                height: Val::Px(PAGE_SIZE.y * scale),
-                ..default()
-            },
-        ));
+        let page_entity = commands
+            .spawn((
+                ChildOf(root_entity),
+                image,
+                Node {
+                    width: Val::Px(size_px.x),
+                    height: Val::Px(size_px.y),
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+            ))
+            .id();
+        if !lines.is_empty() {
+            commands
+                .entity(page_entity)
+                .insert(PageTextMarker { lines, margins });
+        }
     }
     state.open = true;
     if inventory.is_open() {
@@ -129,20 +161,70 @@ fn show_document(
     }
 }
 
-/// Page images in document order, falling back to the document default image.
-fn document_images(document: &zengin_protocol::DocumentModel) -> Vec<&str> {
+/// Draws each page's text once its background texture is loaded. Margins are in
+/// texture pixels, so they are scaled to the displayed page size.
+fn layout_page_text(
+    mut commands: Commands,
+    pages: Query<(Entity, &PageTextMarker, &ImageNode, &ComputedNode)>,
+    images: Res<Assets<Image>>,
+) {
+    for (entity, page, image_node, node) in &pages {
+        let Some(image) = images.get(&image_node.image) else {
+            continue;
+        };
+        let texture_size = image.size_f32();
+        if texture_size.x <= 0.0 || texture_size.y <= 0.0 {
+            continue;
+        }
+        let page_size = node.size();
+        let scale = page_size / texture_size;
+        let left = page.margins.left.max(0) as f32 * scale.x;
+        let top = page.margins.top.max(0) as f32 * scale.y;
+        let right = page.margins.right.max(0) as f32 * scale.x;
+        let width = (page_size.x - left - right).max(0.0);
+        let font_size = (page_size.y / 40.0).clamp(8.0, 32.0);
+        commands.spawn((
+            ChildOf(entity),
+            Text::new(page.lines.join("\n")),
+            TextFont {
+                font_size: font_size.into(),
+                ..default()
+            },
+            TextColor(Color::srgb(0.04, 0.04, 0.04)),
+            TextLayout::justify(Justify::Left),
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(left),
+                top: Val::Px(top),
+                width: Val::Px(width),
+                ..default()
+            },
+        ));
+        commands.entity(entity).remove::<PageTextMarker>();
+    }
+}
+
+/// Pages in document order, each resolving its background and margins against
+/// the document defaults.
+fn render_pages(document: &zengin_protocol::DocumentModel) -> Vec<PageRender<'_>> {
     if document.pages.is_empty() {
-        return vec![document.default_image.as_str()];
+        return vec![PageRender {
+            image: &document.default_image,
+            lines: &[],
+            margins: document.margins,
+        }];
     }
     document
         .pages
         .iter()
-        .map(|page| {
-            if page.image.is_empty() {
-                document.default_image.as_str()
+        .map(|page| PageRender {
+            image: if page.image.is_empty() {
+                &document.default_image
             } else {
-                page.image.as_str()
-            }
+                &page.image
+            },
+            lines: &page.lines,
+            margins: page.margins.unwrap_or(document.margins),
         })
         .collect()
 }
