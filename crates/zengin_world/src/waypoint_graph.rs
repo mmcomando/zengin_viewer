@@ -250,11 +250,6 @@ pub fn load_way_net_points(way_net: &WayNet) -> (WaypointGraph, HashMap<String, 
     }
 
     let edges = graph.adjacency.iter().map(Vec::len).sum::<usize>() / 2;
-    info!(
-        "Waypoint graph: {} nodes, {} edges",
-        graph.nodes.len(),
-        edges
-    );
     (graph, way_points)
 }
 

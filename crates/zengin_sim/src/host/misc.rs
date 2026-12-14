@@ -43,7 +43,13 @@ impl mmcomando::zengine_scripts::misc_scripts::Host for ImportCallState {
     fake_impl!(printmulti(_0, _1, _2, _3, _4));
     fake_impl!(exitgame());
     fake_impl!(exitsession());
-    fake_impl!(playvideo(_0) -> i32);
+
+    fn playvideo(&mut self, _filename: i32) -> i32 {
+        // TODO implement play video
+        // We don't plan to implement it in near feature.
+        // fake_impl not used because to clean up logs.
+        1
+    }
     fake_impl!(playvideoex(_0, _1, _2) -> i32);
     fake_impl!(setpercentdone(_0));
     /// Shows the chapter splash: background texture, title, subtitle and a

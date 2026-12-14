@@ -64,13 +64,7 @@ pub fn load_zengin_world_data(
     for obj in world.root_objects() {
         load_objects(vfs, &mut data, item_ids, &obj);
     }
-    info!(
-        "Loaded {} music zones (default: {:?})",
-        data.music_zones.len(),
-        data.default_music_zone
-            .as_ref()
-            .map(|zone| zone.name.as_str())
-    );
+
     let way_net = world.way_net();
     let (waypoint_graph, way_points) = load_way_net_points(&way_net);
     data.waypoint_graph = waypoint_graph;

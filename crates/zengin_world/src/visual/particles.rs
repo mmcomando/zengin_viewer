@@ -171,7 +171,11 @@ fn build_effect(
         .then(|| resolve_texture_asset(vfs, &definition.texture))
         .flatten();
     if texture.is_none() && !definition.texture.is_empty() {
-        warn!("Particle texture({}) not found", definition.texture);
+        // TODO hardcoded exception, this texture is missing in real game,
+        // silence it while development so it doesn't draw attention
+        if definition.texture != "BLOODKAI.TGA" {
+            warn!("Particle texture({}) not found", definition.texture);
+        }
     }
     let mut module = writer.finish();
     if texture.is_some() {
