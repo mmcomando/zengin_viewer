@@ -336,11 +336,6 @@ fn drop_drawn_weapon(
             .build(),
         residency: None,
     });
-    info!(
-        "Npc({}) dropped its drawn weapon({})",
-        npc_id.value(),
-        item.value()
-    );
 }
 
 /// A drawn weapon that should be dropped on the ground (death or knockout).
@@ -456,7 +451,6 @@ pub fn handle_npc_death(
         let dropped = dropped_weapon(equipped, weapon_mode);
 
         perf.increment_tag("handled", 1);
-        info!("Npc({}) died", npc_id);
         resolved.write(NpcWeaponDrop {
             npc_id,
             position,

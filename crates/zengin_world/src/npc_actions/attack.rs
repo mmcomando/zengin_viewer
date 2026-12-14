@@ -253,7 +253,6 @@ fn target_is_valid(
         return false;
     };
     if target_health.is_some_and(|health| health.hitpoints <= 0) {
-        warn!("npc({instance}) attack target({target}) is dead, dropping action");
         return false;
     }
     let to_target = target_tr.translation() - transform.translation;

@@ -282,7 +282,18 @@ impl mmcomando::zengine_scripts::ai_scripts::Host for ImportCallState {
         self.npc_state_mut(npc).equipment.melee = Some(item);
         0
     }
-    fake_impl!(ai_equipbestrangedweapon(_0) -> i32);
+    fn ai_equipbestrangedweapon(&mut self, npc: i32) -> i32 {
+        let Some(npc) = self.symbol_table.instance(npc) else {
+            warn!("AI_EquipBestRangedWeapon with invalid npc instance({npc})");
+            return 0;
+        };
+        let Some(item) = self.best_ranged_weapon(npc) else {
+            return 0;
+        };
+
+        self.npc_state_mut(npc).equipment.ranged = Some(item);
+        0
+    }
     fake_impl!(ai_equipbestarmor(_0));
     fn ai_unequipweapons(&mut self, npc: i32) {
         let Some(npc) = self.symbol_table.instance(npc) else {
@@ -512,13 +523,24 @@ impl ImportCallState {
         self.output.send(ScriptOutput::StandUp { instance_id: npc });
     }
 
-    /// Highest total damage melee weapon in the npc's inventory. Ties are
-    /// broken by value, then by the lower instance id so the pick does not
-    /// depend on the unordered inventory map.
+    /// Best melee weapon in the npc's inventory (`best_weapon` with `ranged`
+    /// false).
+    fn best_melee_weapon(&self, npc: InstanceId) -> Option<ItemObjectId> {
+        self.best_weapon(npc, false)
+    }
+
+    /// Best ranged weapon (bow or crossbow) in the npc's inventory.
+    fn best_ranged_weapon(&self, npc: InstanceId) -> Option<ItemObjectId> {
+        self.best_weapon(npc, true)
+    }
+
+    /// Highest total damage weapon of the requested range class in the npc's
+    /// inventory. Ties are broken by value, then by the lower instance id so the
+    /// pick does not depend on the unordered inventory map.
     ///
     /// Item conditions (`cond_atr`/`cond_value`) are not evaluated because the
     /// runtime state does not track the required attributes.
-    fn best_melee_weapon(&self, npc: InstanceId) -> Option<ItemObjectId> {
+    fn best_weapon(&self, npc: InstanceId, ranged: bool) -> Option<ItemObjectId> {
         let items = self.npc_state(npc)?.inventory.items();
         items
             .into_iter()
@@ -528,7 +550,8 @@ impl ImportCallState {
                     .and_then(|source| i32::try_from(source).ok())
                     .and_then(|source| self.symbol_table.symbol_name(source))
                     .is_some_and(|name| {
-                        WeaponKind::from_symbol_name(&name) == Some(WeaponKind::Melee)
+                        WeaponKind::from_symbol_name(&name)
+                            .is_some_and(|kind| kind.is_ranged() == ranged)
                     })
             })
             .max_by_key(|(item, _)| {
