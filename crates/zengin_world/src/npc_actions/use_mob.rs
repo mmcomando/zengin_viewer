@@ -23,7 +23,7 @@ use crate::{
 use crate::{
     GameMob, GameNpc, MobBase, MobHiddenModel, MobOccupant, MobPose, MobRegistry, NpcMobUse,
 };
-use daedalus_typed::{BS_LIE, BS_SIT};
+use daedalus_typed::{BS_LIE, BS_MOBINTERACT, BS_SIT};
 use dev_util::perf_debug;
 use zengin_protocol::StringCanon;
 
@@ -390,17 +390,19 @@ pub fn run_use_mob_action(
         }
         commands.entity(choice.mob).insert(MobOccupant(entity));
         // Seated/lying poses are authored relative to the seat at the mob
-        // origin, so they keep the pose root and the mob-origin anchor. Standing
-        // work poses (anvil, sawmill, forge) stay on the `ZS_POS*` stand point
-        // and cancel their (potentially large) authored horizontal root.
-        let seated = {
-            let body_state = mob_body_states
-                .0
-                .get(&action.scheme.as_str().to_uppercase())
-                .copied()
-                .unwrap_or_default();
-            body_state == BS_SIT || body_state == BS_LIE
-        };
+        // origin, so they keep the pose root and the mob-origin anchor. A
+        // non-interruptable mob use (`MOB_NOTINTERRUPTABLE`, e.g. `HERB`) keeps
+        // its authored root too: the root carries the body from the `ZS_POS*`
+        // stand point into the working position (the winemaker's tub). Other
+        // standing work poses (anvil, sawmill, forge) stay on the `ZS_POS*`
+        // point and cancel their (potentially large) authored horizontal root.
+        let body_state = mob_body_states
+            .0
+            .get(&action.scheme.as_str().to_uppercase())
+            .copied()
+            .unwrap_or_default();
+        let seated = body_state == BS_SIT || body_state == BS_LIE;
+        let keeps_pose_root = seated || body_state == BS_MOBINTERACT;
         let (pose_offset, cancel_root_translation) = if seated {
             let rendered_origin = mobs.get(choice.mob).map_or(Vec3::ZERO, |mob| {
                 let (_, pose, _, tr, ..) = mob;
@@ -418,7 +420,7 @@ pub fn run_use_mob_action(
             };
             (offset, false)
         } else {
-            (Vec3::ZERO, true)
+            (Vec3::ZERO, !keeps_pose_root)
         };
         commands.entity(entity).insert(NpcMobUse {
             mob: choice.mob,

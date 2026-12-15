@@ -13,7 +13,7 @@ record-replay id:
 
 # Replay the scenario with the given ID (a path under misc/scenario).
 run-scenario id:
-    cargo run --  --no-sound --scenario {{id}}
+    cargo run -- --fixed-time --no-debug-gui --no-sound --scenario {{id}}
 
 # Replay a scenario that starts in the main menu instead of a new game.
 run-scenario-menu id:

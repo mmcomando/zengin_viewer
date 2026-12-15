@@ -51,7 +51,11 @@
     // Assert
     TestLogExists(regex: "uses mob\\(.*\\) .*scheme\\(book\\)"),
     TestLogExists(regex: "focus\\(MOBNAME_BOOKSBOARD\\)"),
-    TestScreenshot(path: "01_bookboard_used.png"),
+    TestScreenshot(path: "01_bookboard_content.png"),
+
+    PressRelease(action: Shared(Back)),
+    Wait(frame_dt: 100),
+    TestScreenshot(path: "02_bookboard_used.png"),
 
     ExitGame,
 ]

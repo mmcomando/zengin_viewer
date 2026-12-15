@@ -120,7 +120,8 @@ pub struct NpcMobUse {
     /// Whether the skeleton must cancel the pose animation's horizontal root
     /// translation. Set for standing work poses, which keep the actor on its
     /// `ZS_POS*` stand point; `false` for seated/lying poses, which keep the
-    /// pose root and anchor the body at the mob origin.
+    /// pose root and anchor the body at the mob origin, and for
+    /// non-interruptable mob use, whose root is authored body displacement.
     pub cancel_root_translation: bool,
 }
 

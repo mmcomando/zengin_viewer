@@ -55,7 +55,9 @@ pub struct FrameState {
     /// Cancels the base bone's animated horizontal translation. Set for
     /// standing work poses (anvil, sawmill, forge): their entity stands on the
     /// mob's `ZS_POS*` point and the pose root must not move the body away
-    /// from it. Seated/lying poses keep the root and anchor at the mob origin.
+    /// from it. Seated/lying poses keep the root and anchor at the mob origin;
+    /// non-interruptable mob use (`MOB_NOTINTERRUPTABLE`, e.g. `HERB`) keeps the
+    /// root as authored body displacement.
     pub cancel_root_translation: AtomicBool,
     /// Skeleton-local translation added to the base bone. Mob-use poses store
     /// their root relative to the mob, while the npc entity stands at the
