@@ -2,6 +2,7 @@
     "tests/chest_key.ron",
     "tests/chest_locked_denied.ron",
     "tests/chest_lockpick.ron",
+    "tests/combat_troll_strafe.ron",
     "tests/combat_wolf_attack_rat.ron",
     "tests/corpse_loot.ron",
     "tests/dialog_attack.ron",

@@ -1,0 +1,25 @@
+[
+    // Setup
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    ZenginFilterSpawnWithPosition(points: [(center: (0.0, 0.0, 0.0), radius: 10.0)]),
+    ZenginFilterNpcWithName(filters: ["troll"]),
+    ZenginSpawnNpc(name: "troll", translation: (0.0, 0.0, -4.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSetDebugNpc(name: "troll"),
+    ZenginEquipWeapon(item: "itmw_1h_mil_sword"),
+    ZenginSetPlayerOneHandSkill(skill: 0),
+    ZenginSetPlayerAttribute(attribute: "strength", value: 1),
+    Wait(frame_dt: 100),
+
+    // Act
+    TestClearLogBuffer,
+    Press(action: Gameplay(Interact)),
+    Wait(frame_dt: 600),
+    Release(action: Gameplay(Interact)),
+    Wait(frame_dt: 60),
+
+    // Assert
+    TestLogExists(regex: "current=TROLL-T_FISTRUNSTRAFEL"),
+    TestLogExists(regex: "prehit interrupts attack with"),
+
+    ExitGame,
+]

@@ -241,7 +241,8 @@ pub(crate) use crate::animation::{
     BoneAnimationData, DesiredAnimation, FrameState, MeleeAttackKind, NpcAnimations,
     NpcHitReaction, PlayerMeleeCombo, SetDesiredAnimation, animation_ident_from_path,
     animation_name_from_path, is_melee_attack_animation, is_move_back_animation,
-    is_parade_animation, move_back_candidates, npc_hit_reaction_end, play_hit_reaction,
+    is_parade_animation, is_strafe_animation, move_back_candidates, npc_hit_reaction_end,
+    play_hit_reaction,
 };
 pub use crate::areas::{PendingScriptTriggers, VobTrigger, VobUntrigger};
 pub(crate) use crate::audio::PendingMusic;

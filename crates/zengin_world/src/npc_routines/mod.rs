@@ -22,7 +22,7 @@ use crate::npc_actions::{
     advance_finishing_move_action, advance_item_use_animations, advance_mob_use_pose,
     advance_npc_attack_swings, apply_item_use_effects, drop_item_pose_for_action,
     end_attack_action, end_dodge_action, end_finishing_move_action, end_goto_action,
-    end_goto_npc_action, end_use_mob_action, release_mob_use_actions,
+    end_goto_npc_action, end_use_mob_action, interrupt_attack_for_prehit, release_mob_use_actions,
     remove_actions_on_marker_removed, run_attack_action, run_goto_action, run_goto_npc_action,
     run_settle_action, run_use_item_state_action, run_use_mob_action, run_wait_action,
     skip_interrupted_attack_step, start_attack_action, start_dodge_action,
@@ -111,7 +111,8 @@ impl Plugin for NpcRoutinesPlugin {
                         start_finishing_move_action,
                     ),
                     (
-                        skip_interrupted_attack_step,
+                        skip_interrupted_attack_step.before(run_attack_action),
+                        interrupt_attack_for_prehit.before(run_attack_action),
                         run_goto_action,
                         run_goto_npc_action,
                         run_attack_action,

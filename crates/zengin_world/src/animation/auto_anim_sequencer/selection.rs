@@ -217,6 +217,20 @@ fn stand_candidates(
     }
 }
 
+/// Animation names of every sideways strafe loop, for recognizing them.
+pub(super) const STRAFE_ANIMATIONS: &[&str] = &[
+    "T_1HRUNSTRAFEL",
+    "T_RUNSTRAFEL",
+    "T_FISTRUNSTRAFEL",
+    "T_BOWRUNSTRAFEL",
+    "T_CBOWRUNSTRAFEL",
+    "T_1HRUNSTRAFER",
+    "T_RUNSTRAFER",
+    "T_FISTRUNSTRAFER",
+    "T_BOWRUNSTRAFER",
+    "T_CBOWRUNSTRAFER",
+];
+
 /// Animation names of every jump-back step, for recognizing move-back
 /// animations.
 pub(super) const MOVE_BACK_ANIMATIONS: &[&str] = &[

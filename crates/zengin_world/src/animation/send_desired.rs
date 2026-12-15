@@ -9,7 +9,7 @@ use leafwing_input_manager::prelude::ActionState;
 use crate::PlayerCharacter;
 use crate::gameplay::camera::{CameraResource, CurrentCamera};
 use crate::gui::WorldInputViews;
-use crate::npc_actions::ExecutingActionMarker;
+use crate::npc_actions::{ExecutingActionMarker, NpcItemUse};
 use crate::{NpcMobUse, NpcWeaponMode, Selection, WeaponMode};
 use input_core::{GameplayAction, GameplayInputMarker};
 
@@ -38,6 +38,7 @@ pub fn send_desired_animations(
             &mut AnimationController,
             &AutoAnimSequencer,
             Option<&NpcMobUse>,
+            Option<&NpcItemUse>,
             Option<&ExecutingActionMarker>,
         ),
         (With<PlayerCharacter>, With<AutoAnimSequencer>),
@@ -49,14 +50,22 @@ pub fn send_desired_animations(
     mut writer: MessageWriter<SetDesiredAnimation>,
 ) {
     let _perf = perf_debug!();
-    let Ok((entity, weapon_mode, player_tr, mut controller, sequencer, mob_use, executing_action)) =
-        players.single_mut()
+    let Ok((
+        entity,
+        weapon_mode,
+        player_tr,
+        mut controller,
+        sequencer,
+        mob_use,
+        item_use,
+        executing_action,
+    )) = players.single_mut()
     else {
         return;
     };
-    // The mob pose is queued directly by the shared npc `UseMobAction`; the
-    // player's input driven animation must not override it.
-    if mob_use.is_some() {
+    // Mob and item poses are queued directly by the shared npc actions; the
+    // player's input driven animation must not override them.
+    if mob_use.is_some() || item_use.is_some() {
         return;
     }
     // A script action (`AI_Dodge` during a talk, `AI_StandUp`, ...) owns the

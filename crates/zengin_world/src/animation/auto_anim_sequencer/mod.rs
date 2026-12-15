@@ -44,7 +44,9 @@ pub(crate) use player_parry::parry_is_active;
 use player_parry::player_parry;
 pub(crate) use selection::move_back_candidates;
 pub use selection::{DesiredAnimation, MeleeAttackKind, TurnDirection};
-use selection::{MELEE_ATTACK_ANIMATIONS, MOVE_BACK_ANIMATIONS, PARADE_ANIMATIONS};
+use selection::{
+    MELEE_ATTACK_ANIMATIONS, MOVE_BACK_ANIMATIONS, PARADE_ANIMATIONS, STRAFE_ANIMATIONS,
+};
 
 pub struct AutoAnimSequencerPlugin;
 
@@ -679,6 +681,11 @@ pub fn is_melee_attack_animation(handle: &Handle<AnimationData>) -> bool {
 /// Whether the animation handle is one of the backwards jump-step animations.
 pub fn is_move_back_animation(handle: &Handle<AnimationData>) -> bool {
     animation_name(handle).is_some_and(|name| MOVE_BACK_ANIMATIONS.contains(&name))
+}
+
+/// Whether the animation handle is a sideways strafe loop.
+pub fn is_strafe_animation(handle: &Handle<AnimationData>) -> bool {
+    animation_name(handle).is_some_and(|name| STRAFE_ANIMATIONS.contains(&name))
 }
 
 /// Whether the animation handle is a parry pose.

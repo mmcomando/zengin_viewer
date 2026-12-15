@@ -31,6 +31,7 @@ pub(crate) use auto_anim_sequencer::move_back_candidates;
 pub use auto_anim_sequencer::{
     AutoAnimSequencer, AutoAnimSequencerSet, DesiredAnimation, MeleeAttackKind,
     SetDesiredAnimation, is_melee_attack_animation, is_move_back_animation, is_parade_animation,
+    is_strafe_animation,
 };
 pub use components::{
     AnimatedJoint, AnimationEnds, AnimationGroundSound, AnimationSound, AnimationState,
