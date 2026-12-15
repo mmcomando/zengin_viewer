@@ -26,8 +26,8 @@ use input_core::{GameplayAction, GameplayInputMarker};
 use super::animation_triggers::defs::AttackTimeline;
 use super::animation_triggers::{AnimationTriggers, animation_ident_from_path};
 use super::auto_anim_sequencer::{
-    AutoAnimSequencer, DesiredAnimation, MeleeAttackKind, is_melee_attack_animation,
-    parry_is_active, queue_desired_now,
+    AutoAnimSequencer, DesiredAnimation, MeleeAttackKind, is_hit_reaction,
+    is_melee_attack_animation, parry_is_active, queue_desired_now,
 };
 use super::components::AnimationState;
 use super::controller::AnimationController;
@@ -145,6 +145,13 @@ pub fn player_melee_combo(
     // starts the next one, while chaining inside it still needs a fresh press.
     let held = action_state.pressed(&GameplayAction::Interact)
         || action_state.pressed(&GameplayAction::DealDamage);
+
+    // A flinch is not interrupted by an attack.
+    if is_hit_reaction(controller.current()) {
+        combo.combo_len = 0;
+        combo.timeline = None;
+        return;
+    }
 
     // A knocked-out selected npc in reach is finished instead of attacked.
     if held

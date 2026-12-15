@@ -16,7 +16,10 @@ use dev_util::perf_debug;
 use input_core::{GameplayAction, GameplayInputMarker};
 
 use super::is_parade_animation;
-use super::{AutoAnimSequencer, DesiredAnimation, is_melee_attack_animation, queue_desired_now};
+use super::{
+    AutoAnimSequencer, DesiredAnimation, is_hit_reaction, is_melee_attack_animation,
+    queue_desired_now,
+};
 use crate::AnimationController;
 
 /// Starts a one-shot parry pose on a `Parry` press. The pose's block window is
@@ -76,9 +79,12 @@ pub fn player_parry(
     if !matches!(mode, WeaponMode::Melee | WeaponMode::Fists) {
         return;
     }
-    // A started swing plays out; a second press during the parry is ignored.
+    // A started swing or flinch plays out; a second press during the parry is
+    // ignored.
     if is_melee_attack_animation(controller.current())
         || controller.next().is_some_and(is_melee_attack_animation)
+        || is_hit_reaction(controller.current())
+        || controller.next().is_some_and(is_hit_reaction)
         || parry_is_active(&controller)
     {
         return;

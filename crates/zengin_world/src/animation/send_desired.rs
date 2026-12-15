@@ -15,7 +15,7 @@ use input_core::{GameplayAction, GameplayInputMarker};
 
 use super::auto_anim_sequencer::{
     AutoAnimSequencer, DesiredAnimation, MeleeAttackKind, SetDesiredAnimation, TurnDirection,
-    is_melee_attack_animation, parry_is_active,
+    is_hit_reaction, is_melee_attack_animation, parry_is_active,
 };
 use super::controller::AnimationController;
 use dev_util::perf_debug;
@@ -96,6 +96,8 @@ pub fn send_desired_animations(
     if let Some(kind) = directional_attack(&action_state)
         && mode == WeaponMode::Melee
         && !swing_is_playing(&controller)
+        && !is_hit_reaction(controller.current())
+        && !controller.next().is_some_and(is_hit_reaction)
     {
         set_attack_animation(
             entity,

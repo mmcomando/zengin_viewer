@@ -687,7 +687,7 @@ pub fn is_parade_animation(handle: &Handle<AnimationData>) -> bool {
 }
 
 /// Whether the animation handle is the `T_GOTHIT` hit reaction one-shot.
-fn is_hit_reaction(handle: &Handle<AnimationData>) -> bool {
+pub(crate) fn is_hit_reaction(handle: &Handle<AnimationData>) -> bool {
     animation_name(handle) == Some("T_GOTHIT")
 }
 

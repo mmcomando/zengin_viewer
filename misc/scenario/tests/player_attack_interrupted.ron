@@ -1,0 +1,30 @@
+[
+    // Setup
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    ZenginEquipWeapon(item: "itmw_1h_mil_sword"),
+    ZenginSetDebugNpc(name: "hero"),
+    Wait(frame_dt: 100),
+
+    // Act
+    TestClearLogBuffer,
+    Press(action: Gameplay(Interact)),
+    Wait(frame_dt: 6),
+    Release(action: Gameplay(Interact)),
+    Wait(frame_dt: 4),
+    ZenginDamageNpc(name: "hero"),
+    Wait(frame_dt: 90),
+
+    // Assert
+    TestLogExists(regex: "T_GOTHIT next=HUMANS-S_1HRUN"),
+    TestLogNotExists(regex: "T_GOTHIT next=HUMANS-S_1HATTACK"),
+    TestLogExists(regex: "current=HUMANS-S_1HRUN"),
+
+    // Act
+    TestClearLogBuffer,
+    Wait(frame_dt: 60),
+
+    // Assert
+    TestLogNotExists(regex: "current=HUMANS-S_1HATTACK"),
+
+    ExitGame,
+]

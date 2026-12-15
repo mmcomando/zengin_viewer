@@ -20,6 +20,7 @@
     "tests/player_1h_combo.ron",
     "tests/player_2h_attack.ron",
     "tests/player_2h_combo.ron",
+    "tests/player_attack_interrupted.ron",
     "tests/player_dialog_dodge.ron",
     "tests/player_draw_weapon.ron",
     "tests/player_finish_hit.ron",

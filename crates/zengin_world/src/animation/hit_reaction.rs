@@ -6,12 +6,13 @@ use bevy::prelude::*;
 use crate::gameplay::objects::NpcModel;
 use crate::{
     AnimationFiles, CachedAssetHandles, NpcOverlay, animation_file_name, choose_animation_scheme,
-    get_animation_path,
+    get_animation_path, is_melee_attack_animation, is_parade_animation,
 };
 
-use super::{AnimationController, AnimationData, AnimationEnds};
+use super::{AnimationController, AnimationData, AnimationEnds, DesiredAnimation};
 use crate::{NpcCorpseMarker, NpcUnconsciousMarker};
 use dev_util::perf_debug;
+use zengin_protocol::{WeaponClass, WeaponMode};
 
 /// Npc currently playing the `T_GOTHIT` hit reaction; carries the animation
 /// handle to resume when the reaction one-shot ends.
@@ -31,7 +32,8 @@ impl NpcHitReaction {
 }
 
 /// Interrupts the npc animation with the `T_GOTHIT` hit reaction one-shot,
-/// remembering the currently played animation to resume when it ends. A
+/// remembering the pose to resume when it ends. An interrupted player
+/// attack/parry resumes the armed standing idle instead of replaying it. A
 /// no-op while a reaction is already playing (no flinch stacking).
 #[allow(clippy::too_many_arguments)]
 pub fn play_hit_reaction(
@@ -47,6 +49,12 @@ pub fn play_hit_reaction(
     // The hit cancels the running action (the finishing move), so the reaction
     // resumes the standing idle instead of the interrupted animation.
     cancels_action: bool,
+    // The reaction belongs to the player, whose own attack/parry is not
+    // resumed after an interruption.
+    player: bool,
+    // Weapon state of the hit target, for resolving its armed standing idle.
+    weapon_mode: Option<WeaponMode>,
+    melee_class: Option<WeaponClass>,
 ) {
     let Some(mut controller) = controller else {
         return;
@@ -70,7 +78,21 @@ pub fn play_hit_reaction(
     {
         return;
     }
-    let resume = if cancels_action {
+    let interrupted_attack = is_melee_attack_animation(controller.current());
+    let interrupted_parade = is_parade_animation(controller.current());
+    let resume = if player && (interrupted_attack || interrupted_parade) {
+        armed_stand_animation(
+            npc_model,
+            overlay,
+            weapon_mode,
+            melee_class,
+            files,
+            handles,
+            asset_server,
+        )
+        .or_else(|| standing_animation(npc_model, overlay, files, handles, asset_server))
+        .unwrap_or_else(|| controller.current().clone())
+    } else if cancels_action {
         standing_animation(npc_model, overlay, files, handles, asset_server)
             .unwrap_or_else(|| controller.current().clone())
     } else {
@@ -101,6 +123,31 @@ fn standing_animation(
     let scheme = choose_animation_scheme(base_scheme, overlay, stand, &files.0);
     let path = get_animation_path(scheme, stand);
     Some(handles.get_animation_handle(asset_server, &path))
+}
+
+/// Armed standing idle handle of the npc scheme, resolved from the weapon mode
+/// instead of the scheme's default stand pose.
+#[allow(clippy::too_many_arguments)]
+fn armed_stand_animation(
+    npc_model: &NpcModel,
+    overlay: Option<&str>,
+    weapon_mode: Option<WeaponMode>,
+    melee_class: Option<WeaponClass>,
+    files: &AnimationFiles,
+    handles: &mut CachedAssetHandles,
+    asset_server: &AssetServer,
+) -> Option<Handle<AnimationData>> {
+    let base_scheme = npc_model.animation_scheme.as_deref()?;
+    let weapon_mode = weapon_mode.unwrap_or(WeaponMode::Fists);
+    for animation in DesiredAnimation::Stand.candidates(weapon_mode, melee_class) {
+        let scheme = choose_animation_scheme(base_scheme, overlay, animation, &files.0);
+        if !files.0.contains(&animation_file_name(scheme, animation)) {
+            continue;
+        }
+        let path = get_animation_path(scheme, animation);
+        return Some(handles.get_animation_handle(asset_server, &path));
+    }
+    None
 }
 
 /// Restores the interrupted animation when the npc's `T_GOTHIT` reaction ends

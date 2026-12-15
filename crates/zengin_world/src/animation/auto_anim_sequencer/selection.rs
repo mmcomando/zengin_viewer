@@ -151,7 +151,7 @@ impl DesiredAnimation {
     /// Scheme relative animation names this state may resolve to, best match
     /// first. Humans use the `S_RUN`/`T_1HATTACKR` naming, creatures the
     /// `S_FISTRUN`/`S_FISTATTACK` one; a scheme gets its first existing name.
-    pub(super) fn candidates(
+    pub(crate) fn candidates(
         self,
         weapon_mode: WeaponMode,
         melee_class: Option<WeaponClass>,

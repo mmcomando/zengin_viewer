@@ -270,10 +270,15 @@ fn apply_damage_outcome_one(
         return;
     };
     let mut was_unconscious = false;
-    if let Ok((_, _, model, overlay, controller, reaction, _, unconscious, finishing, _)) =
+    if let Ok((_, _, model, overlay, controller, reaction, _, unconscious, finishing, player)) =
         targets.get_mut(target_entity)
     {
         was_unconscious = unconscious;
+        let (weapon_mode, melee_class) = equipment
+            .get(target_entity)
+            .map_or((None, None), |(equipped, mode)| {
+                (mode.map(|mode| mode.0), equipped.melee_class())
+            });
         play_hit_reaction(
             commands,
             target_entity,
@@ -285,6 +290,9 @@ fn apply_damage_outcome_one(
             handles,
             asset_server,
             finishing,
+            player,
+            weapon_mode,
+            melee_class,
         );
         if finishing {
             // The hit cancels the finishing move: its victim is already dead,
