@@ -39,7 +39,7 @@ impl Plugin for ResidencyPlugin {
             Update,
             (
                 register_managed_entities.before(ResidencySet::UpdatePositions),
-                sync_added_proxies,
+                sync_added_proxies.before(ResidencySet::Tick),
                 sync_radius.before(ResidencySet::Tick),
                 sync_residency_boost.before(ResidencySet::Tick),
                 cleanup_despawned_entities.before(ResidencySet::Tick),
@@ -60,13 +60,18 @@ impl Plugin for ResidencyPlugin {
     }
 }
 
-/// Saved objects of entities the residency manager despawned.
+/// Saved objects of entities the residency manager despawned, and of entities
+/// whose spawn has not completed yet.
 #[derive(Resource, Default)]
 pub(crate) struct ResidencyCache(pub(crate) HashMap<ResidencyHandle, SavedObject>);
 
 impl ResidencyCache {
-    pub(crate) fn objects(&self) -> impl Iterator<Item = &SavedObject> {
-        self.0.values()
+    /// Stored objects paired with their handle, so callers can skip entries
+    /// whose entity already exists.
+    pub(crate) fn objects_with_handles(
+        &self,
+    ) -> impl Iterator<Item = (ResidencyHandle, &SavedObject)> {
+        self.0.iter().map(|(handle, object)| (*handle, object))
     }
 }
 
@@ -168,12 +173,26 @@ fn register_managed_entities(
 }
 
 fn sync_added_proxies(
+    mut commands: Commands,
+    manager: Res<ResidencyManager>,
+    mut cache: ResMut<ResidencyCache>,
     mut handles: ResMut<EntityResidencyHandles>,
     added: Query<(Entity, &StreamingProxy), Added<StreamingProxy>>,
 ) {
     let _perf = dev_util::perf_debug!();
     for (entity, proxy) in &added {
         handles.0.insert(entity, proxy.handle);
+        match manager.state(proxy.handle) {
+            // The entity exists, so it replaces its cached object.
+            Some(ResidencyState::Present) => {
+                cache.0.remove(&proxy.handle);
+            }
+            // A despawn overtook the spawn; the object stays stored.
+            Some(ResidencyState::Stored) => {
+                commands.entity(entity).try_despawn();
+            }
+            None => {}
+        }
     }
 }
 
@@ -290,9 +309,15 @@ fn apply_residency_requests(
         match request {
             ResidencyRequest::Despawn(handle) => {
                 let Some(entity) = entities.get(&handle).copied() else {
-                    warn!("Residency despawn for handle without an entity");
-                    manager.remove(handle);
-                    cache.0.remove(&handle);
+                    if cache.0.contains_key(&handle) {
+                        // The spawn is still in flight, so the handle stays
+                        // present and the stored object is kept for it.
+                        manager.restore_present(handle);
+                    } else {
+                        warn!("Residency despawn for handle without an entity");
+                        manager.remove(handle);
+                        cache.0.remove(&handle);
+                    }
                     continue;
                 };
                 let Ok((transform, player, npc, overlay, item, chest, base, static_mesh, visual)) =
@@ -327,13 +352,15 @@ fn apply_residency_requests(
                 commands.entity(entity).try_despawn();
             }
             ResidencyRequest::Spawn(handle) => {
-                let Some(object) = cache.0.remove(&handle) else {
+                let Some(object) = cache.0.get(&handle) else {
                     warn!("Residency spawn has no stored object");
                     manager.remove(handle);
                     continue;
                 };
+                // The cached object stays until the entity appears, so a
+                // despawn during the spawn cannot drop it.
                 spawns.write(SpawnFromSavedObject {
-                    object,
+                    object: object.clone(),
                     residency: Some(handle),
                 });
             }
@@ -344,6 +371,7 @@ fn apply_residency_requests(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::save::format::SavedObjectBuilder;
 
     #[test]
     fn aabb_radius_uses_farthest_corner_and_scale() {
@@ -360,5 +388,112 @@ mod tests {
         let aabb = Aabb::from_min_max(Vec3::new(-10.0, -1.0, -1.0), Vec3::new(2.0, 1.0, 1.0));
         let radius = aabb_radius(&aabb, &Transform::default());
         assert!((radius - Vec3::new(10.0, 1.0, 1.0).length()).abs() < 1e-5);
+    }
+
+    fn test_manager() -> ResidencyManager {
+        ResidencyManager::new(ResidencyConfig {
+            despawn_significance: 10.0,
+            spawn_significance: 9.0,
+            tier_hysteresis: 0.0,
+            tiers: vec![TierConfig {
+                max_significance: f32::INFINITY,
+                period_frames: 1,
+            }],
+        })
+    }
+
+    fn test_object() -> SavedObject {
+        SavedObjectBuilder::new(Transform::default()).build()
+    }
+
+    fn residency_app() -> App {
+        let mut app = App::new();
+        app.insert_resource(test_manager());
+        app.init_resource::<ResidencyCache>();
+        app.init_resource::<EntityResidencyHandles>();
+        app.add_message::<SpawnFromSavedObject>();
+        app.add_systems(Update, (apply_residency_requests, sync_added_proxies));
+        app
+    }
+
+    fn cached(app: &App, handle: ResidencyHandle) -> bool {
+        app.world()
+            .resource::<ResidencyCache>()
+            .0
+            .contains_key(&handle)
+    }
+
+    #[test]
+    fn spawn_keeps_the_object_until_the_entity_appears() {
+        let mut app = residency_app();
+        let handle = app
+            .world_mut()
+            .resource_mut::<ResidencyManager>()
+            .add_stored(RoughPositionXZ::new(0, 0));
+        app.world_mut()
+            .resource_mut::<ResidencyCache>()
+            .0
+            .insert(handle, test_object());
+        app.world_mut()
+            .resource_mut::<ResidencyManager>()
+            .tick(RoughPositionXZ::new(0, 0));
+
+        app.update();
+
+        assert_eq!(
+            app.world().resource::<ResidencyManager>().state(handle),
+            Some(ResidencyState::Present)
+        );
+        assert!(cached(&app, handle));
+
+        app.world_mut().spawn(StreamingProxy::new(handle));
+        app.update();
+
+        assert!(!cached(&app, handle));
+    }
+
+    #[test]
+    fn despawn_without_an_entity_keeps_the_object_and_the_handle() {
+        let mut app = residency_app();
+        let handle = app
+            .world_mut()
+            .resource_mut::<ResidencyManager>()
+            .add_present(RoughPositionXZ::new(100, 0));
+        app.world_mut()
+            .resource_mut::<ResidencyCache>()
+            .0
+            .insert(handle, test_object());
+        app.world_mut()
+            .resource_mut::<ResidencyManager>()
+            .tick(RoughPositionXZ::new(0, 0));
+
+        app.update();
+
+        let manager = app.world().resource::<ResidencyManager>();
+        assert_eq!(manager.state(handle), Some(ResidencyState::Present));
+        assert!(cached(&app, handle));
+    }
+
+    #[test]
+    fn late_entity_of_a_stored_handle_is_despawned() {
+        let mut app = residency_app();
+        let handle = app
+            .world_mut()
+            .resource_mut::<ResidencyManager>()
+            .add_stored(RoughPositionXZ::new(100, 0));
+        app.world_mut()
+            .resource_mut::<ResidencyCache>()
+            .0
+            .insert(handle, test_object());
+        let entity = app.world_mut().spawn(StreamingProxy::new(handle)).id();
+
+        app.update();
+
+        assert!(app.world().get_entity(entity).is_err());
+        assert!(cached(&app, handle));
+        assert_eq!(
+            app.world().resource::<ResidencyManager>().state(handle),
+            Some(ResidencyState::Stored)
+        );
     }
 }

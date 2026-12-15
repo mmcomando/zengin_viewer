@@ -223,6 +223,20 @@ impl ResidencyManager {
         self.entries.remove(handle).is_some()
     }
 
+    /// Reverts the handle to [`ResidencyState::Present`] without queuing a
+    /// request.
+    ///
+    /// The caller uses this when a despawn had nothing to remove because the
+    /// entity was still being spawned: the in-flight spawn stays valid and the
+    /// next evaluation decides again.
+    pub fn restore_present(&mut self, handle: ResidencyHandle) -> bool {
+        let Some(entry) = self.entries.get_mut(handle) else {
+            return false;
+        };
+        entry.state = ResidencyState::Present;
+        true
+    }
+
     /// Updates the rough position and evaluates the handle on the next tick.
     pub fn set_position(&mut self, handle: ResidencyHandle, position: RoughPositionXZ) -> bool {
         let mut schedule = false;
@@ -675,6 +689,28 @@ mod tests {
         manager.tick(RoughPositionXZ::new(0, 0));
 
         assert_eq!(manager.state(handle), Some(ResidencyState::Stored));
+    }
+
+    #[test]
+    fn restore_present_reverts_a_despawn_decision() {
+        let mut manager = ResidencyManager::new(config());
+        let handle = manager.add_present(RoughPositionXZ::new(0, 0));
+        manager.tick(RoughPositionXZ::new(10, 0));
+        assert_eq!(
+            manager.take_requests(),
+            vec![ResidencyRequest::Despawn(handle)]
+        );
+        assert_eq!(manager.state(handle), Some(ResidencyState::Stored));
+
+        assert!(manager.restore_present(handle));
+
+        assert_eq!(manager.state(handle), Some(ResidencyState::Present));
+    }
+
+    #[test]
+    fn restore_present_ignores_missing_handles() {
+        let mut manager = ResidencyManager::new(config());
+        assert!(!manager.restore_present(ResidencyHandle::default()));
     }
 
     #[test]

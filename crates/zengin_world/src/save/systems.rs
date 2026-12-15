@@ -1,5 +1,6 @@
 //! Quick save/load triggers, save collection, and the destructive load.
 
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 use bevy::prelude::*;
@@ -25,7 +26,7 @@ use crate::{AppState, world_is_loaded};
 use crate::{
     CurrentWorld, GameChest, GameItem, GameNpc, LoadingWorld, MobBase, NpcOverlay, begin_world_load,
 };
-use dev_util::{perf_debug, test_log};
+use dev_util::{ResidencyHandle, StreamingProxy, perf_debug, test_log};
 use input_core::Options;
 use input_core::{SharedAction, SharedInputMarker};
 
@@ -114,6 +115,7 @@ fn quick_save(
     play_time: Res<PlayTime>,
     options: Res<Options>,
     residency_cache: Option<Res<ResidencyCache>>,
+    proxies: Query<&StreamingProxy>,
     entities: Query<(
         &Transform,
         Option<&PlayerCharacter>,
@@ -166,7 +168,16 @@ fn quick_save(
         .filter(|object| !object.is_empty())
         .collect();
     if let Some(cache) = &residency_cache {
-        objects.extend(cache.objects().filter(|object| !object.is_empty()).cloned());
+        let live_handles: HashSet<ResidencyHandle> =
+            proxies.iter().map(|proxy| proxy.handle).collect();
+        objects.extend(
+            cache
+                .objects_with_handles()
+                .filter(|(handle, _)| !live_handles.contains(handle))
+                .map(|(_, object)| object)
+                .filter(|object| !object.is_empty())
+                .cloned(),
+        );
     }
     if !objects.iter().any(|object| object.player.is_some()) {
         error!("Save requested without a player entity");

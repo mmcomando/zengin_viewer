@@ -522,7 +522,7 @@ mod tests {
 
         assert_eq!(manager.len(), 1);
         assert!(spawns.objects.take().is_empty());
-        assert_eq!(cache.objects().count(), 1);
+        assert_eq!(cache.objects_with_handles().count(), 1);
     }
 
     #[test]
@@ -543,7 +543,7 @@ mod tests {
 
         assert!(manager.is_empty());
         assert_eq!(spawns.objects.take().len(), 1);
-        assert_eq!(cache.objects().count(), 0);
+        assert_eq!(cache.objects_with_handles().count(), 0);
     }
 
     #[test]
