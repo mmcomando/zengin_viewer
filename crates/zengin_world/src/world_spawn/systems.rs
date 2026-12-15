@@ -3,11 +3,21 @@ use super::*;
 use dev_util::{RoughPositionXZ, StreamingProxy};
 
 use crate::ResidencyManagedMarker;
+use crate::{DYNAMIC_OBJECT, STATIC_OBJECT};
+
+/// The world-mesh safety floor. It catches characters that fall through the
+/// ground: its top sits at `-40`, is `40` units thick and spans `[-1000, 1000]`
+/// on both horizontal axes.
+const FALL_GUARD_TOP: f32 = -40.0;
+const FALL_GUARD_THICKNESS: f32 = 40.0;
+const FALL_GUARD_HALF_EXTENT: f32 = 1000.0;
 
 pub(super) fn spawn_world_mesh(
     mut spawns: MessageMutator<SpawnWorldMesh>,
     mut commands: Commands,
     asset_server: Res<AssetServer>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let _perf = perf_debug!();
     for spawn in spawns.read() {
@@ -23,7 +33,37 @@ pub(super) fn spawn_world_mesh(
             Transform::IDENTITY,
             WorldMesh::default(),
         ));
+        spawn_fall_guard(&mut commands, &mut meshes, &mut materials);
     }
+}
+
+fn spawn_fall_guard(
+    commands: &mut Commands,
+    meshes: &mut Assets<Mesh>,
+    materials: &mut Assets<StandardMaterial>,
+) {
+    let center_y = FALL_GUARD_TOP - FALL_GUARD_THICKNESS / 2.0;
+    let size = Vec3::new(
+        2.0 * FALL_GUARD_HALF_EXTENT,
+        FALL_GUARD_THICKNESS,
+        2.0 * FALL_GUARD_HALF_EXTENT,
+    );
+    let mesh = meshes.add(Cuboid::new(size.x, size.y, size.z));
+    let material = materials.add(StandardMaterial {
+        base_color: Color::srgb(1.0, 0.0, 1.0),
+        unlit: true,
+        ..default()
+    });
+    commands.spawn((
+        Name::new("WorldFallGuard"),
+        Mesh3d(mesh),
+        MeshMaterial3d(material),
+        RigidBody::Static,
+        Collider::cuboid(size.x, size.y, size.z),
+        CollisionLayers::from_bits(STATIC_OBJECT, DYNAMIC_OBJECT),
+        Transform::from_xyz(0.0, center_y, 0.0),
+        crate::WorldEntityMarker,
+    ));
 }
 
 pub(super) fn spawn_static_models(

@@ -230,8 +230,8 @@ fn spawn_camera(mut commands: Commands) {
         FreeCamera {
             sensitivity: 0.2,
             friction: 25.0,
-            walk_speed: 3.0,
-            run_speed: 9.0,
+            walk_speed: 20.0,
+            run_speed: 100.0,
             // Colemak
             key_back: KeyCode::KeyR,
             key_right: KeyCode::KeyS,
