@@ -50,7 +50,7 @@ fn spawn_fall_guard(
     );
     let mesh = meshes.add(Cuboid::new(size.x, size.y, size.z));
     let material = materials.add(StandardMaterial {
-        base_color: Color::srgb(1.0, 0.0, 1.0),
+        base_color: Color::srgb(0.2, 0.2, 0.2),
         unlit: true,
         ..default()
     });
