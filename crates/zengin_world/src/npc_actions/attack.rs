@@ -16,8 +16,9 @@ use crate::npc_routines::{NpcHealth, queue_root_motion_animation, queue_stand_un
 use crate::sim_port::{SimPort, SimRequest};
 use crate::{
     AnimationController, AnimationEnds, AnimationState, AnimationTriggers, AutoAnimSequencer,
-    DesiredAnimation, MeleeAttackKind, SetDesiredAnimation, animation_ident_from_path,
-    is_melee_attack_animation, is_move_back_animation, is_parade_animation,
+    DesiredAnimation, MeleeAttackKind, NpcHitReaction, SetDesiredAnimation,
+    animation_ident_from_path, is_melee_attack_animation, is_move_back_animation,
+    is_parade_animation,
 };
 use crate::{GameNpc, NpcScriptStats};
 use dev_util::perf_debug;
@@ -315,6 +316,67 @@ pub fn advance_npc_attack_swings(
             CombatStep::Swing(swing) => DesiredAnimation::MeleeAttack(swing),
         };
         sequencer.set_desired_now(desired);
+    }
+}
+
+/// Drops the step whose animation was interrupted by a hit; a trace that
+/// becomes empty picks a new FAI move.
+fn skip_interrupted_step(
+    action: &mut AttackAction,
+    instance: InstanceId,
+    entity: Entity,
+    fight_ai: &FightAiResource,
+    fight_tactic: i32,
+    allow_jump_back: bool,
+) {
+    action.steps.pop_front();
+    if action.steps.is_empty() {
+        begin_attack_move(
+            action,
+            instance,
+            entity,
+            fight_ai,
+            fight_tactic,
+            allow_jump_back,
+            false,
+        );
+    }
+}
+
+/// Skips the attack step a hit reaction interrupted, so the npc picks its next
+/// step instead of replaying the interrupted swing.
+#[allow(clippy::type_complexity)]
+pub fn skip_interrupted_attack_step(
+    fight_ai: Res<FightAiResource>,
+    mut npcs: Query<
+        (
+            Entity,
+            &GameNpc,
+            &NpcHitReaction,
+            &mut AttackAction,
+            Option<&NpcScriptStats>,
+        ),
+        Added<NpcHitReaction>,
+    >,
+) {
+    let _perf = perf_debug!();
+    for (entity, npc, reaction, mut action, stats) in &mut npcs {
+        if !reaction.interrupted_step {
+            continue;
+        }
+        let allow_jump_back = action.jump_back_allowed;
+        skip_interrupted_step(
+            &mut action,
+            npc.instance_id(),
+            entity,
+            &fight_ai,
+            stats.map_or(0, |stats| stats.fight_tactic),
+            allow_jump_back,
+        );
+        debug!(
+            "npc({}) skipped the interrupted attack step",
+            npc.instance_id()
+        );
     }
 }
 
@@ -708,5 +770,58 @@ mod tests {
             ),
             Some(FightAiMove::Attack)
         );
+    }
+
+    #[test]
+    fn interrupted_step_advances_a_multi_step_trace() {
+        let mut action = AttackAction::new(Entity::PLACEHOLDER);
+        action
+            .steps
+            .push_back(CombatStep::Swing(MeleeAttackKind::Left));
+        action
+            .steps
+            .push_back(CombatStep::Swing(MeleeAttackKind::Right));
+        let fight_ai = FightAiResource::default();
+
+        skip_interrupted_step(
+            &mut action,
+            InstanceId::first(),
+            Entity::PLACEHOLDER,
+            &fight_ai,
+            0,
+            false,
+        );
+
+        assert_eq!(
+            action.steps.front(),
+            Some(&CombatStep::Swing(MeleeAttackKind::Right))
+        );
+    }
+
+    #[test]
+    fn interrupted_single_step_picks_a_new_move() {
+        let mut action = AttackAction::new(Entity::PLACEHOLDER);
+        action
+            .steps
+            .push_back(CombatStep::Swing(MeleeAttackKind::Left));
+        let fight_ai = FightAiResource(FightAiTables::new(
+            vec![vec![FightAiMove::Attack]],
+            Vec::new(),
+        ));
+
+        skip_interrupted_step(
+            &mut action,
+            InstanceId::first(),
+            Entity::PLACEHOLDER,
+            &fight_ai,
+            0,
+            false,
+        );
+
+        assert_eq!(
+            action.steps.front(),
+            Some(&CombatStep::Swing(MeleeAttackKind::Default))
+        );
+        assert_eq!(action.last_move, Some(FightAiMove::Attack));
     }
 }

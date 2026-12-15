@@ -270,7 +270,7 @@ fn apply_damage_outcome_one(
         return;
     };
     let mut was_unconscious = false;
-    if let Ok((_, _, model, overlay, controller, reaction, _, unconscious, finishing, player)) =
+    if let Ok((_, _, model, overlay, controller, reaction, _, unconscious, finishing, _)) =
         targets.get_mut(target_entity)
     {
         was_unconscious = unconscious;
@@ -290,7 +290,6 @@ fn apply_damage_outcome_one(
             handles,
             asset_server,
             finishing,
-            player,
             weapon_mode,
             melee_class,
         );

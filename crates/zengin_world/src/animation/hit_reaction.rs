@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use crate::gameplay::objects::NpcModel;
 use crate::{
     AnimationFiles, CachedAssetHandles, NpcOverlay, animation_file_name, choose_animation_scheme,
-    get_animation_path, is_melee_attack_animation, is_parade_animation,
+    get_animation_path, is_melee_attack_animation, is_move_back_animation, is_parade_animation,
 };
 
 use super::{AnimationController, AnimationData, AnimationEnds, DesiredAnimation};
@@ -22,6 +22,9 @@ pub struct NpcHitReaction {
     /// The reaction animation itself, to detect a reaction that another
     /// animation interrupted (the end message never arrives then).
     reaction: Handle<AnimationData>,
+    /// The interrupted animation was an attack action step, so the attacker
+    /// skips it instead of replaying it.
+    pub(crate) interrupted_step: bool,
 }
 
 impl NpcHitReaction {
@@ -32,9 +35,10 @@ impl NpcHitReaction {
 }
 
 /// Interrupts the npc animation with the `T_GOTHIT` hit reaction one-shot,
-/// remembering the pose to resume when it ends. An interrupted player
-/// attack/parry resumes the armed standing idle instead of replaying it. A
-/// no-op while a reaction is already playing (no flinch stacking).
+/// remembering the pose to resume when it ends. An interrupted attack step
+/// (swing, parry or jump-back) resumes the armed standing idle instead of
+/// replaying it from its first frame. A no-op while a reaction is already
+/// playing (no flinch stacking).
 #[allow(clippy::too_many_arguments)]
 pub fn play_hit_reaction(
     commands: &mut Commands,
@@ -49,9 +53,6 @@ pub fn play_hit_reaction(
     // The hit cancels the running action (the finishing move), so the reaction
     // resumes the standing idle instead of the interrupted animation.
     cancels_action: bool,
-    // The reaction belongs to the player, whose own attack/parry is not
-    // resumed after an interruption.
-    player: bool,
     // Weapon state of the hit target, for resolving its armed standing idle.
     weapon_mode: Option<WeaponMode>,
     melee_class: Option<WeaponClass>,
@@ -79,8 +80,10 @@ pub fn play_hit_reaction(
         return;
     }
     let interrupted_attack = is_melee_attack_animation(controller.current());
-    let interrupted_parade = is_parade_animation(controller.current());
-    let resume = if player && (interrupted_attack || interrupted_parade) {
+    let interrupted_step = interrupted_attack
+        || is_parade_animation(controller.current())
+        || is_move_back_animation(controller.current());
+    let resume = if interrupted_step {
         armed_stand_animation(
             npc_model,
             overlay,
@@ -106,6 +109,7 @@ pub fn play_hit_reaction(
     commands.entity(npc).try_insert(NpcHitReaction {
         resume,
         reaction: reaction_animation,
+        interrupted_step,
     });
 }
 

@@ -25,9 +25,9 @@ use crate::npc_actions::{
     end_goto_npc_action, end_use_mob_action, release_mob_use_actions,
     remove_actions_on_marker_removed, run_attack_action, run_goto_action, run_goto_npc_action,
     run_settle_action, run_use_item_state_action, run_use_mob_action, run_wait_action,
-    start_attack_action, start_dodge_action, start_finishing_move_action, start_goto_action,
-    start_goto_npc_action, start_stand_up_action, start_use_mob_action, sync_npc_item_body_state,
-    update_prehit_npcs, warn_direct_action_removal,
+    skip_interrupted_attack_step, start_attack_action, start_dodge_action,
+    start_finishing_move_action, start_goto_action, start_goto_npc_action, start_stand_up_action,
+    start_use_mob_action, sync_npc_item_body_state, update_prehit_npcs, warn_direct_action_removal,
 };
 use armor::{materialize_armor_visuals, sync_npc_armor_visual};
 use routines::{
@@ -111,6 +111,7 @@ impl Plugin for NpcRoutinesPlugin {
                         start_finishing_move_action,
                     ),
                     (
+                        skip_interrupted_attack_step,
                         run_goto_action,
                         run_goto_npc_action,
                         run_attack_action,
