@@ -20,5 +20,20 @@
     // Assert
     TestLogExists(regex: "current=HUMANS-S_1HRUN"),
 
+    // Act
+    TestClearLogBuffer,
+    Press(action: Gameplay(Interact)),
+    Wait(frame_dt: 6),
+    PressRelease(action: Gameplay(Parry)),
+    Wait(frame_dt: 10),
+
+    // Assert
+    TestLogExists(regex: "current=HUMANS-S_1HATTACK"),
+    TestLogExists(regex: "current=HUMANS-T_1HPARADE_0"),
+
+    // Act
+    Release(action: Gameplay(Interact)),
+    Wait(frame_dt: 50),
+
     ExitGame,
 ]
