@@ -137,8 +137,10 @@ impl CachedAssetHandles {
         image_path: &str,
         mut material: StandardMaterial,
     ) -> Handle<StandardMaterial> {
-        let tex_handle = self.get_image_handle(asset_server, image_path);
-        material.base_color_texture = Some(tex_handle.clone());
+        if !is_skipped_texture(image_path) {
+            let tex_handle = self.get_image_handle(asset_server, image_path);
+            material.base_color_texture = Some(tex_handle);
+        }
         self.get_material_handle(materials, &material)
     }
 
@@ -159,5 +161,33 @@ impl CachedAssetHandles {
         let handle = meshes.add(model.sub_meshes[mesh_index].mesh.clone());
         self.meshes.insert(key, handle.clone());
         handle
+    }
+}
+
+/// Full asset paths of mesh textures referenced by the game data but absent
+/// from the archives, so loading them only produces an asset error.
+/// `ITAT_WARGFUR.MRM` (the warg pelt) points at the dog body texture, which only
+/// shipped with Gothic 1.
+// TODO hardcoded, skip log during development
+const SKIPPED_TEXTURES: &[&str] = &["zengin://_WORK/DATA/TEXTURES/_COMPILED/DOG_BODY_V0-C.TEX"];
+
+/// Whether the resolved texture path is one of [`SKIPPED_TEXTURES`], which is
+/// left unset (white base color) and not logged.
+fn is_skipped_texture(path: &str) -> bool {
+    SKIPPED_TEXTURES.contains(&path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_dog_body_texture_is_skipped() {
+        assert!(is_skipped_texture(
+            "zengin://_WORK/DATA/TEXTURES/_COMPILED/DOG_BODY_V0-C.TEX"
+        ));
+        assert!(!is_skipped_texture(
+            "zengin://_WORK/DATA/TEXTURES/_COMPILED/WOL_BODY_V0-C.TEX"
+        ));
     }
 }
