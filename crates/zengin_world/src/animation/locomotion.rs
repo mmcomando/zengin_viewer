@@ -512,6 +512,22 @@ pub fn compute_animations(mut query: Query<(&mut Transform, &BoneAnimationData)>
     // of skeletal animation, hence parallelized.
     query.par_iter_mut().for_each(|(mut transform, data)| {
         let Some(bone_index) = data.bone_index else {
+            // Animations may omit the base bone (e.g. `S_BEDHIGH_FRONT_S1`), which
+            // then keeps the previous pose. Fold in the new mob anchor as a
+            // delta so it is applied once and not every frame.
+            if data.is_base_pos_bone {
+                let target = *data
+                    .frame_state
+                    .pose_offset
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let mut applied = data
+                    .applied_pose_offset
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                transform.translation += target - *applied;
+                *applied = target;
+            }
             return;
         };
 
@@ -547,11 +563,16 @@ pub fn compute_animations(mut query: Query<(&mut Transform, &BoneAnimationData)>
                 transform.translation.x = 0.0;
                 transform.translation.z = 0.0;
             }
-            transform.translation += *data
+            let target = *data
                 .frame_state
                 .pose_offset
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
+            transform.translation += target;
+            *data
+                .applied_pose_offset
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = target;
         }
     });
 }

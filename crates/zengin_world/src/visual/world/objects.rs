@@ -42,14 +42,12 @@ pub(super) fn handle_mob(vfs: &Vfs, obj: &VirtualObject, data: &mut ZenGinWorldD
         .flatten()
         .unwrap_or_default();
     let scheme = mob_scheme(&visual_name);
-    // Switch-like vobs end the player's use automatically; the scheme fallback
-    // covers mods that use an `oCMobInter` class for a lever/button visual.
-    let auto_end = matches!(
-        obj.get_type(),
-        VobType::oCMobSwitch | VobType::oCMobWheel | VobType::oCMobDoor
-    ) || is_switch_mob_scheme(&scheme);
-    let no_move =
-        matches!(obj.get_type(), VobType::oCMobDoor) || scheme.eq_ignore_ascii_case("DOOR");
+    // Switch-like behaviour follows the visual-derived scheme, not the vob
+    // class: NEWWORLD stores most `BEDHIGH_*` beds in the `oCMobDoor` class, and
+    // class checks would make beds skip the attachment point and auto-end. The
+    // scheme fallback still covers mods that use another class for these vobs.
+    let auto_end = is_switch_mob_scheme(&scheme);
+    let no_move = scheme.eq_ignore_ascii_case("DOOR");
     data.prototypes.insert(
         obj.id(),
         VobPrototype::Mob(SpawnMob {

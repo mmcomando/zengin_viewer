@@ -1,0 +1,29 @@
+[
+    // Setup
+    IncludeScenario(path: "/common/test_room_free_camera"),
+    ZenginLoadWorldPrototypes(world: "NEWWORLD/NEWWORLD"),
+    TeleportPlayer(translation: (10.0, 0.0, 10.0), rotation: (0.0, 0.0, 0.0)),
+    ZenginSpawnVob(
+        visual: "BEDHIGH_NW_NORMAL_01",
+        translation: (0.0, 0.0, 0.0),
+        rotation: (0.0, 0.0, 0.0),
+    ),
+    ZenginSpawnNpc(
+        name: "bau_901_bauer",
+        translation: (0.0, 0.0, -1.0),
+        rotation: (0.0, 0.0, 0.0),
+    ),
+    ZenginSetDebugNpc(name: "bauer"),
+    SetCameraLocation(
+        translation: (0, 6, -1),
+        rotation: (-90.0, 0.0, 0.0),
+    ),
+    ZenginNpcUseMob(name: "bau_901_bauer", scheme: "BEDHIGH", state: 1),
+    Wait(frame_dt: 100),
+    TestScreenshot(path: "00_npc_sleep.png"),
+
+    // Assert
+    TestLogExists(regex: "uses mob\\(.*\\) .*scheme\\(bedhigh\\).*state\\(1\\)"),
+
+    ExitGame,
+]

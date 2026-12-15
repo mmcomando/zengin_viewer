@@ -34,6 +34,10 @@ pub struct BoneAnimationData {
     pub bone_index: Option<usize>,
     pub animation_data: Arc<AnimationData>,
     pub frame_state: Arc<FrameState>,
+    /// Pose offset already folded into this joint. An animation that does not
+    /// animate the base bone keeps the previous translation, so only the
+    /// difference to [`FrameState::pose_offset`] may be added.
+    pub applied_pose_offset: Mutex<Vec3>,
 }
 
 /// Interpolation state shared between the skeleton and all of its joints.
@@ -61,7 +65,10 @@ pub struct FrameState {
     pub cancel_root_translation: AtomicBool,
     /// Skeleton-local translation added to the base bone. Mob-use poses store
     /// their root relative to the mob, while the npc entity stands at the
-    /// attachment point, so this offset re-anchors the pose to the mob.
+    /// attachment point, so this offset re-anchors the pose to the mob. During
+    /// the entering transition it is applied only to transitions already
+    /// authored in the anchored space; `update_mob_pose_offset` decides from
+    /// the transition's first root.
     pub pose_offset: Mutex<Vec3>,
 }
 

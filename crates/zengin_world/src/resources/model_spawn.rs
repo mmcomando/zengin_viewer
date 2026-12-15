@@ -300,6 +300,7 @@ pub fn create_skinned_mesh_data(
                     bone_index: animation_data.get_index_for_bone(index),
                     animation_data: animation_data.clone(),
                     frame_state: frame_state.clone(),
+                    applied_pose_offset: Mutex::new(Vec3::ZERO),
                 });
             }
 

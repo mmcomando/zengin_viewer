@@ -270,7 +270,7 @@ pub fn run_use_mob_action(
         mut controller,
         npc_mob_use,
         body_root_offset,
-        _is_player,
+        is_player,
     ) in &mut npcs
     {
         let Some(model) = model else {
@@ -332,8 +332,11 @@ pub fn run_use_mob_action(
         }
         // Doors are used from where the player stands. Regular pose mobs snap
         // to the attachment point; a `ZS_POS*` node marks the model root, while
-        // the vob-transform fallback already sits on the ground.
-        if !choice.no_move {
+        // the vob-transform fallback already sits on the ground. Npcs always
+        // snap: `no_move` is a player-side door rule, and NEWWORLD stores many
+        // beds in the `oCMobDoor` class.
+        let no_move = choice.no_move && is_player;
+        if !no_move {
             let body_y_offset = if choice.attached {
                 body_root_offset.map_or(NPC_BODY_Y_OFFSET, |offset| -offset.0 * transform.scale.y)
             } else {
@@ -412,7 +415,7 @@ pub fn run_use_mob_action(
                 let (_, _, _, tr, ..) = mob;
                 tr.translation()
             });
-            let offset = if choice.attached && !choice.no_move {
+            let offset = if choice.attached && !no_move {
                 choice.use_rot.inverse()
                     * (mob_translation - rendered_origin - transform.translation)
             } else {

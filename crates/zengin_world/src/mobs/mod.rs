@@ -115,7 +115,9 @@ pub struct NpcMobUse {
     /// `FRONT`/`BACK` of the attachment point, if it has one.
     pub position_tag: Option<String>,
     /// Skeleton-local offset aligning the mob-relative pose animation with the
-    /// entity standing at the `ZS_POS*` attachment point.
+    /// entity standing at the `ZS_POS*` attachment point. During the entering
+    /// transition it is applied only when that transition is authored in the
+    /// anchored space.
     pub pose_offset: Vec3,
     /// Whether the skeleton must cancel the pose animation's horizontal root
     /// translation. Set for standing work poses, which keep the actor on its

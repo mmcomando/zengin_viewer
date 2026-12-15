@@ -48,9 +48,36 @@ pub use unconscious::{apply_unconscious_animation, restore_after_unconscious};
 #[derive(Default)]
 pub struct SkeletalAnimations;
 
-fn update_mob_pose_offset(skeletons: Query<(&AnimationState, Option<&NpcMobUse>)>) {
-    for (state, mob_use) in &skeletons {
-        let offset = mob_use.map_or(Vec3::ZERO, |mob_use| mob_use.pose_offset);
+fn update_mob_pose_offset(
+    skeletons: Query<(
+        Entity,
+        &AnimationState,
+        Option<&NpcMobUse>,
+        Option<&crate::npc_actions::MobUsePose>,
+    )>,
+    controllers: Query<&AnimationController>,
+    bones: Query<&BoneAnimationData>,
+    mut transition_offsets: Local<std::collections::HashMap<Entity, (Vec3, Vec3)>>,
+) {
+    for (entity, state, mob_use, mob_use_pose) in &skeletons {
+        let stored = mob_use.map_or(Vec3::ZERO, |mob_use| mob_use.pose_offset);
+        // A seated/lying transition is authored from the `ZS_POS*` stand point
+        // towards the seat; the held pose is authored around the mob origin.
+        // Some transitions (the player's `T_BEDHIGH_FRONT_*`) already live in
+        // the anchored space, so decide per transition from its first root.
+        let offset = if let Some(entry) = mob_use_pose {
+            transition_pose_offset(
+                entity,
+                entry,
+                stored,
+                &controllers,
+                &bones,
+                &mut transition_offsets,
+            )
+        } else {
+            transition_offsets.remove(&entity);
+            stored
+        };
         let cancel_root = mob_use.is_some_and(|mob_use| mob_use.cancel_root_translation);
         state
             .frame_state
@@ -62,6 +89,56 @@ fn update_mob_pose_offset(skeletons: Query<(&AnimationState, Option<&NpcMobUse>)
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = offset;
     }
+}
+
+/// Offset to fold into the entering transition. The transition must start at
+/// the npc's entity/stand point, so apply the held-pose anchor only when it
+/// brings the transition's first-frame root closer to zero.
+fn transition_pose_offset(
+    entity: Entity,
+    entry: &crate::npc_actions::MobUsePose,
+    stored: Vec3,
+    controllers: &Query<&AnimationController>,
+    bones: &Query<&BoneAnimationData>,
+    cache: &mut std::collections::HashMap<Entity, (Vec3, Vec3)>,
+) -> Vec3 {
+    let Some(path) = controllers
+        .get(entity)
+        .ok()
+        .and_then(|c| c.current().path())
+    else {
+        return Vec3::ZERO;
+    };
+    if !path.path().to_string_lossy().contains(entry.transition()) {
+        return Vec3::ZERO;
+    }
+    if let Some((cached_stored, offset)) = cache.get(&entity)
+        && *cached_stored == stored
+    {
+        return *offset;
+    }
+    let Some(root) = base_bone_first_root(entity, bones) else {
+        return Vec3::ZERO;
+    };
+    let horizontal = |value: Vec3| value.x * value.x + value.z * value.z;
+    let offset = if horizontal(root + stored) < horizontal(root) {
+        stored
+    } else {
+        Vec3::ZERO
+    };
+    cache.insert(entity, (stored, offset));
+    offset
+}
+
+fn base_bone_first_root(skeleton: Entity, bones: &Query<&BoneAnimationData>) -> Option<Vec3> {
+    for bone in bones {
+        if bone.skeleton != skeleton || !bone.is_base_pos_bone {
+            continue;
+        }
+        let index = bone.bone_index?;
+        return Some(bone.animation_data.get_bone_sample(0, index).position);
+    }
+    None
 }
 
 impl Plugin for SkeletalAnimations {
