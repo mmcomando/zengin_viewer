@@ -45,7 +45,7 @@ pub(crate) fn hidden_distance_fog() -> DistanceFog {
 const FOG_TRANSITION_SECS: f32 = 10.0;
 
 /// Global scale applied to authored fog distances.
-const FOG_DISTANCE_SCALE: f32 = 1.7;
+const FOG_DISTANCE_SCALE: f32 = 3.0;
 
 /// Fraction of the fog end distance where the gradient starts.
 const FOG_START_RATIO: f32 = 0.5;
