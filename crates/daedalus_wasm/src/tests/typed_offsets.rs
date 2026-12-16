@@ -79,7 +79,19 @@ fn gothic_dat_offsets_match() {
         return;
     };
     assert!(registry.symbol_count() > 0);
-    assert!(registry.is_typed_class(daedalus_typed::ClassKind::Info));
+    for class in [
+        daedalus_typed::ClassKind::Npc,
+        daedalus_typed::ClassKind::Item,
+        daedalus_typed::ClassKind::Info,
+        daedalus_typed::ClassKind::GilValues,
+        daedalus_typed::ClassKind::Mission,
+        daedalus_typed::ClassKind::Focus,
+        daedalus_typed::ClassKind::ItemReact,
+        daedalus_typed::ClassKind::Spell,
+        daedalus_typed::ClassKind::Svm,
+    ] {
+        assert!(registry.is_typed_class(class), "{class:?} is typed");
+    }
 
     let self_var = symbol_id(&registry, "self");
     assert_eq!(registry.class_of(self_var), None);

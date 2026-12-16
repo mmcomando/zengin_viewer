@@ -125,7 +125,6 @@ impl ScriptManager {
             warn!("Script function({name}) is missing, skipped");
             return;
         };
-        info!("Call script {name} function");
         self.call_function(function);
     }
 

@@ -14,13 +14,19 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, PoisonError, RwLock};
 
 use super::access::ScriptVmAccess;
+use super::focus::Focus;
 use super::generic::GenericVariable;
+use super::gil_values::GilValues;
 use super::ids::{FunctionId, InstanceId, StringId};
 use super::info::Info;
 use super::item::Item;
+use super::item_react::ItemReact;
 use super::menu::Menu;
 use super::menu_item::MenuItem;
+use super::mission::Mission;
 use super::npc::Npc;
+use super::spell::Spell;
+use super::svm::Svm;
 use super::symbol::{SymbolDecl, SymbolKind};
 
 /// One modeled field slot used for load-time validation and value routing.
@@ -49,15 +55,35 @@ pub enum ClassKind {
     MenuItem,
     /// `C_Info` dialog information.
     Info,
+    /// `C_GILVALUES` guild movement and fight values.
+    GilValues,
+    /// `C_MISSION` dialog mission definitions.
+    Mission,
+    /// `C_FOCUS` target focus ranges.
+    Focus,
+    /// `C_ITEMREACT` item trade reactions.
+    ItemReact,
+    /// `C_SPELL` spell definitions.
+    Spell,
+    /// `C_SVM` speech-variant tables.
+    Svm,
 }
 
-const CLASS_KINDS: [ClassKind; 5] = [
+const CLASS_KINDS: [ClassKind; 11] = [
     ClassKind::Npc,
     ClassKind::Item,
     ClassKind::Menu,
     ClassKind::MenuItem,
     ClassKind::Info,
+    ClassKind::GilValues,
+    ClassKind::Mission,
+    ClassKind::Focus,
+    ClassKind::ItemReact,
+    ClassKind::Spell,
+    ClassKind::Svm,
 ];
+
+const CLASS_COUNT: usize = CLASS_KINDS.len();
 
 /// First id in the runtime object range; symbol ids are strictly below it.
 const FIRST_OBJECT_ID: u32 = InstanceId::FIRST.unsigned_abs();
@@ -81,6 +107,24 @@ impl ClassKind {
         if name.eq_ignore_ascii_case("c_info") {
             return Some(Self::Info);
         }
+        if name.eq_ignore_ascii_case("c_gilvalues") {
+            return Some(Self::GilValues);
+        }
+        if name.eq_ignore_ascii_case("c_mission") {
+            return Some(Self::Mission);
+        }
+        if name.eq_ignore_ascii_case("c_focus") {
+            return Some(Self::Focus);
+        }
+        if name.eq_ignore_ascii_case("c_itemreact") {
+            return Some(Self::ItemReact);
+        }
+        if name.eq_ignore_ascii_case("c_spell") {
+            return Some(Self::Spell);
+        }
+        if name.eq_ignore_ascii_case("c_svm") {
+            return Some(Self::Svm);
+        }
         None
     }
 
@@ -93,6 +137,12 @@ impl ClassKind {
             Self::Menu => "c_menu",
             Self::MenuItem => "c_menu_item",
             Self::Info => "c_info",
+            Self::GilValues => "c_gilvalues",
+            Self::Mission => "c_mission",
+            Self::Focus => "c_focus",
+            Self::ItemReact => "c_itemreact",
+            Self::Spell => "c_spell",
+            Self::Svm => "c_svm",
         }
     }
 
@@ -103,6 +153,12 @@ impl ClassKind {
             Self::Menu => 2,
             Self::MenuItem => 3,
             Self::Info => 4,
+            Self::GilValues => 5,
+            Self::Mission => 6,
+            Self::Focus => 7,
+            Self::ItemReact => 8,
+            Self::Spell => 9,
+            Self::Svm => 10,
         }
     }
 
@@ -113,6 +169,12 @@ impl ClassKind {
             Self::Menu => super::menu::FIELD_SLOTS,
             Self::MenuItem => super::menu_item::FIELD_SLOTS,
             Self::Info => super::info::FIELD_SLOTS,
+            Self::GilValues => super::gil_values::FIELD_SLOTS,
+            Self::Mission => super::mission::FIELD_SLOTS,
+            Self::Focus => super::focus::FIELD_SLOTS,
+            Self::ItemReact => super::item_react::FIELD_SLOTS,
+            Self::Spell => super::spell::FIELD_SLOTS,
+            Self::Svm => super::svm::FIELD_SLOTS,
         }
     }
 
@@ -137,6 +199,18 @@ pub enum TypedInstance {
     MenuItem(Arc<RwLock<MenuItem>>),
     /// `C_Info` instance.
     Info(Arc<RwLock<Info>>),
+    /// `C_GILVALUES` instance.
+    GilValues(Arc<RwLock<GilValues>>),
+    /// `C_MISSION` instance.
+    Mission(Arc<RwLock<Mission>>),
+    /// `C_FOCUS` instance.
+    Focus(Arc<RwLock<Focus>>),
+    /// `C_ITEMREACT` instance.
+    ItemReact(Arc<RwLock<ItemReact>>),
+    /// `C_SPELL` instance.
+    Spell(Arc<RwLock<Spell>>),
+    /// `C_SVM` instance.
+    Svm(Arc<RwLock<Svm>>),
     /// Symbol value without a typed class model.
     Generic(GenericVariable),
 }
@@ -151,6 +225,12 @@ impl TypedInstance {
             Self::Menu(_) => Some(ClassKind::Menu),
             Self::MenuItem(_) => Some(ClassKind::MenuItem),
             Self::Info(_) => Some(ClassKind::Info),
+            Self::GilValues(_) => Some(ClassKind::GilValues),
+            Self::Mission(_) => Some(ClassKind::Mission),
+            Self::Focus(_) => Some(ClassKind::Focus),
+            Self::ItemReact(_) => Some(ClassKind::ItemReact),
+            Self::Spell(_) => Some(ClassKind::Spell),
+            Self::Svm(_) => Some(ClassKind::Svm),
             Self::Generic(_) => None,
         }
     }
@@ -200,6 +280,60 @@ impl TypedInstance {
         }
     }
 
+    /// Shared `C_GILVALUES` handle, `None` for another class.
+    #[must_use]
+    pub fn gil_values(&self) -> Option<&Arc<RwLock<GilValues>>> {
+        match self {
+            Self::GilValues(handle) => Some(handle),
+            _ => None,
+        }
+    }
+
+    /// Shared `C_MISSION` handle, `None` for another class.
+    #[must_use]
+    pub fn mission(&self) -> Option<&Arc<RwLock<Mission>>> {
+        match self {
+            Self::Mission(handle) => Some(handle),
+            _ => None,
+        }
+    }
+
+    /// Shared `C_FOCUS` handle, `None` for another class.
+    #[must_use]
+    pub fn focus(&self) -> Option<&Arc<RwLock<Focus>>> {
+        match self {
+            Self::Focus(handle) => Some(handle),
+            _ => None,
+        }
+    }
+
+    /// Shared `C_ITEMREACT` handle, `None` for another class.
+    #[must_use]
+    pub fn item_react(&self) -> Option<&Arc<RwLock<ItemReact>>> {
+        match self {
+            Self::ItemReact(handle) => Some(handle),
+            _ => None,
+        }
+    }
+
+    /// Shared `C_SPELL` handle, `None` for another class.
+    #[must_use]
+    pub fn spell(&self) -> Option<&Arc<RwLock<Spell>>> {
+        match self {
+            Self::Spell(handle) => Some(handle),
+            _ => None,
+        }
+    }
+
+    /// Shared `C_SVM` handle, `None` for another class.
+    #[must_use]
+    pub fn svm(&self) -> Option<&Arc<RwLock<Svm>>> {
+        match self {
+            Self::Svm(handle) => Some(handle),
+            _ => None,
+        }
+    }
+
     /// Generic word storage, `None` for a typed class.
     #[must_use]
     pub fn generic(&self) -> Option<&GenericVariable> {
@@ -224,6 +358,12 @@ impl TypedInstance {
             Self::Menu(handle) => read_lock(handle).read(offset, element),
             Self::MenuItem(handle) => read_lock(handle).read(offset, element),
             Self::Info(handle) => read_lock(handle).read(offset, element),
+            Self::GilValues(handle) => read_lock(handle).read(offset, element),
+            Self::Mission(handle) => read_lock(handle).read(offset, element),
+            Self::Focus(handle) => read_lock(handle).read(offset, element),
+            Self::ItemReact(handle) => read_lock(handle).read(offset, element),
+            Self::Spell(handle) => read_lock(handle).read(offset, element),
+            Self::Svm(handle) => read_lock(handle).read(offset, element),
             Self::Generic(variable) => variable.get(offset / 4 + element),
         }
     }
@@ -235,6 +375,12 @@ impl TypedInstance {
             Self::Menu(handle) => write_lock(handle).write(offset, element, value),
             Self::MenuItem(handle) => write_lock(handle).write(offset, element, value),
             Self::Info(handle) => write_lock(handle).write(offset, element, value),
+            Self::GilValues(handle) => write_lock(handle).write(offset, element, value),
+            Self::Mission(handle) => write_lock(handle).write(offset, element, value),
+            Self::Focus(handle) => write_lock(handle).write(offset, element, value),
+            Self::ItemReact(handle) => write_lock(handle).write(offset, element, value),
+            Self::Spell(handle) => write_lock(handle).write(offset, element, value),
+            Self::Svm(handle) => write_lock(handle).write(offset, element, value),
             Self::Generic(variable) => variable.set(offset / 4 + element, value),
         }
     }
@@ -344,7 +490,7 @@ pub struct TypedRegistry {
     /// defaults. For instance symbols this is the immutable template an object
     /// is seeded from.
     defaults: Vec<Option<Vec<i32>>>,
-    classes: [Option<u32>; 5],
+    classes: [Option<u32>; CLASS_COUNT],
     /// Class symbol of each symbol, `None` when it is outside a class hierarchy.
     /// Filled in add order because parents precede their children.
     symbol_class: Vec<Option<u32>>,
@@ -364,7 +510,7 @@ impl Default for TypedRegistry {
             objects: ObjectTable::default(),
             next_object_id: InstanceId::FIRST,
             defaults: Vec::new(),
-            classes: [None; 5],
+            classes: [None; CLASS_COUNT],
             symbol_class: Vec::new(),
             class_words: HashMap::new(),
             class_string_words: HashMap::new(),
@@ -1440,6 +1586,60 @@ impl TypedRegistry {
         }
     }
 
+    /// Snapshot of a guild values object.
+    #[must_use]
+    pub fn gil_values(&self, instance: u32) -> Option<GilValues> {
+        match self.instance(instance)? {
+            TypedInstance::GilValues(handle) => Some(read_lock(handle).clone()),
+            _ => None,
+        }
+    }
+
+    /// Snapshot of a mission object.
+    #[must_use]
+    pub fn mission(&self, instance: u32) -> Option<Mission> {
+        match self.instance(instance)? {
+            TypedInstance::Mission(handle) => Some(read_lock(handle).clone()),
+            _ => None,
+        }
+    }
+
+    /// Snapshot of a focus object.
+    #[must_use]
+    pub fn focus(&self, instance: u32) -> Option<Focus> {
+        match self.instance(instance)? {
+            TypedInstance::Focus(handle) => Some(read_lock(handle).clone()),
+            _ => None,
+        }
+    }
+
+    /// Snapshot of an item reaction object.
+    #[must_use]
+    pub fn item_react(&self, instance: u32) -> Option<ItemReact> {
+        match self.instance(instance)? {
+            TypedInstance::ItemReact(handle) => Some(read_lock(handle).clone()),
+            _ => None,
+        }
+    }
+
+    /// Snapshot of a spell object.
+    #[must_use]
+    pub fn spell(&self, instance: u32) -> Option<Spell> {
+        match self.instance(instance)? {
+            TypedInstance::Spell(handle) => Some(read_lock(handle).clone()),
+            _ => None,
+        }
+    }
+
+    /// Snapshot of an svm object.
+    #[must_use]
+    pub fn svm(&self, instance: u32) -> Option<Svm> {
+        match self.instance(instance)? {
+            TypedInstance::Svm(handle) => Some(read_lock(handle).clone()),
+            _ => None,
+        }
+    }
+
     fn read_typed_word(
         &self,
         instance: u32,
@@ -1537,7 +1737,7 @@ fn typed_words_len(class: ClassKind) -> usize {
 type FlatWordSlot = Option<(&'static FieldSlot, u32)>;
 
 /// Word-indexed view of [`ClassKind::field_slots`], built once at first use.
-static FLAT_WORD_SLOTS: LazyLock<[Vec<FlatWordSlot>; 5]> = LazyLock::new(|| {
+static FLAT_WORD_SLOTS: LazyLock<[Vec<FlatWordSlot>; CLASS_COUNT]> = LazyLock::new(|| {
     CLASS_KINDS.map(|class| {
         let mut table = vec![None; typed_words_len(class)];
         for slot in class.field_slots() {
@@ -1564,6 +1764,14 @@ fn typed_instance(class: ClassKind) -> TypedInstance {
         ClassKind::Menu => TypedInstance::Menu(Arc::new(RwLock::new(Menu::default()))),
         ClassKind::MenuItem => TypedInstance::MenuItem(Arc::new(RwLock::new(MenuItem::default()))),
         ClassKind::Info => TypedInstance::Info(Arc::new(RwLock::new(Info::default()))),
+        ClassKind::GilValues => {
+            TypedInstance::GilValues(Arc::new(RwLock::new(GilValues::default())))
+        }
+        ClassKind::Mission => TypedInstance::Mission(Arc::new(RwLock::new(Mission))),
+        ClassKind::Focus => TypedInstance::Focus(Arc::new(RwLock::new(Focus::default()))),
+        ClassKind::ItemReact => TypedInstance::ItemReact(Arc::new(RwLock::new(ItemReact))),
+        ClassKind::Spell => TypedInstance::Spell(Arc::new(RwLock::new(Spell::default()))),
+        ClassKind::Svm => TypedInstance::Svm(Arc::new(RwLock::new(Svm::default()))),
     }
 }
 

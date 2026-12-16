@@ -14,15 +14,21 @@ mod access;
 mod body;
 mod damage;
 mod fight_ai;
+mod focus;
 mod generic;
+mod gil_values;
 pub mod ids;
 mod info;
 mod item;
+mod item_react;
 mod menu;
 mod menu_item;
+mod mission;
 mod npc;
 mod perception;
 mod registry;
+mod spell;
+mod svm;
 mod symbol;
 
 pub use access::{ScriptConversion, ScriptVmAccess};
@@ -39,12 +45,15 @@ pub use damage::{
     PROT_POINT,
 };
 pub use fight_ai::{FIGHT_AI_MOVES, FightAiMove, FightAiTables};
+pub use focus::Focus;
 pub use generic::GenericVariable;
+pub use gil_values::{GIL_MAX, GilValues};
 pub use info::Info;
 pub use item::{
     ITEM_2HD_AXE, ITEM_2HD_SWD, ITEM_AXE, ITEM_BOW, ITEM_CROSSBOW, ITEM_DAG, ITEM_KAT_FOOD,
     ITEM_KAT_POTIONS, ITEM_SHIELD, ITEM_SWD, Item, ON_STATE_MAX,
 };
+pub use item_react::ItemReact;
 pub use menu::{
     MENU_FLAG_ALIGN_CENTER, MENU_FLAG_DONT_SCALE_DIM, MENU_FLAG_DONT_SCALE_POS,
     MENU_FLAG_EXCLUSIVE, MENU_FLAG_NO_ANI, MENU_FLAG_OVERTOP, MENU_FLAG_SHOW_INFO, MENU_SCRIPT_DIV,
@@ -62,6 +71,7 @@ pub use menu_item::{
     SEL_ACTION_EXEC_COMMANDS, SEL_ACTION_PLAY_SOUND, SEL_ACTION_START_ITEM, SEL_ACTION_START_MENU,
     SEL_ACTION_UNDEF,
 };
+pub use mission::Mission;
 pub use npc::{
     AIVAR_MAX, ATR_DEXTERITY, ATR_HITPOINTS, ATR_HITPOINTS_MAX, ATR_INDEX_MAX, ATR_MANA,
     ATR_MANA_MAX, ATR_REGENERATE_HP, ATR_REGENERATE_MANA, ATR_STRENGTH, HITCHANCE_MAX, MISSION_MAX,
@@ -72,4 +82,6 @@ pub use perception::{
     PERC_ASSESSMURDER, PERC_ASSESSOTHERSDAMAGE, PERC_ASSESSPLAYER, PERC_ASSESSQUIETSOUND,
 };
 pub use registry::{ClassKind, TypedInstance, TypedRegistry};
+pub use spell::Spell;
+pub use svm::{SVM_MEMBERS, Svm};
 pub use symbol::{SymbolDecl, SymbolKind};
