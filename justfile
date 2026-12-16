@@ -30,18 +30,11 @@ update-test-scenario id:
 all-test-scenarios:
     cargo run -- --fixed-time --no-debug-gui --no-sound --no-mouse-input --renderless --run-group=groups/log_tests.ron
     cargo run -- --fixed-time --no-debug-gui --no-sound --no-mouse-input --run-group=groups/screenshot_tests.ron
-    # just test-scenario tests/player_use_bed
+    # just test-scenario tests/interaction/player_use_bed
 
 
-# Check the sim/protocol boundary ratchet (see todo/sim_protocol_migration.md).
 check-sim-boundary:
     python3 misc/scripts/check_sim_boundary.py
-
-regressions:
-    # Player stands up after initial lay animation
-    just test-scenario tests/player_use_bed
-    # NPC sands after killing wolf and doesn't go to desired waypoint
-    just test-scenario tests/npc_attacked_during_goto
 
 benchmark-flight:
     cargo run --release -- --fixed-time --no-debug-gui --scenario benchmark/new_world_flythrough
