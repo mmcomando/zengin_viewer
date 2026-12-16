@@ -12,7 +12,7 @@ use super::animation_triggers::{
 };
 use crate::PlayerCharacter;
 use crate::gameplay::character::{
-    ACCELERATION_MULTIPLIER, AcceleratingRootMotion, NpcPhysicsActiveMarker,
+    ACCELERATION_MULTIPLIER, AcceleratingRootMotion, CharacterController, NpcPhysicsActiveMarker,
 };
 use dev_util::perf_debug;
 
@@ -155,7 +155,10 @@ pub fn update_animations(
         Option<&mut AnimationController>,
     )>,
     accelerating: Query<(), With<AcceleratingRootMotion>>,
-    mut velocities: Query<&mut LinearVelocity, With<NpcPhysicsActiveMarker>>,
+    mut velocities: Query<
+        &mut LinearVelocity,
+        Or<(With<CharacterController>, With<NpcPhysicsActiveMarker>)>,
+    >,
     mut transforms: Query<&mut Transform>,
     mut joints: Query<&mut BoneAnimationData>,
     camera: Option<Single<(&Frustum, &GlobalTransform), With<Camera3d>>>,
@@ -369,9 +372,9 @@ fn apply_root_motion(
         Vec3::ZERO
     };
 
-    // Physics npcs are moved by `move_and_slide`, which integrates the velocity,
-    // so the root motion becomes a velocity instead of a direct transform
-    // change. Writing it every frame also stops a body whose animation paused.
+    // Bodies swept by `move_and_slide` integrate the velocity, so the root
+    // motion becomes a velocity instead of a direct transform change. Writing
+    // it every frame also stops a body whose animation paused.
     if let Some(velocity) = velocity {
         if delta_secs <= 0.0 {
             velocity.x = 0.0;

@@ -41,7 +41,6 @@ impl Plugin for CharacterControllerPlugin {
                 movement
                     .run_if(use_third_person_camera)
                     .run_if(world_input_enabled),
-                apply_movement_damping,
                 move_and_slide,
                 apply_forces_to_dynamic_bodies,
                 camera_movement_system.run_if(use_third_person_camera),
@@ -61,10 +60,9 @@ impl Plugin for CharacterControllerPlugin {
 #[require(RigidBody::Kinematic, CustomPositionIntegration)]
 pub struct CharacterController;
 
-/// A kinematic npc body swept by [`move_and_slide`]. Unlike
-/// [`CharacterController`] it is moved by the animation root motion instead of
-/// input; gravity, ground detection and damping are shared with the player
-/// systems.
+/// A kinematic npc body swept by [`move_and_slide`]. Animation root motion
+/// drives its horizontal velocity like the player's controller; gravity and
+/// ground detection are shared with the player systems.
 ///
 /// The collider must be on the same entity, like [`CharacterController`].
 #[derive(Component)]
@@ -120,10 +118,6 @@ pub const NPC_PHYSICS_CENTER_ABOVE_ROOT: f32 = 0.9;
 /// Component for configuring movement settings for a character controller.
 #[derive(Component)]
 pub struct CharacterMovementSettings {
-    /// The acceleration used for character movement.
-    pub acceleration: f32,
-    /// The damping coefficient used for slowing down movement.
-    pub damping: f32,
     /// The strength of a jump.
     pub jump_impulse: f32,
     /// The gravitational acceleration used for the character.
@@ -136,8 +130,6 @@ pub struct CharacterMovementSettings {
 impl Default for CharacterMovementSettings {
     fn default() -> Self {
         Self {
-            acceleration: 35.0,
-            damping: 10.0,
             jump_impulse: 7.0,
             gravity: Vec3::new(0.0, -9.81 * 2.0, 0.0),
             terminal_velocity: 100.0,
@@ -199,8 +191,7 @@ pub struct GroundProbeTimer {
 }
 
 /// The body translation at the end of the previous frame, used to include
-/// direct transform movement (animation root motion) in the fast-path clearance
-/// check.
+/// direct transform changes in the fast-path clearance check.
 #[derive(Component, Default)]
 #[component(storage = "SparseSet")]
 pub struct PreviousTranslation(Vec3);
@@ -365,10 +356,9 @@ pub const ACCELERATION_MULTIPLIER: f32 = 5.0;
 #[derive(Component, Debug)]
 pub struct AcceleratingRootMotion;
 
-/// Responds to the movement [`GameplayAction`]s and moves character controllers accordingly.
+/// Handles jump and the accelerate toggle for character controllers.
 #[allow(clippy::type_complexity)]
-fn movement(
-    time: Res<Time>,
+pub(crate) fn movement(
     mut commands: Commands,
     action_state: Single<&ActionState<GameplayAction>, With<GameplayInputMarker>>,
     mut controllers: Query<
@@ -382,13 +372,6 @@ fn movement(
     >,
 ) {
     let perf = perf_debug!();
-    let delta_secs = time.delta_secs();
-
-    // Keyboard D-pads and the gamepad stick are summed, so clamp to unit length.
-    let direction = action_state
-        .axis_pair(&GameplayAction::Move)
-        .clamp_length_max(1.0);
-    let is_moving = direction.length_squared() >= 0.1;
     let jump_pressed = action_state.just_pressed(&GameplayAction::Jump);
     let accelerating = action_state.pressed(&GameplayAction::Accelerate);
 
@@ -400,24 +383,6 @@ fn movement(
             commands.entity(entity).insert(AcceleratingRootMotion);
         } else {
             commands.entity(entity).remove::<AcceleratingRootMotion>();
-        }
-
-        if is_moving {
-            // Input stays in world axes: the entity yaw is the model facing,
-            // so rotating the input by it would feed facing back into the
-            // movement direction.
-            let dir = Vec3 {
-                x: -direction.x,
-                y: 0.0,
-                z: direction.y,
-            };
-            let acceleration = if accelerating {
-                movement.acceleration * ACCELERATION_MULTIPLIER
-            } else {
-                movement.acceleration
-            };
-            linear_velocity.x += dir.x * acceleration * delta_secs;
-            linear_velocity.z += dir.z * acceleration * delta_secs;
         }
 
         if jump_pressed && is_grounded {
@@ -472,27 +437,6 @@ fn apply_gravity(
         } else {
             linear_velocity.0 = gravity_direction * movement.terminal_velocity;
         }
-    }
-}
-
-/// Slows down movement in the XZ plane.
-#[allow(clippy::type_complexity)]
-fn apply_movement_damping(
-    mut query: Query<
-        (&CharacterMovementSettings, &mut LinearVelocity),
-        (With<CharacterController>, Without<NpcMobUse>),
-    >,
-    time: Res<Time>,
-) {
-    let perf = perf_debug!();
-    let delta_secs = time.delta_secs();
-
-    for (movement, mut linear_velocity) in &mut query {
-        perf.increment_tag("controllers", 1);
-        // Approximate exponential decay. We could use `LinearDamping` for this,
-        // but we don't want to dampen movement along the Y axis.
-        linear_velocity.x *= 1.0 / (1.0 + delta_secs * movement.damping);
-        linear_velocity.z *= 1.0 / (1.0 + delta_secs * movement.damping);
     }
 }
 
@@ -600,8 +544,8 @@ pub fn move_and_slide(
             && let Some(ground_contact) = ground_contact
             && lin_vel.dot(up) <= 0.0
         {
-            // Animation root motion moves the player transform directly, so the
-            // movement since the last frame is part of the path to check.
+            // Direct transform changes between frames are part of the path to
+            // check.
             let origin = previous_translation
                 .as_ref()
                 .map_or(transform.translation, |previous| previous.0);

@@ -14,7 +14,7 @@ use super::controller::AnimationController;
 use super::data::{AnimationData, AnimationSample};
 use super::locomotion::{ATOMIC_SCALE, TIME_SCALE, advance_animation, update_animations};
 use crate::PlayerCharacter;
-use crate::gameplay::character::{NpcPhysicsActiveMarker, NpcPhysicsMarker};
+use crate::gameplay::character::{CharacterController, NpcPhysicsActiveMarker, NpcPhysicsMarker};
 
 #[test]
 fn plays_half_frame_at_natural_pace() {
@@ -137,6 +137,50 @@ fn root_motion_becomes_velocity_for_physics_npcs() {
     assert!(velocity.x > 0.0, "velocity {velocity:?}");
     assert!(velocity.z.abs() < 1e-6, "velocity {velocity:?}");
     // A physics npc is moved by `move_and_slide`, not by the animation update.
+    assert_eq!(
+        world.get::<Transform>(model).unwrap().translation,
+        Vec3::ZERO
+    );
+}
+
+#[test]
+fn root_motion_becomes_velocity_for_player() {
+    let mut world = World::new();
+    let mut assets = Assets::<AnimationData>::default();
+    let handle = assets.add(test_animation());
+    world.insert_resource(assets);
+    let mut time = Time::<()>::default();
+    time.advance_by(Duration::from_secs_f32(1.0 / 60.0));
+    world.insert_resource(time);
+    world.init_resource::<Messages<AnimationEnds>>();
+    world.init_resource::<Messages<AnimationTrigger>>();
+    world.init_resource::<Messages<super::components::AnimationSound>>();
+    world.init_resource::<Messages<super::components::AnimationGroundSound>>();
+    world.init_resource::<AnimationTriggers>();
+
+    let lateral: Vec<Vec2> = runl_movement()
+        .iter()
+        .map(|movement| Vec2::new(movement.y, 0.0))
+        .collect();
+    let mut controller = AnimationController::new(handle);
+    controller.set_root_motion(true);
+    let model = world
+        .spawn((
+            runl_state(Some(lateral)),
+            controller,
+            Transform::default(),
+            GlobalTransform::default(),
+            CharacterController,
+            LinearVelocity(Vec3::Y * 7.0),
+        ))
+        .id();
+
+    world.run_system_once(update_animations).unwrap();
+
+    let velocity = world.get::<LinearVelocity>(model).unwrap();
+    assert!(velocity.x > 0.0, "velocity {velocity:?}");
+    assert!(velocity.z.abs() < 1e-6, "velocity {velocity:?}");
+    assert_eq!(velocity.y, 7.0, "velocity {velocity:?}");
     assert_eq!(
         world.get::<Transform>(model).unwrap().translation,
         Vec3::ZERO

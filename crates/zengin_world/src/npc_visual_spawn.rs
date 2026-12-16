@@ -211,8 +211,6 @@ fn spawn_npcs(
                 // Gravity falls the body onto the terrain; the ground cast uses
                 // a slightly smaller capsule like the player's.
                 CharacterMovementSettings {
-                    damping: 0.0,
-                    acceleration: 0.0,
                     jump_impulse: 0.0,
                     ..default()
                 },

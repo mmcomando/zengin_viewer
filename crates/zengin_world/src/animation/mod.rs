@@ -18,7 +18,7 @@ use bevy::prelude::*;
 
 use crate::AppState;
 use crate::NpcMobUse;
-use crate::gameplay::character::move_and_slide;
+use crate::gameplay::character::{move_and_slide, movement};
 use components::AnimationTrigger;
 use locomotion::{compute_animations, update_animations};
 
@@ -149,12 +149,12 @@ impl Plugin for SkeletalAnimations {
         app.add_message::<AnimationGroundSound>();
         app.add_plugins(auto_anim_sequencer::AutoAnimSequencerPlugin);
 
-        // Root movement has to be applied before the character controller,
-        // so move-and-slide starts from the new position and can react to it.
+        // Root movement is written as velocity before the character controller
+        // sweeps it.
         app.add_systems(
             Update,
             (
-                update_animations.before(move_and_slide),
+                update_animations.after(movement).before(move_and_slide),
                 update_mob_pose_offset,
                 compute_animations,
             )
