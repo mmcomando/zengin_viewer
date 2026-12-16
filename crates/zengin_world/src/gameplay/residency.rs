@@ -111,6 +111,7 @@ pub(crate) fn register_saved_object(
         return RegisteredSpawn::Rejected;
     };
     object.radius = Some(radius);
+    object.residency_boost = Some(boost);
     cache.0.insert(registration.handle, object);
     match registration.state {
         ResidencyState::Present => RegisteredSpawn::Spawn(registration.handle),
@@ -430,6 +431,7 @@ fn apply_despawn_request(
         static_mesh,
         visual.copied(),
         manager.radius(handle),
+        manager.boost(handle),
     ) else {
         warn!("Residency despawn found no saveable components");
         manager.remove(handle);
@@ -538,6 +540,13 @@ mod tests {
         assert_eq!(manager.state(handle), Some(ResidencyState::Present));
         assert_eq!(
             cache.0.get(&handle).and_then(|object| object.radius),
+            Some(1.0)
+        );
+        assert_eq!(
+            cache
+                .0
+                .get(&handle)
+                .and_then(|object| object.residency_boost),
             Some(1.0)
         );
     }
@@ -683,6 +692,7 @@ mod tests {
         let cache = app.world().resource::<ResidencyCache>();
         let saved = cache.0.get(&handle).expect("cached object");
         assert_eq!(saved.radius, Some(expected));
+        assert_eq!(saved.residency_boost, Some(1.0));
     }
 
     #[test]

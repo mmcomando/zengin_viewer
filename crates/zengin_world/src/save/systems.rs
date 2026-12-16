@@ -174,6 +174,7 @@ fn quick_save(
                 // is restored from the mover state.
                 let saved_transform = mover.map_or(*transform, |mover| mover.origin);
                 let radius = proxy.and_then(|proxy| residency_manager.radius(proxy.handle));
+                let boost = proxy.and_then(|proxy| residency_manager.boost(proxy.handle));
                 SavedObject::from_components(
                     &saved_transform,
                     player,
@@ -185,6 +186,7 @@ fn quick_save(
                     static_mesh,
                     visual_id.copied(),
                     radius,
+                    boost,
                 )
             },
         )
@@ -203,6 +205,9 @@ fn quick_save(
                     let mut object = object.clone();
                     if object.radius.is_none() {
                         object.radius = residency_manager.radius(handle);
+                    }
+                    if object.residency_boost.is_none() {
+                        object.residency_boost = residency_manager.boost(handle);
                     }
                     object
                 }),

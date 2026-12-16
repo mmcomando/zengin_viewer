@@ -143,6 +143,7 @@ fn collect_saved_objects(world: &mut World) -> Vec<SavedObject> {
                     static_mesh,
                     visual_id.copied(),
                     None,
+                    None,
                 )
             },
         )
