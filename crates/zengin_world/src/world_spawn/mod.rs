@@ -71,8 +71,9 @@ pub use spawn::{
     spawn_debug_decal,
 };
 pub(crate) use spawn::{
-    request_item_spawns, request_npc_spawns, send_player_spawn_request, spawn_from_saved_objects,
-    spawn_item_entities, spawn_npc_entities, spawn_player_entities, spawn_world,
+    UnregisteredNpcSpawns, request_item_spawns, request_npc_spawns, send_player_spawn_request,
+    spawn_from_saved_objects, spawn_item_entities, spawn_npc_entities, spawn_player_entities,
+    spawn_world,
 };
 #[cfg(test)]
 use spawn::{saved_object_from_prototype, saved_object_transform, send_saved_prototype};
@@ -102,6 +103,7 @@ impl Plugin for WorldSpawnPlugin {
         app.init_resource::<crate::npc_actions::MobBodyStates>();
         app.init_resource::<spawn::PendingItemSpawns>();
         app.init_resource::<spawn::PendingNpcSpawns>();
+        app.init_resource::<spawn::UnregisteredNpcSpawns>();
         app.init_resource::<spawn::PendingPlayerSpawns>();
         app.init_resource::<spawn::PendingWorldLoad>();
         app.add_systems(

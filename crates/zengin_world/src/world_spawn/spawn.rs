@@ -746,15 +746,19 @@ impl SavedObjectSpawnContext<'_> {
     }
 }
 
+fn npc_registration_bounds() -> (f32, f32) {
+    warn_once!(
+        "No pre-spawn residency radius for npc spawn, assuming {RESIDENCY_FALLBACK_RADIUS}m"
+    );
+    (RESIDENCY_FALLBACK_RADIUS, NPC_RESIDENCY_ENTITY_BOOST)
+}
+
 fn registration_bounds(
     object: &SavedObject,
     prototype: Option<&VobPrototype>,
 ) -> Option<(f32, f32)> {
     if object.npc.is_some() {
-        warn_once!(
-            "No pre-spawn residency radius for npc spawn, assuming {RESIDENCY_FALLBACK_RADIUS}m"
-        );
-        return Some((RESIDENCY_FALLBACK_RADIUS, NPC_RESIDENCY_ENTITY_BOOST));
+        return Some(npc_registration_bounds());
     }
     if object.item.is_some() {
         return Some((ITEM_RESIDENCY_RADIUS, 1.0));
@@ -776,6 +780,7 @@ pub(crate) fn spawn_from_saved_objects(
     mut residency: ResidencySpawnParams,
     mut commands: Commands,
     mut spawn_npc: MessageWriter<SpawnNpc>,
+    mut unregistered_npcs: ResMut<UnregisteredNpcSpawns>,
     mut player_spawn: MessageWriter<SpawnPlayer>,
 ) {
     let _perf = perf_debug!();
@@ -805,7 +810,13 @@ pub(crate) fn spawn_from_saved_objects(
         } else if object.player.is_some() {
             spawn_player_request(&context, object, &mut player_spawn);
         } else {
-            spawn_resident_object_request(&mut context, request, &prototypes, &mut spawn_npc);
+            spawn_resident_object_request(
+                &mut context,
+                request,
+                &prototypes,
+                &mut spawn_npc,
+                &mut unregistered_npcs,
+            );
         }
     }
 }
@@ -873,9 +884,20 @@ fn spawn_resident_object_request(
     request: &SpawnFromSavedObject,
     prototypes: &VobPrototypes,
     spawn_npc: &mut MessageWriter<SpawnNpc>,
+    unregistered_npcs: &mut UnregisteredNpcSpawns,
 ) {
     let object = &request.object;
     if object.npc.is_none() && object.item.is_none() && object.mob_base.is_none() {
+        return;
+    }
+    if let Some(npc) = &object.npc
+        && request.residency.is_none()
+    {
+        unregistered_npcs.0.push(UnregisteredNpcSpawn {
+            spawn: npc_spawn_request(npc, object, None),
+            object: object.clone(),
+            viewpoint: context.viewpoint,
+        });
         return;
     }
     let Some(transform) = saved_object_transform(object, context.way_points, context.spots) else {
@@ -1078,6 +1100,24 @@ fn spawn_player(
 const NPC_RESIDENCY_BOOST: f32 = 0.75;
 const NPC_RESIDENCY_ENTITY_BOOST: f32 = 1.0 / SKINNED_MESH_BOUNDS_MARGIN * NPC_RESIDENCY_BOOST;
 
+struct PreparedNpcSpawn<'a> {
+    spawn: &'a SpawnNpc,
+    facts: &'a zengin_protocol::NpcSpawnFacts,
+    transform: Transform,
+    npc_name: String,
+    body_model: String,
+    head_model: Option<String>,
+    hierarchy: Option<String>,
+    animation_scheme: Option<String>,
+    stand_animation: Option<String>,
+}
+
+fn normalized_npc_object(mut object: SavedObject, transform: Transform) -> SavedObject {
+    object.transform = transform;
+    object.spawn_at_place = None;
+    object
+}
+
 /// Spawns every npc from the sim-resolved spawn data.
 #[allow(clippy::cognitive_complexity)]
 pub(crate) fn spawn_npc_entities(
@@ -1100,7 +1140,11 @@ pub(crate) fn spawn_npc_entities(
             let Some(queued) = pending.0.remove(request) else {
                 continue;
             };
-            for spawn in queued {
+            for entry in queued {
+                let PendingNpcSpawn {
+                    spawn,
+                    registration,
+                } = entry;
                 let handle = spawn.residency;
                 let Some(facts) = npcs.iter().find(|npc| npc.requested == spawn.instance_id) else {
                     warn!("No instance state for npc({}) spawn", spawn.instance_id);
@@ -1113,83 +1157,73 @@ pub(crate) fn spawn_npc_entities(
                     }
                     continue;
                 };
-                if !spawn_npc_from_facts(
-                    &mut commands,
+                let Some(prepared) = prepare_npc_spawn(
+                    &spawn,
+                    facts,
                     &vfs,
                     &way_points,
                     &spots,
                     &npc_filter,
                     &position_filter,
-                    spawn,
-                    facts,
-                ) && let Some(handle) = handle
-                {
-                    abort_registered_spawn(&mut residency.manager, &mut residency.cache, handle);
-                }
+                ) else {
+                    if let Some(handle) = handle {
+                        abort_registered_spawn(
+                            &mut residency.manager,
+                            &mut residency.cache,
+                            handle,
+                        );
+                    }
+                    continue;
+                };
+                let Some(registration) = registration else {
+                    spawn_npc_entity(&mut commands, prepared, handle);
+                    continue;
+                };
+                let (radius, boost) = npc_registration_bounds();
+                let object = normalized_npc_object(registration.object, prepared.transform);
+                let outcome = register_saved_object(
+                    &mut residency.manager,
+                    &mut residency.cache,
+                    object,
+                    RoughPositionXZ::from_world(prepared.transform.translation),
+                    radius,
+                    boost,
+                    registration.viewpoint,
+                );
+                let RegisteredSpawn::Spawn(handle) = outcome else {
+                    continue;
+                };
+                spawn_npc_entity(&mut commands, prepared, Some(handle));
             }
         }
     }
 }
 
-/// Spawns one npc entity from the resolved script data.
 #[allow(clippy::too_many_arguments)]
-fn spawn_npc_from_facts(
-    commands: &mut Commands,
+fn prepare_npc_spawn<'a>(
+    spawn: &'a SpawnNpc,
+    facts: &'a zengin_protocol::NpcSpawnFacts,
     vfs: &ZenginVfs,
     way_points: &WayPoints,
     spots: &Spots,
     npc_filter: &NpcSpawnNameFilter,
     position_filter: &SpawnPositionFilter,
-    spawn: SpawnNpc,
-    facts: &zengin_protocol::NpcSpawnFacts,
-) -> bool {
+) -> Option<PreparedNpcSpawn<'a>> {
     if !npc_filter.allows(&facts.symbol_name, facts.display_name.as_deref()) {
         debug!(
             "Skipping npc({}) {} spawn, filtered by name",
             facts.script_instance, facts.symbol_name
         );
-        return false;
+        return None;
     }
 
-    let mut transform = if let Some(tr) = spawn.transform {
-        tr
-    } else {
-        // Routine waypoint takes precedence over the spawn location,
-        // spots take precedence over way points.
-        let name = facts
-            .routine_entry
-            .as_ref()
-            .map(|entry| entry.way_point.clone())
-            .or_else(|| spawn.location_name.as_deref().map(StringCanon::new))
-            .unwrap_or_default();
-        let transform = way_points
-            .points
-            .get(name.as_str())
-            .or_else(|| spots.0.get(name.as_str()))
-            .copied();
-        let Some(transform) = transform else {
-            warn!(
-                "No location found for npc({}) on({})",
-                facts.script_instance, name
-            );
-            return false;
-        };
-        transform
-    };
-    // Place the visual on the ground, matching the engine placement. A restore
-    // spawn uses the saved transform verbatim.
-    if !spawn.exact_transform {
-        transform.translation.y -= 0.5;
-        if let Some(scale) = facts.model_scale {
-            transform.scale = scale;
-        }
-    }
+    let transform = resolve_npc_transform(spawn, facts, way_points, spots)?;
     if !position_filter.allows(transform.translation) {
         debug!(
             "Skipping npc({}) {} spawn, outside the spawn position filter",
             facts.script_instance, facts.symbol_name
         );
-        return false;
+        return None;
     }
 
     let Some(body_model) = mesh_body_path(vfs, &facts.body_model) else {
@@ -1197,7 +1231,7 @@ fn spawn_npc_from_facts(
             "No mesh for npc({}) body model({})",
             facts.script_instance, facts.body_model
         );
-        return false;
+        return None;
     };
     let head_model = facts.head_model.as_deref().and_then(|name| {
         let path = mesh_model_path(vfs, name);
@@ -1233,6 +1267,77 @@ fn spawn_npc_from_facts(
     } else {
         facts.symbol_name.clone()
     };
+    Some(PreparedNpcSpawn {
+        spawn,
+        facts,
+        transform,
+        npc_name,
+        body_model,
+        head_model,
+        hierarchy,
+        animation_scheme,
+        stand_animation,
+    })
+}
+
+fn resolve_npc_transform(
+    spawn: &SpawnNpc,
+    facts: &zengin_protocol::NpcSpawnFacts,
+    way_points: &WayPoints,
+    spots: &Spots,
+) -> Option<Transform> {
+    let mut transform = if let Some(tr) = spawn.transform {
+        tr
+    } else {
+        // Routine waypoint takes precedence over the spawn location,
+        // spots take precedence over way points.
+        let name = facts
+            .routine_entry
+            .as_ref()
+            .map(|entry| entry.way_point.clone())
+            .or_else(|| spawn.location_name.as_deref().map(StringCanon::new))
+            .unwrap_or_default();
+        let transform = way_points
+            .points
+            .get(name.as_str())
+            .or_else(|| spots.0.get(name.as_str()))
+            .copied();
+        let Some(transform) = transform else {
+            warn!(
+                "No location found for npc({}) on({})",
+                facts.script_instance, name
+            );
+            return None;
+        };
+        transform
+    };
+    // Place the visual on the ground, matching the engine placement. A restore
+    // spawn uses the saved transform verbatim.
+    if !spawn.exact_transform {
+        transform.translation.y -= 0.5;
+        if let Some(scale) = facts.model_scale {
+            transform.scale = scale;
+        }
+    }
+    Some(transform)
+}
+
+fn spawn_npc_entity(
+    commands: &mut Commands,
+    prepared: PreparedNpcSpawn<'_>,
+    residency: Option<ResidencyHandle>,
+) {
+    let PreparedNpcSpawn {
+        spawn,
+        facts,
+        transform,
+        npc_name,
+        body_model,
+        head_model,
+        hierarchy,
+        animation_scheme,
+        stand_animation,
+    } = prepared;
     let mut entity = commands.spawn((
         Name::new(npc_name),
         DisplayName(facts.spawn_name.clone()),
@@ -1253,7 +1358,7 @@ fn spawn_npc_from_facts(
         NpcAnimations::default(),
         transform,
     ));
-    if let Some(handle) = spawn.residency {
+    if let Some(handle) = residency {
         entity.insert((
             StreamingProxy::new(handle),
             RoughPositionXZ::from_world(transform.translation),
@@ -1272,7 +1377,6 @@ fn spawn_npc_from_facts(
     if let Some(overlay) = &spawn.overlay {
         entity.insert(NpcOverlay(Some(overlay.clone())));
     }
-    true
 }
 
 /// Converts a protocol routine entry into the sim value the ECS components hold.
@@ -1292,9 +1396,29 @@ fn sim_routine(entry: &zengin_protocol::NpcSpawnRoutine) -> zengin_protocol::Rou
 #[derive(Resource, Default)]
 pub(crate) struct PendingItemSpawns(pub(crate) HashMap<u64, Vec<SpawnItem>>);
 
+pub(crate) struct PendingNpcSpawn {
+    spawn: SpawnNpc,
+    registration: Option<PendingNpcRegistration>,
+}
+
+struct PendingNpcRegistration {
+    object: SavedObject,
+    viewpoint: Option<RoughPositionXZ>,
+}
+
+pub(crate) struct UnregisteredNpcSpawn {
+    spawn: SpawnNpc,
+    object: SavedObject,
+    viewpoint: Option<RoughPositionXZ>,
+}
+
+/// Unregistered npc spawns waiting for the next sim spawn-fact request.
+#[derive(Resource, Default)]
+pub(crate) struct UnregisteredNpcSpawns(pub(crate) Vec<UnregisteredNpcSpawn>);
+
 /// Npc spawns waiting for the sim to resolve their script data.
 #[derive(Resource, Default)]
-pub(crate) struct PendingNpcSpawns(pub(crate) HashMap<u64, Vec<SpawnNpc>>);
+pub(crate) struct PendingNpcSpawns(pub(crate) HashMap<u64, Vec<PendingNpcSpawn>>);
 
 /// Player spawns waiting for the sim to resolve their script data.
 #[derive(Resource, Default)]
@@ -1306,16 +1430,30 @@ pub(crate) fn request_npc_spawns(
     connection: Res<SimConnection>,
     game_time: Res<GameTime>,
     mut pending: ResMut<PendingNpcSpawns>,
+    mut unregistered: ResMut<UnregisteredNpcSpawns>,
     mut next_request: Local<u64>,
 ) {
     let _perf = perf_debug!();
-    let queued: Vec<SpawnNpc> = spawns.read().cloned().collect();
+    let mut queued: Vec<PendingNpcSpawn> = spawns
+        .read()
+        .map(|spawn| PendingNpcSpawn {
+            spawn: spawn.clone(),
+            registration: None,
+        })
+        .collect();
+    queued.extend(unregistered.0.drain(..).map(|entry| PendingNpcSpawn {
+        spawn: entry.spawn,
+        registration: Some(PendingNpcRegistration {
+            object: entry.object,
+            viewpoint: entry.viewpoint,
+        }),
+    }));
     if queued.is_empty() {
         return;
     }
     let request = *next_request;
     *next_request += 1;
-    let instances = queued.iter().map(|spawn| spawn.instance_id).collect();
+    let instances = queued.iter().map(|entry| entry.spawn.instance_id).collect();
     let control = SimControl::ResolveNpcSpawns {
         request,
         instances,
@@ -1511,5 +1649,111 @@ mod tests {
             decal_alpha_mode(AlphaFunction::DEFAULT),
             AlphaMode::Mask(_)
         ));
+    }
+
+    #[test]
+    fn npc_routine_waypoint_overrides_location_and_applies_ground_offset() {
+        let instance = InstanceId::new(1).expect("instance id");
+        let spawn = SpawnNpc {
+            instance_id: instance,
+            location_name: Some("spot".to_string()),
+            transform: None,
+            exact_transform: false,
+            overlay: None,
+            residency: None,
+        };
+        let facts = npc_facts(
+            Some(zengin_protocol::NpcSpawnRoutine {
+                start_h: 0,
+                start_m: 0,
+                stop_h: 24,
+                stop_m: 0,
+                way_point: StringCanon::new("wp"),
+                way_point_id: 0,
+                state_fn: None,
+            }),
+            Some(Vec3::splat(2.0)),
+        );
+        let way_points = WayPoints {
+            points: HashMap::from([("wp".to_string(), Transform::from_xyz(10.0, 5.0, 0.0))]),
+        };
+        let spots = Spots(HashMap::from([(
+            "spot".to_string(),
+            Transform::from_xyz(99.0, 99.0, 99.0),
+        )]));
+
+        let transform =
+            resolve_npc_transform(&spawn, &facts, &way_points, &spots).expect("waypoint transform");
+
+        assert_eq!(transform.translation, Vec3::new(10.0, 4.5, 0.0));
+        assert_eq!(transform.scale, Vec3::splat(2.0));
+    }
+
+    #[test]
+    fn exact_saved_npc_transform_is_used_verbatim() {
+        let instance = InstanceId::new(1).expect("instance id");
+        let saved = Transform::from_xyz(1.0, 2.0, 3.0).with_scale(Vec3::splat(3.0));
+        let spawn = SpawnNpc {
+            instance_id: instance,
+            location_name: None,
+            transform: Some(saved),
+            exact_transform: true,
+            overlay: None,
+            residency: None,
+        };
+        let facts = npc_facts(None, Some(Vec3::splat(2.0)));
+        let way_points = WayPoints {
+            points: HashMap::from([("wp".to_string(), Transform::from_xyz(10.0, 5.0, 0.0))]),
+        };
+
+        let transform = resolve_npc_transform(&spawn, &facts, &way_points, &Spots::default())
+            .expect("saved transform");
+
+        assert_eq!(transform, saved);
+    }
+
+    #[test]
+    fn normalized_npc_object_uses_final_transform_and_clears_place() {
+        let instance = InstanceId::new(1).expect("instance id");
+        let object = SavedObjectBuilder::new(Transform::IDENTITY)
+            .spawn_at_place("WP".to_string())
+            .npc(instance)
+            .build();
+        let transform = Transform::from_xyz(1.0, 2.0, 3.0);
+
+        let normalized = normalized_npc_object(object, transform);
+
+        assert_eq!(normalized.transform, transform);
+        assert!(normalized.spawn_at_place.is_none());
+        assert_eq!(
+            normalized.npc.as_ref().map(|npc| npc.instance_id),
+            Some(instance)
+        );
+    }
+
+    fn npc_facts(
+        routine_entry: Option<zengin_protocol::NpcSpawnRoutine>,
+        model_scale: Option<Vec3>,
+    ) -> zengin_protocol::NpcSpawnFacts {
+        let instance = InstanceId::new(1).expect("instance id");
+        zengin_protocol::NpcSpawnFacts {
+            requested: instance,
+            instance,
+            script_instance: instance,
+            symbol_name: "npc".to_string(),
+            display_name: None,
+            spawn_name: "Npc".to_string(),
+            body_model: String::new(),
+            body_texture: None,
+            head_model: None,
+            face_texture: None,
+            hierarchy: None,
+            model_scale,
+            model_fatness: None,
+            fight_tactic: 0,
+            senses_range: 0.0,
+            routine_entry,
+            routine_schedule: Vec::new(),
+        }
     }
 }
