@@ -1136,6 +1136,7 @@ fn spawn_player(
             body_texture: Some(
                 "zengin://_WORK/DATA/TEXTURES/_COMPILED/HUM_BODY_NAKED_V9_C0-C.TEX".to_string(),
             ),
+            body_texture_variation: 0,
             head_model: Some("zengin://_WORK/DATA/ANIMS/_COMPILED/HUM_HEAD_PONY.MMB".to_string()),
             head_texture: Some(
                 "zengin://_WORK/DATA/TEXTURES/_COMPILED/HUM_HEAD_V18_C0-C.TEX".to_string(),
@@ -1403,7 +1404,8 @@ fn spawn_npc_entity(
         NpcModel {
             hierarchy,
             body_model,
-            body_texture: facts.body_texture.as_deref().map(get_full_texture_path),
+            body_texture: None,
+            body_texture_variation: facts.body_texture_index,
             head_model,
             head_texture: facts.face_texture.as_deref().map(get_full_texture_path),
             animation_scheme,
@@ -1821,7 +1823,7 @@ mod tests {
             display_name: None,
             spawn_name: "Npc".to_string(),
             body_model: String::new(),
-            body_texture: None,
+            body_texture_index: 0,
             head_model: None,
             face_texture: None,
             hierarchy: None,

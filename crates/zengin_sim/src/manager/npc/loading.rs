@@ -82,19 +82,11 @@ impl crate::manager::ScriptManager {
                 npc.visual.head_model_id,
                 npc.visual.hierarchy_id,
                 npc.visual.face_texture_index,
-                npc.visual.body_texture_index,
             )
         }) else {
             return;
         };
-        let (
-            initialized,
-            body_model_id,
-            head_model_id,
-            hierarchy_id,
-            face_texture_index,
-            body_texture_index,
-        ) = raw;
+        let (initialized, body_model_id, head_model_id, hierarchy_id, face_texture_index) = raw;
         if !initialized {
             return;
         }
@@ -133,15 +125,8 @@ impl crate::manager::ScriptManager {
             None
         };
 
-        let body_texture = if body_texture_index != 0 {
-            Some(format!("HUM_BODY_NAKED_V{}_C0.TGA", body_texture_index))
-        } else {
-            None
-        };
-
         let mut entry = self.npc_state_mut(index);
         entry.visual.body_model = body_model;
-        entry.visual.body_texture = body_texture;
         entry.visual.head_model = head_model;
         entry.visual.face_texture = face_texture;
         entry.visual.hierarchy = hierarchy.map(ShowString::into_string);

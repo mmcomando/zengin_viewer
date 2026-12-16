@@ -58,7 +58,6 @@ pub struct NpcVisualState {
 
     // -- visual body, resolved strings --
     pub body_model: String,
-    pub body_texture: Option<String>,
     pub head_model: Option<String>,
     pub face_texture: Option<String>,
     pub hierarchy: Option<String>,

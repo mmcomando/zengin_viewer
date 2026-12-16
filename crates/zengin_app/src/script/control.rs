@@ -476,7 +476,7 @@ fn resolve_npc_spawns(
             display_name,
             spawn_name,
             body_model: runtime.visual.body_model.clone(),
-            body_texture: runtime.visual.body_texture.clone(),
+            body_texture_index: runtime.visual.body_texture_index,
             head_model: runtime.visual.head_model.clone(),
             face_texture: runtime.visual.face_texture.clone(),
             hierarchy: runtime.visual.hierarchy.clone(),

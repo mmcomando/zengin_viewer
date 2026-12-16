@@ -262,6 +262,8 @@ fn spawn_npcs(
             ZenGinModelComponent {
                 model_handle: body_handle.clone(),
                 override_texture: npc_model.body_texture.clone(),
+                texture_variation: (npc_model.body_texture_variation != 0)
+                    .then_some(npc_model.body_texture_variation),
                 bones_data: bones_data.clone(),
                 ..default()
             },

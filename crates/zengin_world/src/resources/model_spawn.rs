@@ -44,6 +44,8 @@ pub const SKINNED_MESH_BOUNDS_MARGIN: f32 = 2.0;
 pub struct ZenGinModelComponent {
     pub model_handle: Handle<ZenGinModel>,
     pub override_texture: Option<String>,
+    /// Replaces the model-embedded `_V0` texture tag with `_V<variant>`.
+    pub texture_variation: Option<i32>,
     pub convex_colider: bool,
     pub trimesh_collider: bool,
     pub bones_data: Option<SkinnedMesh>,
@@ -158,10 +160,14 @@ pub fn convert_zengin_model_to_entities(
                 continue;
             }
 
+            let varied_texture = model_component
+                .texture_variation
+                .filter(|variant| *variant != 0 && model_component.override_texture.is_none())
+                .map(|variant| texture_with_variation(&sub_mesh.texture, variant));
             let texture = if let Some(texture) = &model_component.override_texture {
-                texture
+                texture.as_str()
             } else {
-                &sub_mesh.texture
+                varied_texture.as_deref().unwrap_or(&sub_mesh.texture)
             };
             let material_handle = material_handles.get_material_handle_full(
                 &asset_server,
@@ -229,6 +235,12 @@ fn attach_child_or_despawn(commands: &mut Commands, parent: Entity, child: Entit
             child.despawn();
         }
     });
+}
+
+/// Replaces the model-embedded `_V0` texture variant tag, matching the engine's
+/// `Mdl_SetVisualBody` texture variation lookup.
+fn texture_with_variation(texture: &str, variant: i32) -> String {
+    texture.replace("_V0", &format!("_V{variant}"))
 }
 
 /// Transforms a local mesh AABB into model space.
@@ -338,6 +350,28 @@ mod tests {
     use std::f32::consts::FRAC_PI_2;
 
     use super::*;
+
+    #[test]
+    fn texture_variation_replaces_the_model_variant_tag() {
+        assert_eq!(
+            texture_with_variation(
+                "zengin://_WORK/DATA/TEXTURES/_COMPILED/GOB_BODY_V0-C.TEX",
+                2
+            ),
+            "zengin://_WORK/DATA/TEXTURES/_COMPILED/GOB_BODY_V2-C.TEX"
+        );
+        assert_eq!(
+            texture_with_variation(
+                "zengin://_WORK/DATA/TEXTURES/_COMPILED/HUM_BODY_NAKED_V0_C0-C.TEX",
+                9
+            ),
+            "zengin://_WORK/DATA/TEXTURES/_COMPILED/HUM_BODY_NAKED_V9_C0-C.TEX"
+        );
+        assert_eq!(
+            texture_with_variation("zengin://_WORK/DATA/TEXTURES/_COMPILED/SKE_BODY-C.TEX", 1),
+            "zengin://_WORK/DATA/TEXTURES/_COMPILED/SKE_BODY-C.TEX"
+        );
+    }
 
     #[test]
     fn transform_aabb_applies_translation_and_scale() {

@@ -10,6 +10,8 @@ pub struct NpcModel {
     pub body_model: String,
     /// Override default body texture
     pub body_texture: Option<String>,
+    /// Body texture variation from `Mdl_SetVisualBody`, `0` is the model default.
+    pub body_texture_variation: i32,
 
     /// Humans and some monsters have separate head model attached to "BIP01 HEAD" body node
     pub head_model: Option<String>,

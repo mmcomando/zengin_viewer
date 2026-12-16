@@ -253,8 +253,8 @@ pub struct NpcSpawnFacts {
     pub spawn_name: String,
     /// Body mesh name.
     pub body_model: String,
-    /// Body texture name.
-    pub body_texture: Option<String>,
+    /// Body texture variant from `Mdl_SetVisualBody`, `0` is the model default.
+    pub body_texture_index: i32,
     /// Head mesh name.
     pub head_model: Option<String>,
     /// Face texture name.
