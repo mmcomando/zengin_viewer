@@ -166,7 +166,7 @@ pub use crate::interaction::selection::Selection;
 pub use crate::item_visual::ItemData;
 pub use crate::loaders::vdf::{ZenginVfs, create_zengin_asset_loader, create_zengin_vfs};
 pub use crate::mobs::NpcMobUse;
-pub use crate::movers::GameMover;
+pub use crate::movers::MoverInstance;
 pub use crate::npc_actions::{
     AttackAction, DodgeAction, FightAiResource, GoToNpcAction, GoToWaypointAction, MobUsePose,
     StandUpAction, UseItemStateAction, UseMobAction,

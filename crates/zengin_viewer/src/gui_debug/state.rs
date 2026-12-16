@@ -5,8 +5,8 @@ use zengin_app::ScriptSymbolName;
 use zengin_world::PlayerCharacter;
 use zengin_world::WorldEntityMarker;
 use zengin_world::{
-    DisplayName, GameChest, GameItem, GameMob, GameMover, GameNpc, InstanceId, ItemData, MobBase,
-    MobPose, NpcEquippedWeapon, NpcFlowStateMarker, NpcHealth, NpcStats, NpcWeaponMode,
+    DisplayName, GameChest, GameItem, GameMob, GameNpc, InstanceId, ItemData, MobBase, MobPose,
+    MoverInstance, NpcEquippedWeapon, NpcFlowStateMarker, NpcHealth, NpcStats, NpcWeaponMode,
 };
 use zengin_world::{NpcBodyRootOffset, NpcModel};
 
@@ -128,7 +128,7 @@ pub(crate) type EntityQueryItem<'a> = (
         Option<&'a GameItem>,
         Option<&'a GameChest>,
         Option<&'a GameMob>,
-        Option<&'a GameMover>,
+        Option<&'a MoverInstance>,
         Option<&'a MobBase>,
         Option<&'a MobPose>,
     ),
@@ -151,7 +151,7 @@ pub(crate) type EntityQueryFilter = (
         With<GameItem>,
         With<GameChest>,
         With<GameMob>,
-        With<GameMover>,
+        With<MoverInstance>,
     )>,
 );
 
@@ -174,7 +174,7 @@ pub(crate) struct DetailsData<'a> {
     pub(crate) item: Option<&'a GameItem>,
     pub(crate) chest: Option<&'a GameChest>,
     pub(crate) mob: Option<&'a GameMob>,
-    pub(crate) mover: Option<&'a GameMover>,
+    pub(crate) mover: Option<&'a MoverInstance>,
     pub(crate) mob_base: Option<&'a MobBase>,
     pub(crate) mob_pose: Option<&'a MobPose>,
     pub(crate) display_name: Option<&'a DisplayName>,

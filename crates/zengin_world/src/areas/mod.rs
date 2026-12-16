@@ -19,7 +19,7 @@ mod zones;
 pub(crate) use earthquake::{ActiveShakes, spawn_earthquakes};
 pub(crate) use touch_damage::spawn_touch_damage;
 pub(crate) use triggers::spawn_triggers;
-pub use triggers::{VobEnable, VobTrigger, VobUntrigger};
+pub use triggers::{EnableChange, VobEnable, VobTrigger, VobUntrigger};
 pub(crate) use zones::{DefaultFogZone, FogZoneVolume, hidden_distance_fog};
 
 pub struct VolumeAreasPlugin;

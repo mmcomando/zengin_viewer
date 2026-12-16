@@ -17,6 +17,7 @@ use dev_util::{
 };
 
 use crate::AppState;
+use crate::movers::{MoverInstance, MoverManager};
 use crate::save::format::SavedObject;
 use crate::world_spawn::SpawnFromSavedObject;
 use crate::{
@@ -85,10 +86,12 @@ pub(crate) enum LoadSpawnViewpoint {
     Load { origin: Option<ViewpointPosition> },
 }
 
-/// Outcome of registering a saved object before its entity exists.
+/// Outcome of registering a saved object before its entity exists. `Stored`
+/// still exposes the handle, so state that outlives the entity (movers) can
+/// keep tracking its position.
 pub(crate) enum RegisteredSpawn {
     Spawn(ResidencyHandle),
-    Stored,
+    Stored(ResidencyHandle),
     Rejected,
 }
 
@@ -110,7 +113,7 @@ pub(crate) fn register_saved_object(
     cache.0.insert(registration.handle, object);
     match registration.state {
         ResidencyState::Present => RegisteredSpawn::Spawn(registration.handle),
-        ResidencyState::Stored => RegisteredSpawn::Stored,
+        ResidencyState::Stored => RegisteredSpawn::Stored(registration.handle),
     }
 }
 
@@ -280,6 +283,7 @@ fn cleanup_despawned_entities(
     mut manager: ResMut<ResidencyManager>,
     mut cache: ResMut<ResidencyCache>,
     mut handles: ResMut<EntityResidencyHandles>,
+    mut movers: ResMut<MoverManager>,
 ) {
     let _perf = dev_util::perf_debug!();
     for entity in removed.read() {
@@ -289,6 +293,7 @@ fn cleanup_despawned_entities(
         if manager.state(handle) == Some(ResidencyState::Present) {
             manager.remove(handle);
             cache.0.remove(&handle);
+            movers.detach_residency(handle);
         }
     }
 }
@@ -338,6 +343,7 @@ fn apply_residency_requests(
         Option<&MobBase>,
         Option<&StaticMesh>,
         Option<&WorldVisualId>,
+        Option<&MoverInstance>,
     )>,
 ) {
     let _perf = dev_util::perf_debug!();
@@ -384,6 +390,7 @@ fn apply_despawn_request(
         Option<&MobBase>,
         Option<&StaticMesh>,
         Option<&WorldVisualId>,
+        Option<&MoverInstance>,
     )>,
 ) {
     let Some(entity) = entity else {
@@ -398,7 +405,7 @@ fn apply_despawn_request(
         }
         return;
     };
-    let Ok((transform, player, npc, overlay, item, chest, base, static_mesh, visual)) =
+    let Ok((transform, player, npc, overlay, item, chest, base, static_mesh, visual, mover)) =
         saveable.get(entity)
     else {
         manager.remove(handle);
@@ -410,8 +417,9 @@ fn apply_despawn_request(
         manager.remove(handle);
         return;
     }
+    let saved_transform = mover.map_or(*transform, |mover| mover.origin);
     let Some(object) = SavedObject::from_components(
-        transform,
+        &saved_transform,
         player,
         npc,
         overlay,
@@ -492,6 +500,7 @@ mod tests {
         app.insert_resource(test_manager());
         app.init_resource::<ResidencyCache>();
         app.init_resource::<EntityResidencyHandles>();
+        app.init_resource::<MoverManager>();
         app.add_message::<SpawnFromSavedObject>();
         app.add_systems(Update, (apply_residency_requests, sync_added_proxies));
         app
@@ -540,7 +549,7 @@ mod tests {
             Some(RoughPositionXZ::new(0, 0)),
         );
 
-        assert!(matches!(outcome, RegisteredSpawn::Stored));
+        assert!(matches!(outcome, RegisteredSpawn::Stored(_)));
         assert_eq!(cache.objects_with_handles().count(), 1);
         assert_eq!(manager.len(), 1);
     }

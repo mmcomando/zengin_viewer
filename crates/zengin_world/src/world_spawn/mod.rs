@@ -13,7 +13,7 @@ use crate::AppState;
 use crate::GameScriptReadyMarker;
 use crate::messages::SpawnItem;
 use crate::mobs::{MobAnimation, MobHiddenModel, mob_state_animation};
-use crate::movers::GameMover;
+use crate::movers::{MoverInstance, MoverManager};
 use crate::npc_routines::AnimationFiles;
 use crate::resources::{CachedAssetHandles, SELECTABLE, ZenGinModelComponent};
 use crate::save::format::SavedObject;
@@ -221,10 +221,13 @@ pub struct ContainerSpawn {
 pub struct SpawnMover {
     /// Index of the vob in the ZEN archive.
     pub vob_id: u32,
+    /// Placement origin of the mover; its current pose comes from the manager.
     pub tr: Transform,
     /// Mesh asset path, empty when the vob has no visual.
     pub archetype: String,
     pub collides: bool,
+    /// Bounding radius in meters from the vob definition.
+    pub radius: f32,
     /// Vob name the trigger events are addressed to.
     pub name: String,
     /// Absolute keyframe poses, keyframe 0 first.
@@ -234,6 +237,8 @@ pub struct SpawnMover {
     pub start_enabled: bool,
     /// `zCMover.moverBehavior`, decides the reaction to a trigger.
     pub behavior: MoverBehavior,
+    /// Residency handle for the spawned entity.
+    pub residency: Option<ResidencyHandle>,
 }
 
 /// Bounding radius in meters assumed when an object's size is unavailable

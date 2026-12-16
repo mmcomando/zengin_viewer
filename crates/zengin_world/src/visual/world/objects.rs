@@ -108,6 +108,13 @@ pub(super) fn handle_mover(
                 .with_rotation(get_world_quat(keyframe.rotation.to_glam().conjugate()))
         })
         .collect();
+    let radius = vob_residency_radius(obj).unwrap_or_else(|| {
+        warn_once!(
+            "No bounds for mover vob({}), assuming {RESIDENCY_FALLBACK_RADIUS}m residency radius",
+            obj.id()
+        );
+        RESIDENCY_FALLBACK_RADIUS
+    });
     data.prototypes.insert(
         obj.id(),
         VobPrototype::Mover(SpawnMover {
@@ -115,12 +122,14 @@ pub(super) fn handle_mover(
             tr: get_obj_tr(obj),
             archetype,
             collides: obj.cd_dynamic(),
+            radius,
             name: obj.name(),
             keyframes,
             // Archive speed is in zengin units per millisecond.
             speed: obj.mover_speed() * 1000.0 / ZENGIN_UNITS_PER_WORLD_UNIT,
             start_enabled: obj.trigger_start_enabled(),
             behavior: obj.mover_behavior(),
+            residency: None,
         }),
     );
 }

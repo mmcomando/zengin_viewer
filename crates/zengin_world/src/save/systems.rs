@@ -14,9 +14,10 @@ use crate::WorldVisualId;
 use crate::gameplay::game_time::{GameTime, PlayTime};
 use crate::gameplay::residency::ResidencyCache;
 use crate::gui::GameLogEntry;
+use crate::movers::{MoverInstance, MoverManager};
 use crate::save::file::directory_size;
 use crate::save::format::{
-    SAVE_FORMAT_VERSION, SCREENSHOT_FILE, SaveGame, SaveMetadata, SavedObject,
+    SAVE_FORMAT_VERSION, SCREENSHOT_FILE, SaveGame, SaveMetadata, SavedMoverState, SavedObject,
 };
 use crate::save::screenshot::save_screenshot;
 use crate::save::{current_script_fingerprint, new_save_dir, newest_save, read_save, write_save};
@@ -60,6 +61,7 @@ struct PendingSaveRequest {
     play_time_seconds: f64,
     capture_screenshot: bool,
     objects: Vec<SavedObject>,
+    movers: Vec<SavedMoverState>,
 }
 
 /// Wires the quicksave trigger actions, the save system and the exclusive load.
@@ -115,6 +117,7 @@ fn quick_save(
     play_time: Res<PlayTime>,
     options: Res<Options>,
     residency_cache: Option<Res<ResidencyCache>>,
+    mover_manager: Res<MoverManager>,
     proxies: Query<&StreamingProxy>,
     entities: Query<(
         &Transform,
@@ -126,6 +129,7 @@ fn quick_save(
         Option<&MobBase>,
         Option<&StaticMesh>,
         Option<&WorldVisualId>,
+        Option<&MoverInstance>,
     )>,
     connection: Res<SimConnection>,
     mut pending: ResMut<PendingSave>,
@@ -150,9 +154,24 @@ fn quick_save(
     let mut objects: Vec<SavedObject> = entities
         .iter()
         .filter_map(
-            |(transform, player, npc, overlay, item, chest, base, static_mesh, visual_id)| {
+            |(
+                transform,
+                player,
+                npc,
+                overlay,
+                item,
+                chest,
+                base,
+                static_mesh,
+                visual_id,
+                mover,
+            )| {
+                // A mover's transform holds its current animated pose; the
+                // saved object stores its placement origin instead, the pose
+                // is restored from the mover state.
+                let saved_transform = mover.map_or(*transform, |mover| mover.origin);
                 SavedObject::from_components(
-                    transform,
+                    &saved_transform,
                     player,
                     npc,
                     overlay,
@@ -206,6 +225,7 @@ fn quick_save(
         play_time_seconds: play_time.seconds,
         capture_screenshot: !options.renderless(),
         objects,
+        movers: mover_manager.saved_states(),
     });
 }
 
@@ -255,6 +275,7 @@ fn apply_save_data(
             },
             script,
             objects: pending_save.objects,
+            movers: pending_save.movers,
         };
 
         match write_save(&save, &path) {

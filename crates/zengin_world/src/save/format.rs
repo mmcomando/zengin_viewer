@@ -86,6 +86,7 @@ pub struct SaveGame {
     /// Serialized script snapshot produced by the sim.
     pub script: String,
     pub objects: Vec<SavedObject>,
+    pub movers: Vec<SavedMoverState>,
 }
 
 impl SaveGame {
@@ -323,6 +324,21 @@ pub struct SavedChest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorldSave {
     pub objects: Vec<SavedObject>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub movers: Vec<SavedMoverState>,
+}
+
+/// Logical state of one mover (`zCMover`), keyed by its vob id. The path
+/// geometry comes from the world prototype, so only the mutable runtime state
+/// is stored.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SavedMoverState {
+    pub vob_id: u32,
+    pub enabled: bool,
+    pub current: u32,
+    pub target: u32,
+    pub progress: f32,
+    pub looping: bool,
 }
 
 /// Payload of `script.ron`, the opaque sim-owned save.
@@ -394,6 +410,7 @@ mod tests {
         let item_id = InstanceId::new(9).expect("item id");
         let chest_item = ItemSymbolId::new(9).expect("item symbol id");
         let part = WorldSave {
+            movers: Vec::new(),
             objects: vec![
                 SavedObjectBuilder::new(Transform::IDENTITY)
                     .player()
@@ -458,6 +475,35 @@ mod tests {
                 .map(|base| base.vob_id),
             Some(11)
         );
+    }
+
+    #[test]
+    fn mover_state_round_trips_and_defaults_when_absent() {
+        let save = WorldSave {
+            objects: Vec::new(),
+            movers: vec![SavedMoverState {
+                vob_id: 7,
+                enabled: false,
+                current: 1,
+                target: 2,
+                progress: 0.25,
+                looping: true,
+            }],
+        };
+        let text = ron::ser::to_string_pretty(&save, ron::ser::PrettyConfig::default())
+            .expect("serialize");
+        let restored: WorldSave = ron::from_str(&text).expect("deserialize");
+
+        assert_eq!(restored.movers.len(), 1);
+        let mover = &restored.movers[0];
+        assert_eq!(mover.vob_id, 7);
+        assert!(!mover.enabled);
+        assert_eq!((mover.current, mover.target), (1, 2));
+        assert!((mover.progress - 0.25).abs() < f32::EPSILON);
+        assert!(mover.looping);
+
+        let old: WorldSave = ron::from_str("(objects: [])").expect("old world save");
+        assert!(old.movers.is_empty());
     }
 
     #[test]

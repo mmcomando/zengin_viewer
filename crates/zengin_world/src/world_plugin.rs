@@ -317,6 +317,9 @@ pub fn reset_world_state(world: &mut World, reset_script: bool) {
     if let Some(mut manager) = world.get_resource_mut::<ResidencyManager>() {
         manager.clear();
     }
+    if let Some(mut movers) = world.get_resource_mut::<crate::movers::MoverManager>() {
+        movers.clear();
+    }
     if let Some(mut cache) = world.get_resource_mut::<ResidencyCache>() {
         cache.0.clear();
     }

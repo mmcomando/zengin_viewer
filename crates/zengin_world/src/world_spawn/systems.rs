@@ -280,12 +280,15 @@ pub(super) fn spawn_movers(
     mut handles_map: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
     position_filter: Res<SpawnPositionFilter>,
+    mut manager: ResMut<MoverManager>,
 ) {
     let _perf = perf_debug!();
     for spawn in spawns.read() {
         if !position_filter.allows(spawn.tr.translation) {
             continue;
         }
+        let origin = manager.spawn_origin(spawn, spawn.tr);
+        let pose = manager.pose_for(spawn.vob_id, origin);
         let model_handle = (!spawn.archetype.is_empty())
             .then(|| handles_map.get_model_handle(&asset_server, &spawn.archetype, None));
         let mut entity = commands.spawn((
@@ -297,16 +300,19 @@ pub(super) fn spawn_movers(
             },
             StaticMesh,
             Visibility::default(),
-            spawn.tr,
-            GameMover::new(
-                spawn.name.clone(),
-                spawn.keyframes.clone(),
-                spawn.tr,
-                spawn.speed,
-                spawn.start_enabled,
-                spawn.behavior,
-            ),
+            pose,
+            MoverInstance {
+                vob_id: spawn.vob_id,
+                origin,
+            },
         ));
+        if let Some(handle) = spawn.residency {
+            manager.attach_residency(spawn.vob_id, handle);
+            entity.insert((
+                StreamingProxy::new(handle),
+                RoughPositionXZ::from_world(pose.translation),
+            ));
+        }
         if let Some(model_handle) = model_handle {
             entity.insert(ZenGinModelComponent {
                 model_handle,

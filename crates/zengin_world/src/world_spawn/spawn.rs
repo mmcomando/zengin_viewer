@@ -10,6 +10,8 @@ use crate::gameplay::residency::{
     LoadSpawnViewpoint, RegisteredSpawn, ResidencyCache, ResidencySpawnParams,
     abort_registered_spawn, register_saved_object,
 };
+use crate::movers::MoverManager;
+use crate::save::format::SavedMoverState;
 use crate::sim_bridge::{SimConnection, SimEffects};
 
 use crate::{
@@ -127,6 +129,7 @@ pub(crate) struct PendingWorldLoadState {
     pfx_controllers: Vec<crate::common::PfxControllerSpawn>,
     /// Saved objects to spawn instead of the world prototypes.
     restore: Option<Vec<SavedObject>>,
+    restore_movers: Vec<SavedMoverState>,
 }
 
 /// Phase one of a world load: parse the ZEN and ask the sim to run the world
@@ -288,6 +291,7 @@ fn begin_world_load_data(
         particle_effects: std::mem::take(&mut world_data.particle_effects),
         pfx_controllers: std::mem::take(&mut world_data.pfx_controllers),
         restore: restore.map(|save| save.objects.clone()),
+        restore_movers: restore.map_or_else(Vec::new, |save| save.movers.clone()),
     });
 }
 
@@ -305,6 +309,7 @@ pub(crate) fn apply_world_loaded(
     mut load_viewpoint: ResMut<LoadSpawnViewpoint>,
     mut visual_templates: ResMut<WorldVisualTemplates>,
     mut pending_load: ResMut<PendingWorldLoad>,
+    mut movers: ResMut<MoverManager>,
 ) {
     for effect in effects.read().flat_map(|batch| batch.0.iter()) {
         let SimEffect::WorldLoaded {
@@ -346,9 +351,11 @@ pub(crate) fn apply_world_loaded(
             particle_effects,
             pfx_controllers,
             restore,
+            restore_movers,
             ..
         } = state;
 
+        movers.load_world(&prototypes, &restore_movers);
         let spawn_origin = player_transform
             .or_else(|| spawn_default_player.then(default_player_transform))
             .map(|transform| transform.translation)
@@ -704,12 +711,12 @@ fn registration_viewpoint(
     }
 }
 
-fn prototype_residency_radius(prototype: &VobPrototype) -> Option<f32> {
+fn prototype_residency_radius(prototype: &VobPrototype) -> f32 {
     match prototype {
-        VobPrototype::Static(spawn) => Some(spawn.radius),
-        VobPrototype::Mob(spawn) => Some(spawn.radius),
-        VobPrototype::Item(_) => Some(ITEM_RESIDENCY_RADIUS),
-        VobPrototype::Mover(_) => None,
+        VobPrototype::Static(spawn) => spawn.radius,
+        VobPrototype::Mob(spawn) => spawn.radius,
+        VobPrototype::Item(_) => ITEM_RESIDENCY_RADIUS,
+        VobPrototype::Mover(spawn) => spawn.radius,
     }
 }
 
@@ -731,6 +738,7 @@ struct SavedObjectSpawnContext<'a> {
     viewpoint: Option<RoughPositionXZ>,
     manager: &'a mut ResidencyManager,
     cache: &'a mut ResidencyCache,
+    movers: &'a mut MoverManager,
 }
 
 impl SavedObjectSpawnContext<'_> {
@@ -755,7 +763,7 @@ impl SavedObjectSpawnContext<'_> {
             self.viewpoint,
         ) {
             RegisteredSpawn::Spawn(handle) => Some(handle),
-            RegisteredSpawn::Stored | RegisteredSpawn::Rejected => None,
+            RegisteredSpawn::Stored(_) | RegisteredSpawn::Rejected => None,
         }
     }
 }
@@ -777,7 +785,7 @@ fn registration_bounds(
     if object.item.is_some() {
         return Some((ITEM_RESIDENCY_RADIUS, 1.0));
     }
-    let radius = prototype_residency_radius(prototype?)?;
+    let radius = prototype_residency_radius(prototype?);
     Some((valid_pre_spawn_radius(radius), 1.0))
 }
 
@@ -792,6 +800,7 @@ pub(crate) fn spawn_from_saved_objects(
     asset_server: Res<AssetServer>,
     vfs: Res<ZenginVfs>,
     mut residency: ResidencySpawnParams,
+    mut movers: ResMut<MoverManager>,
     mut commands: Commands,
     mut spawn_npc: MessageWriter<SpawnNpc>,
     mut unregistered_npcs: ResMut<UnregisteredNpcSpawns>,
@@ -807,6 +816,7 @@ pub(crate) fn spawn_from_saved_objects(
         viewpoint,
         manager: &mut residency.manager,
         cache: &mut residency.cache,
+        movers: &mut movers,
     };
     for request in requests.read() {
         let object = &request.object;
@@ -925,17 +935,11 @@ fn spawn_resident_object_request(
                 warn!("No vob prototype for saved object vob({})", mob_base.vob_id);
                 return;
             };
-            if matches!(prototype, VobPrototype::Mover(_))
+            if let VobPrototype::Mover(spawn) = prototype
                 && object.item.is_none()
                 && object.npc.is_none()
             {
-                send_saved_prototype(
-                    context.spawns,
-                    prototype,
-                    object.chest.as_ref(),
-                    transform,
-                    None,
-                );
+                spawn_mover_request(context, request, spawn, object, transform);
                 return;
             }
             Some(prototype)
@@ -964,6 +968,43 @@ fn spawn_resident_object_request(
             Some(handle),
         );
     }
+}
+
+fn spawn_mover_request(
+    context: &mut SavedObjectSpawnContext<'_>,
+    request: &SpawnFromSavedObject,
+    prototype: &SpawnMover,
+    object: &SavedObject,
+    transform: Transform,
+) {
+    let origin = context.movers.spawn_origin(prototype, transform);
+    let pose = context.movers.pose_for(prototype.vob_id, origin);
+    let (handle, should_spawn) = if let Some(handle) = request.residency {
+        (handle, true)
+    } else {
+        let outcome = register_saved_object(
+            context.manager,
+            context.cache,
+            object.clone(),
+            RoughPositionXZ::from_world(pose.translation),
+            valid_pre_spawn_radius(prototype.radius),
+            1.0,
+            context.viewpoint,
+        );
+        match outcome {
+            RegisteredSpawn::Spawn(handle) => (handle, true),
+            RegisteredSpawn::Stored(handle) => (handle, false),
+            RegisteredSpawn::Rejected => return,
+        }
+    };
+    context.movers.attach_residency(prototype.vob_id, handle);
+    if !should_spawn {
+        return;
+    }
+    let mut spawn = prototype.clone();
+    spawn.tr = origin;
+    spawn.residency = Some(handle);
+    context.spawns.movers.send(spawn);
 }
 
 /// An npc spawn keeps the place name so `spawn_npc_entities` can apply the
@@ -1031,6 +1072,7 @@ pub(super) fn send_saved_prototype(
         VobPrototype::Mover(spawn) => {
             let mut spawn = spawn.clone();
             spawn.tr = transform;
+            spawn.residency = residency;
             spawns.movers.send(spawn);
         }
         VobPrototype::Item(spawn) => {
