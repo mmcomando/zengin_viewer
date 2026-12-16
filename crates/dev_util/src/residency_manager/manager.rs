@@ -36,6 +36,13 @@ pub struct ResidencyManager {
     viewpoint: RoughPositionXZ,
 }
 
+/// Outcome of registering an object whose entity has not been created yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResidencyRegistration {
+    pub handle: ResidencyHandle,
+    pub state: ResidencyState,
+}
+
 struct Entry {
     state: ResidencyState,
     position: RoughPositionXZ,
@@ -131,10 +138,9 @@ impl Thresholds {
 }
 
 /// Bounding radius in meters used until the caller sets another one.
-const DEFAULT_RADIUS: f32 = 1.0;
+const DEFAULT_RADIUS: f32 = 2.0;
 /// Boost that leaves the bounding radius unchanged.
 const DEFAULT_BOOST: f32 = 1.0;
-const DEFAULT_INV_EFFECTIVE_RADIUS_SQUARED: f32 = 1.0;
 
 // Perf field names for the first eight tiers; extra tiers share the fallback
 // names returned by the helpers below.
@@ -205,17 +211,78 @@ impl ResidencyManager {
     }
 
     /// Registers a handle whose entity already exists. The radius starts at
-    /// one meter; call [`set_radius`](Self::set_radius) before the first tick
+    /// the default; call [`set_radius`](Self::set_radius) before the first tick
     /// when the object has different bounds.
     pub fn add_present(&mut self, position: RoughPositionXZ) -> ResidencyHandle {
         self.insert(ResidencyState::Present, position)
     }
 
     /// Registers a handle whose entity is not spawned yet. The radius starts at
-    /// one meter; call [`set_radius`](Self::set_radius) before the first tick
+    /// the default; call [`set_radius`](Self::set_radius) before the first tick
     /// when the object has different bounds.
     pub fn add_stored(&mut self, position: RoughPositionXZ) -> ResidencyHandle {
         self.insert(ResidencyState::Stored, position)
+    }
+
+    /// Registers an object whose entity has not been created yet, choosing
+    /// [`ResidencyState::Present`] when its significance at `viewpoint` is within
+    /// the despawn threshold and [`ResidencyState::Stored`] otherwise.
+    ///
+    /// `None` viewpoint registers as present without a significance estimate.
+    /// Returns `None` when `radius` or `boost` is not positive and finite.
+    pub fn register(
+        &mut self,
+        position: RoughPositionXZ,
+        radius: f32,
+        boost: f32,
+        viewpoint: Option<RoughPositionXZ>,
+    ) -> Option<ResidencyRegistration> {
+        if !(radius.is_finite() && radius > 0.0) {
+            debug_assert!(
+                false,
+                "residency radius must be positive and finite, got {radius}"
+            );
+            return None;
+        }
+        if !(boost.is_finite() && boost > 0.0) {
+            debug_assert!(
+                false,
+                "residency boost must be positive and finite, got {boost}"
+            );
+            return None;
+        }
+        let effective_radius = radius * boost;
+        let inv_effective_radius_squared = 1.0 / (effective_radius * effective_radius);
+        let (state, significance_squared) = match viewpoint {
+            Some(viewpoint) => {
+                let significance_squared =
+                    (position.distance_squared(viewpoint) as f32) * inv_effective_radius_squared;
+                let state = if significance_squared > self.thresholds.despawn_squared {
+                    ResidencyState::Stored
+                } else {
+                    ResidencyState::Present
+                };
+                (state, Some(significance_squared))
+            }
+            None => (ResidencyState::Present, None),
+        };
+        let tier = significance_squared
+            .map_or(0, |significance| self.thresholds.nominal_tier(significance));
+        let serial = self.next_serial;
+        self.next_serial = self.next_serial.wrapping_add(1);
+        let handle = self.entries.insert(Entry {
+            state,
+            position,
+            radius,
+            boost,
+            inv_effective_radius_squared,
+            significance_squared,
+            tier,
+            serial,
+            pending_immediate: false,
+        });
+        self.queues[tier].push_back(Scheduled { handle, serial });
+        Some(ResidencyRegistration { handle, state })
     }
 
     /// Removes the handle and all of its scheduling state.
@@ -463,7 +530,7 @@ impl ResidencyManager {
             position,
             radius: DEFAULT_RADIUS,
             boost: DEFAULT_BOOST,
-            inv_effective_radius_squared: DEFAULT_INV_EFFECTIVE_RADIUS_SQUARED,
+            inv_effective_radius_squared: 1.0 / (DEFAULT_RADIUS * DEFAULT_RADIUS),
             significance_squared: None,
             tier: 0,
             serial: 0,
@@ -600,7 +667,7 @@ mod tests {
     }
 
     #[test]
-    fn default_radius_is_one_meter() {
+    fn default_radius_is_two_meters() {
         let mut config = config();
         config.despawn_significance = 100.0;
         let mut manager = ResidencyManager::new(config);
@@ -608,10 +675,106 @@ mod tests {
 
         manager.tick(RoughPositionXZ::new(10, 0));
 
-        assert_eq!(manager.radius(handle), Some(1.0));
+        assert_eq!(manager.radius(handle), Some(2.0));
         assert_eq!(manager.boost(handle), Some(1.0));
-        assert_eq!(manager.significance(handle), Some(10.0));
+        assert_eq!(manager.significance(handle), Some(5.0));
         assert_eq!(manager.tier(handle), Some(3));
+    }
+
+    #[test]
+    fn register_near_object_is_present_without_a_request() {
+        let mut manager = ResidencyManager::new(config());
+        let registration = manager
+            .register(
+                RoughPositionXZ::new(0, 0),
+                1.0,
+                1.0,
+                Some(RoughPositionXZ::new(1, 0)),
+            )
+            .expect("valid registration");
+
+        assert_eq!(registration.state, ResidencyState::Present);
+        assert_eq!(manager.radius(registration.handle), Some(1.0));
+        assert_eq!(manager.boost(registration.handle), Some(1.0));
+        assert_eq!(manager.significance(registration.handle), Some(1.0));
+        assert!(manager.take_requests().is_empty());
+    }
+
+    #[test]
+    fn register_far_object_is_stored_without_a_request() {
+        let mut manager = ResidencyManager::new(config());
+        let registration = manager
+            .register(
+                RoughPositionXZ::new(0, 0),
+                1.0,
+                1.0,
+                Some(RoughPositionXZ::new(10, 0)),
+            )
+            .expect("valid registration");
+
+        assert_eq!(registration.state, ResidencyState::Stored);
+        manager.tick(RoughPositionXZ::new(10, 0));
+        assert_eq!(
+            manager.state(registration.handle),
+            Some(ResidencyState::Stored)
+        );
+        assert!(manager.take_requests().is_empty());
+    }
+
+    #[test]
+    fn register_size_keeps_large_object_present() {
+        let mut manager = ResidencyManager::new(config());
+        let registration = manager
+            .register(
+                RoughPositionXZ::new(0, 0),
+                10.0,
+                1.0,
+                Some(RoughPositionXZ::new(10, 0)),
+            )
+            .expect("valid registration");
+
+        assert_eq!(registration.state, ResidencyState::Present);
+        assert_eq!(manager.significance(registration.handle), Some(1.0));
+    }
+
+    #[test]
+    fn register_boost_scales_significance() {
+        let mut manager = ResidencyManager::new(config());
+        let registration = manager
+            .register(
+                RoughPositionXZ::new(0, 0),
+                1.0,
+                0.5,
+                Some(RoughPositionXZ::new(10, 0)),
+            )
+            .expect("valid registration");
+
+        assert_eq!(registration.state, ResidencyState::Stored);
+        assert_eq!(
+            manager.significance_squared(registration.handle),
+            Some(400.0)
+        );
+    }
+
+    #[test]
+    fn register_without_viewpoint_defers_significance() {
+        let mut manager = ResidencyManager::new(config());
+        let registration = manager
+            .register(RoughPositionXZ::new(0, 0), 1.0, 1.0, None)
+            .expect("valid registration");
+
+        assert_eq!(registration.state, ResidencyState::Present);
+        assert_eq!(manager.significance(registration.handle), None);
+
+        manager.tick(RoughPositionXZ::new(10, 0));
+        assert_eq!(
+            manager.state(registration.handle),
+            Some(ResidencyState::Stored)
+        );
+        assert_eq!(
+            manager.take_requests(),
+            vec![ResidencyRequest::Despawn(registration.handle)]
+        );
     }
 
     #[test]
@@ -620,6 +783,7 @@ mod tests {
         config.despawn_significance = 100.0;
         let mut manager = ResidencyManager::new(config);
         let handle = manager.add_present(RoughPositionXZ::new(3, 4));
+        assert!(manager.set_radius(handle, 1.0));
 
         manager.tick(RoughPositionXZ::new(0, 0));
 
@@ -637,6 +801,7 @@ mod tests {
     fn boost_below_one_despawns_earlier() {
         let mut manager = ResidencyManager::new(config());
         let handle = manager.add_present(RoughPositionXZ::new(1, 0));
+        assert!(manager.set_radius(handle, 1.0));
         manager.tick(RoughPositionXZ::new(0, 0));
         assert_eq!(manager.state(handle), Some(ResidencyState::Present));
 
@@ -667,6 +832,7 @@ mod tests {
     fn setting_radius_reevaluates_immediately() {
         let mut manager = ResidencyManager::new(config());
         let handle = manager.add_present(RoughPositionXZ::new(0, 0));
+        assert!(manager.set_radius(handle, 1.0));
         manager.tick(RoughPositionXZ::new(1, 0));
         assert_eq!(manager.state(handle), Some(ResidencyState::Present));
         assert_eq!(manager.significance(handle), Some(1.0));
@@ -767,6 +933,9 @@ mod tests {
         config.despawn_significance = 100.0;
         let mut manager = ResidencyManager::new(config);
         let handles = [0, 1, 2, 3, 10].map(|x| manager.add_present(RoughPositionXZ::new(x, 0)));
+        for &handle in &handles {
+            assert!(manager.set_radius(handle, 1.0));
+        }
 
         manager.tick(RoughPositionXZ::new(0, 0));
 

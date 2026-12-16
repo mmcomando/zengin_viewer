@@ -32,8 +32,8 @@ pub mod updater;
 mod wav;
 
 pub use crate::residency_manager::{
-    ResidencyConfig, ResidencyHandle, ResidencyManager, ResidencyManagerPlugin, ResidencyRequest,
-    ResidencySet, ResidencyState, RoughPositionXZ, StreamingProxy, TierConfig, ViewpointPosition,
-    tick_residency, update_and_sync_positions,
+    ResidencyConfig, ResidencyHandle, ResidencyManager, ResidencyManagerPlugin,
+    ResidencyRegistration, ResidencyRequest, ResidencySet, ResidencyState, RoughPositionXZ,
+    StreamingProxy, TierConfig, ViewpointPosition, tick_residency, update_and_sync_positions,
 };
 pub use crate::wav::wav_duration;

@@ -32,7 +32,7 @@ mod systems;
 
 pub use config::{ResidencyConfig, TierConfig};
 pub use handle::{ResidencyHandle, StreamingProxy};
-pub use manager::ResidencyManager;
+pub use manager::{ResidencyManager, ResidencyRegistration};
 pub use plugin::ResidencyManagerPlugin;
 pub use position::{RoughPositionXZ, ViewpointPosition};
 pub use state::{ResidencyRequest, ResidencyState};
