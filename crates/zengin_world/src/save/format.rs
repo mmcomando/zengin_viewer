@@ -110,6 +110,10 @@ impl SaveGame {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SavedObject {
     pub transform: Transform,
+    /// Bounding radius in meters known when the object was saved, used for the
+    /// pre-spawn residency decision before the entity exists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radius: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spawn_at_place: Option<SavedSpawnAtPlace>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -158,8 +162,12 @@ impl SavedObject {
         base: Option<&MobBase>,
         static_mesh: Option<&StaticMesh>,
         visual_id: Option<WorldVisualId>,
+        radius: Option<f32>,
     ) -> Option<Self> {
         let mut builder = SavedObjectBuilder::new(*transform);
+        if let Some(radius) = radius {
+            builder = builder.radius(radius);
+        }
         if player.is_some() {
             builder = builder.player();
         }
@@ -204,6 +212,7 @@ impl SavedObjectBuilder {
         Self {
             object: SavedObject {
                 transform,
+                radius: None,
                 spawn_at_place: None,
                 player: None,
                 npc: None,
@@ -215,6 +224,11 @@ impl SavedObjectBuilder {
                 visual_id: None,
             },
         }
+    }
+
+    pub fn radius(mut self, radius: f32) -> Self {
+        self.object.radius = Some(radius);
+        self
     }
 
     pub fn spawn_at_place(mut self, place: String) -> Self {
@@ -418,6 +432,7 @@ mod tests {
                     .overlay(Some("HUMANS_SPRINT".to_string()))
                     .build(),
                 SavedObjectBuilder::new(Transform::from_xyz(1.0, 2.0, 3.0))
+                    .radius(2.5)
                     .item(item_id)
                     .build(),
                 SavedObjectBuilder::new(Transform::IDENTITY)
@@ -456,6 +471,7 @@ mod tests {
                 .map(|item| item.instance_id),
             Some(item_id)
         );
+        assert_eq!(restored.objects[1].radius, Some(2.5));
         let chest = restored.objects[2].chest.as_ref().expect("chest payload");
         assert_eq!(
             restored.objects[2]
@@ -521,6 +537,10 @@ mod tests {
         let without = SavedObjectBuilder::new(Transform::IDENTITY).build();
         let text = ron::ser::to_string(&without).expect("serialize");
         assert!(!text.contains("spawn_at_place"));
+        assert!(!text.contains("radius"));
+
+        let legacy: SavedObject = ron::from_str(&text).expect("deserialize without radius");
+        assert!(legacy.radius.is_none());
     }
 
     #[test]
@@ -561,6 +581,7 @@ mod tests {
             Some(&base),
             None,
             None,
+            None,
         )
         .expect("chest object");
 
@@ -581,6 +602,7 @@ mod tests {
             None,
             None,
             Some(&base),
+            None,
             None,
             None,
         )
@@ -608,6 +630,7 @@ mod tests {
             Some(&base),
             Some(&static_mesh),
             None,
+            None,
         )
         .expect("static object");
 
@@ -623,6 +646,7 @@ mod tests {
             None,
             None,
             Some(&overlay),
+            None,
             None,
             None,
             None,

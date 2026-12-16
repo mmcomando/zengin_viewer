@@ -768,11 +768,14 @@ impl SavedObjectSpawnContext<'_> {
     }
 }
 
-fn npc_registration_bounds() -> (f32, f32) {
-    warn_once!(
-        "No pre-spawn residency radius for npc spawn, assuming {RESIDENCY_FALLBACK_RADIUS}m"
-    );
-    (RESIDENCY_FALLBACK_RADIUS, NPC_RESIDENCY_ENTITY_BOOST)
+fn npc_registration_bounds(radius: Option<f32>) -> (f32, f32) {
+    let radius = radius.unwrap_or_else(|| {
+        warn_once!(
+            "No pre-spawn residency radius for npc spawn, assuming {RESIDENCY_FALLBACK_RADIUS}m"
+        );
+        RESIDENCY_FALLBACK_RADIUS
+    });
+    (valid_pre_spawn_radius(radius), NPC_RESIDENCY_ENTITY_BOOST)
 }
 
 fn registration_bounds(
@@ -780,12 +783,13 @@ fn registration_bounds(
     prototype: Option<&VobPrototype>,
 ) -> Option<(f32, f32)> {
     if object.npc.is_some() {
-        return Some(npc_registration_bounds());
+        return Some(npc_registration_bounds(object.radius));
     }
-    if object.item.is_some() {
-        return Some((ITEM_RESIDENCY_RADIUS, 1.0));
-    }
-    let radius = prototype_residency_radius(prototype?);
+    let radius = match object.radius {
+        Some(radius) => radius,
+        None if object.item.is_some() => ITEM_RESIDENCY_RADIUS,
+        None => prototype_residency_radius(prototype?),
+    };
     Some((valid_pre_spawn_radius(radius), 1.0))
 }
 
@@ -915,6 +919,7 @@ fn spawn_resident_object_request(
     }
     if let Some(npc) = &object.npc
         && request.residency.is_none()
+        && (object.radius.is_none() || object.spawn_at_place.is_some())
     {
         unregistered_npcs.0.push(UnregisteredNpcSpawn {
             spawn: npc_spawn_request(npc, object, None),
@@ -982,12 +987,13 @@ fn spawn_mover_request(
     let (handle, should_spawn) = if let Some(handle) = request.residency {
         (handle, true)
     } else {
+        let radius = object.radius.unwrap_or(prototype.radius);
         let outcome = register_saved_object(
             context.manager,
             context.cache,
             object.clone(),
             RoughPositionXZ::from_world(pose.translation),
-            valid_pre_spawn_radius(prototype.radius),
+            valid_pre_spawn_radius(radius),
             1.0,
             context.viewpoint,
         );
@@ -1235,7 +1241,7 @@ pub(crate) fn spawn_npc_entities(
                     spawn_npc_entity(&mut commands, prepared, handle);
                     continue;
                 };
-                let (radius, boost) = npc_registration_bounds();
+                let (radius, boost) = npc_registration_bounds(registration.object.radius);
                 let object = normalized_npc_object(registration.object, prepared.transform);
                 let outcome = register_saved_object(
                     &mut residency.manager,
@@ -1788,6 +1794,38 @@ mod tests {
         assert_eq!(
             registration_viewpoint(&LoadSpawnViewpoint::Current, &current),
             Some(RoughPositionXZ::new(1, 2))
+        );
+    }
+
+    #[test]
+    fn saved_radius_takes_precedence_over_prototype_radius() {
+        let prototype = VobPrototype::Static(SpawnStaticModel {
+            radius: 3.0,
+            ..default()
+        });
+        let object = SavedObjectBuilder::new(Transform::IDENTITY)
+            .radius(7.0)
+            .mob_base(1)
+            .static_object()
+            .build();
+
+        assert_eq!(
+            registration_bounds(&object, Some(&prototype)),
+            Some((7.0, 1.0))
+        );
+    }
+
+    #[test]
+    fn saved_npc_radius_skips_the_fallback_size() {
+        let instance = InstanceId::new(1).expect("instance id");
+        let object = SavedObjectBuilder::new(Transform::IDENTITY)
+            .radius(4.0)
+            .npc(instance)
+            .build();
+
+        assert_eq!(
+            registration_bounds(&object, None),
+            Some((4.0, NPC_RESIDENCY_ENTITY_BOOST))
         );
     }
 

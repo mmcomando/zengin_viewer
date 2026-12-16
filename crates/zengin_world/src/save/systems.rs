@@ -27,7 +27,7 @@ use crate::{AppState, world_is_loaded};
 use crate::{
     CurrentWorld, GameChest, GameItem, GameNpc, LoadingWorld, MobBase, NpcOverlay, begin_world_load,
 };
-use dev_util::{ResidencyHandle, StreamingProxy, perf_debug, test_log};
+use dev_util::{ResidencyHandle, ResidencyManager, StreamingProxy, perf_debug, test_log};
 use input_core::Options;
 use input_core::{SharedAction, SharedInputMarker};
 
@@ -117,6 +117,7 @@ fn quick_save(
     play_time: Res<PlayTime>,
     options: Res<Options>,
     residency_cache: Option<Res<ResidencyCache>>,
+    residency_manager: Res<ResidencyManager>,
     mover_manager: Res<MoverManager>,
     proxies: Query<&StreamingProxy>,
     entities: Query<(
@@ -130,6 +131,7 @@ fn quick_save(
         Option<&StaticMesh>,
         Option<&WorldVisualId>,
         Option<&MoverInstance>,
+        Option<&StreamingProxy>,
     )>,
     connection: Res<SimConnection>,
     mut pending: ResMut<PendingSave>,
@@ -165,11 +167,13 @@ fn quick_save(
                 static_mesh,
                 visual_id,
                 mover,
+                proxy,
             )| {
                 // A mover's transform holds its current animated pose; the
                 // saved object stores its placement origin instead, the pose
                 // is restored from the mover state.
                 let saved_transform = mover.map_or(*transform, |mover| mover.origin);
+                let radius = proxy.and_then(|proxy| residency_manager.radius(proxy.handle));
                 SavedObject::from_components(
                     &saved_transform,
                     player,
@@ -180,6 +184,7 @@ fn quick_save(
                     base,
                     static_mesh,
                     visual_id.copied(),
+                    radius,
                 )
             },
         )
@@ -193,9 +198,14 @@ fn quick_save(
             cache
                 .objects_with_handles()
                 .filter(|(handle, _)| !live_handles.contains(handle))
-                .map(|(_, object)| object)
-                .filter(|object| !object.is_empty())
-                .cloned(),
+                .filter(|(_, object)| !object.is_empty())
+                .map(|(handle, object)| {
+                    let mut object = object.clone();
+                    if object.radius.is_none() {
+                        object.radius = residency_manager.radius(handle);
+                    }
+                    object
+                }),
         );
     }
     if !objects.iter().any(|object| object.player.is_some()) {

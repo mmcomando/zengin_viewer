@@ -100,7 +100,7 @@ pub(crate) enum RegisteredSpawn {
 pub(crate) fn register_saved_object(
     manager: &mut ResidencyManager,
     cache: &mut ResidencyCache,
-    object: SavedObject,
+    mut object: SavedObject,
     position: RoughPositionXZ,
     radius: f32,
     boost: f32,
@@ -110,6 +110,7 @@ pub(crate) fn register_saved_object(
         warn!("Invalid residency bounds radius({radius}) boost({boost}) for saved object");
         return RegisteredSpawn::Rejected;
     };
+    object.radius = Some(radius);
     cache.0.insert(registration.handle, object);
     match registration.state {
         ResidencyState::Present => RegisteredSpawn::Spawn(registration.handle),
@@ -428,6 +429,7 @@ fn apply_despawn_request(
         base,
         static_mesh,
         visual.copied(),
+        manager.radius(handle),
     ) else {
         warn!("Residency despawn found no saveable components");
         manager.remove(handle);
@@ -502,7 +504,10 @@ mod tests {
         app.init_resource::<EntityResidencyHandles>();
         app.init_resource::<MoverManager>();
         app.add_message::<SpawnFromSavedObject>();
-        app.add_systems(Update, (apply_residency_requests, sync_added_proxies));
+        app.add_systems(
+            Update,
+            (apply_residency_requests, sync_added_proxies, sync_radius),
+        );
         app
     }
 
@@ -531,7 +536,10 @@ mod tests {
         };
 
         assert_eq!(manager.state(handle), Some(ResidencyState::Present));
-        assert!(cache.0.contains_key(&handle));
+        assert_eq!(
+            cache.0.get(&handle).and_then(|object| object.radius),
+            Some(1.0)
+        );
     }
 
     #[test]
@@ -625,6 +633,56 @@ mod tests {
         let manager = app.world().resource::<ResidencyManager>();
         assert_eq!(manager.state(handle), Some(ResidencyState::Present));
         assert!(cached(&app, handle));
+    }
+
+    #[test]
+    fn item_aabb_sets_the_residency_radius_after_spawn() {
+        let mut app = residency_app();
+        let handle = app
+            .world_mut()
+            .resource_mut::<ResidencyManager>()
+            .add_present(RoughPositionXZ::new(0, 0));
+        app.world_mut()
+            .resource_mut::<ResidencyManager>()
+            .set_radius(handle, 1.0);
+        let entity = app
+            .world_mut()
+            .spawn((
+                StreamingProxy::new(handle),
+                Transform::IDENTITY,
+                RoughPositionXZ::new(0, 0),
+                StaticMesh,
+            ))
+            .id();
+        app.update();
+        assert_eq!(
+            app.world().resource::<ResidencyManager>().radius(handle),
+            Some(1.0)
+        );
+
+        let aabb = Aabb::from_min_max(Vec3::splat(-3.0), Vec3::splat(3.0));
+        app.world_mut().entity_mut(entity).insert(aabb);
+        app.update();
+
+        let expected = aabb_radius(&aabb, &Transform::IDENTITY);
+        assert!(
+            (app.world()
+                .resource::<ResidencyManager>()
+                .radius(handle)
+                .expect("radius")
+                - expected)
+                .abs()
+                < 1e-5
+        );
+
+        app.world_mut()
+            .resource_mut::<ResidencyManager>()
+            .tick(RoughPositionXZ::new(1000, 0));
+        app.update();
+
+        let cache = app.world().resource::<ResidencyCache>();
+        let saved = cache.0.get(&handle).expect("cached object");
+        assert_eq!(saved.radius, Some(expected));
     }
 
     #[test]
