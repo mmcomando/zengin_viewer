@@ -87,6 +87,7 @@ pub struct SaveGame {
     pub script: String,
     pub objects: Vec<SavedObject>,
     pub movers: Vec<SavedMoverState>,
+    pub camera: Option<SavedCamera>,
 }
 
 impl SaveGame {
@@ -347,12 +348,21 @@ pub struct SavedChest {
     pub cracked: bool,
 }
 
+/// Serialized main camera pose. Load always restores the third-person camera
+/// controller and reuses the saved rotation.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct SavedCamera {
+    pub transform: Transform,
+}
+
 /// Payload of `world.ron`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WorldSave {
     pub objects: Vec<SavedObject>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub movers: Vec<SavedMoverState>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera: Option<SavedCamera>,
 }
 
 /// Logical state of one mover (`zCMover`), keyed by its vob id. The path
@@ -438,6 +448,7 @@ mod tests {
         let chest_item = ItemSymbolId::new(9).expect("item symbol id");
         let part = WorldSave {
             movers: Vec::new(),
+            camera: None,
             objects: vec![
                 SavedObjectBuilder::new(Transform::IDENTITY)
                     .player()
@@ -512,6 +523,7 @@ mod tests {
     fn mover_state_round_trips_and_defaults_when_absent() {
         let save = WorldSave {
             objects: Vec::new(),
+            camera: None,
             movers: vec![SavedMoverState {
                 vob_id: 7,
                 enabled: false,
@@ -535,6 +547,27 @@ mod tests {
 
         let old: WorldSave = ron::from_str("(objects: [])").expect("old world save");
         assert!(old.movers.is_empty());
+        assert!(old.camera.is_none());
+    }
+
+    #[test]
+    fn camera_pose_round_trips_and_is_optional() {
+        use bevy::prelude::{Quat, Vec3};
+
+        let camera = SavedCamera {
+            transform: Transform::from_xyz(1.0, 2.0, 3.0).with_rotation(Quat::from_rotation_y(0.5)),
+        };
+        let save = WorldSave {
+            objects: Vec::new(),
+            movers: Vec::new(),
+            camera: Some(camera),
+        };
+        let text = ron::ser::to_string_pretty(&save, ron::ser::PrettyConfig::default())
+            .expect("serialize");
+        let restored: WorldSave = ron::from_str(&text).expect("deserialize");
+        let restored = restored.camera.expect("camera payload");
+        assert_eq!(restored.transform.translation, Vec3::new(1.0, 2.0, 3.0));
+        assert!((restored.transform.rotation.y - 0.25f32.sin()).abs() < 1e-6);
     }
 
     #[test]

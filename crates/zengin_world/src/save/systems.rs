@@ -17,7 +17,8 @@ use crate::gui::GameLogEntry;
 use crate::movers::{MoverInstance, MoverManager};
 use crate::save::file::directory_size;
 use crate::save::format::{
-    SAVE_FORMAT_VERSION, SCREENSHOT_FILE, SaveGame, SaveMetadata, SavedMoverState, SavedObject,
+    SAVE_FORMAT_VERSION, SCREENSHOT_FILE, SaveGame, SaveMetadata, SavedCamera, SavedMoverState,
+    SavedObject,
 };
 use crate::save::screenshot::save_screenshot;
 use crate::save::{current_script_fingerprint, new_save_dir, newest_save, read_save, write_save};
@@ -62,6 +63,7 @@ struct PendingSaveRequest {
     capture_screenshot: bool,
     objects: Vec<SavedObject>,
     movers: Vec<SavedMoverState>,
+    camera: Option<SavedCamera>,
 }
 
 /// Wires the quicksave trigger actions, the save system and the exclusive load.
@@ -119,6 +121,7 @@ fn quick_save(
     residency_cache: Option<Res<ResidencyCache>>,
     residency_manager: Res<ResidencyManager>,
     mover_manager: Res<MoverManager>,
+    camera: Query<&Transform, With<Camera3d>>,
     proxies: Query<&StreamingProxy>,
     entities: Query<(
         &Transform,
@@ -233,6 +236,9 @@ fn quick_save(
         error!("Save failed: the sim control stream is closed");
         return;
     }
+    let camera = camera.single().ok().map(|transform| SavedCamera {
+        transform: *transform,
+    });
     pending.0 = Some(PendingSaveRequest {
         request,
         world_name,
@@ -241,6 +247,7 @@ fn quick_save(
         capture_screenshot: !options.renderless(),
         objects,
         movers: mover_manager.saved_states(),
+        camera,
     });
 }
 
@@ -291,6 +298,7 @@ fn apply_save_data(
             script,
             objects: pending_save.objects,
             movers: pending_save.movers,
+            camera: pending_save.camera,
         };
 
         match write_save(&save, &path) {

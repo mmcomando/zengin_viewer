@@ -91,6 +91,7 @@ fn write_save_files(save: &SaveGame, dir: &Path) -> Result<(), String> {
         &WorldSave {
             objects: save.objects.clone(),
             movers: save.movers.clone(),
+            camera: save.camera,
         },
     )?;
     write_ron(
@@ -115,6 +116,7 @@ pub fn read_save(dir: &Path) -> Result<SaveGame, String> {
         script: script.snapshot,
         objects: world.objects,
         movers: world.movers,
+        camera: world.camera,
     })
 }
 
@@ -272,6 +274,7 @@ mod tests {
             script: String::new(),
             objects: Vec::new(),
             movers: Vec::new(),
+            camera: None,
         }
     }
 

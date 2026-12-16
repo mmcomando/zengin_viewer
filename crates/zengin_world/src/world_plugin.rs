@@ -2,7 +2,7 @@ use crate::AppState;
 use crate::PlayerCharacter;
 use crate::WorldEntityMarker;
 use crate::WorldMesh;
-use crate::gameplay::camera::CameraResource;
+use crate::gameplay::camera::{CameraResource, EditorMode};
 use crate::gameplay::game_time::{GameTime, PlayTime};
 use crate::gameplay::residency::{
     EntityResidencyHandles, LoadSpawnViewpoint, ResidencyCache, ResidencyPlugin,
@@ -240,6 +240,14 @@ fn begin_world_load_with(
     reset_world_state(world, reset_script);
 
     if let Some(save) = restore.as_deref() {
+        if let Some(camera) = save.camera {
+            let mut cameras = world.query_filtered::<&mut Transform, With<Camera3d>>();
+            for mut transform in cameras.iter_mut(world) {
+                *transform = camera.transform;
+            }
+        }
+        // Loading a save always returns to gameplay third-person control.
+        *world.resource_mut::<EditorMode>() = EditorMode::Disabled;
         world
             .resource_mut::<CameraResource>()
             .set_third_person_camera();
