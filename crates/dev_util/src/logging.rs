@@ -4,7 +4,7 @@
 ///
 /// Scenario `TestLogExists`/`TestLogNotExists` commands only inspect lines with
 /// this target, e.g. `TestLogExists(regex: "TEST_LOG: .*")` matches any tagged
-/// line.
+/// line. The viewer's log filter disables this target outside scenario runs.
 #[macro_export]
 macro_rules! test_log {
     ($($arg:tt)*) => {

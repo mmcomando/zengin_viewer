@@ -87,12 +87,17 @@ fn format_event(event: &tracing::Event<'_>) -> String {
 }
 
 /// [`LogPlugin`] with scenario log capture added. Capture is enabled only when
-/// the run replays a scenario.
-pub(crate) fn scenario_log_plugin() -> LogPlugin {
-    LogPlugin {
+/// the run replays a scenario; outside scenario runs the `TEST_LOG` target is
+/// filtered out so test-only logs stay quiet (override with `RUST_LOG`).
+pub(crate) fn scenario_log_plugin(scenario_enabled: bool) -> LogPlugin {
+    let mut plugin = LogPlugin {
         custom_layer: scenario_capture_layer,
         ..default()
+    };
+    if !scenario_enabled {
+        plugin.filter = format!("TEST_LOG=off,{}", plugin.filter);
     }
+    plugin
 }
 
 fn scenario_capture_layer(app: &mut App) -> Option<BoxedLayer> {

@@ -149,6 +149,7 @@ fn main() {
     // Window options selection might be quite complicated if we consider XR/render-less/record/replay
     let window_plugin_options = window_plugin_options(&app);
     let no_sound = app.world().resource::<Options>().no_sound();
+    let scenario_enabled = app.world().resource::<Options>().scenario_enabled();
     // XR or standard rendering
     if is_xr_enabled() {
         app.add_plugins(XrPlugin::new(window_plugin_options, no_sound));
@@ -157,7 +158,7 @@ fn main() {
     } else {
         let mut plugins = DefaultPlugins
             .set(window_plugin_options)
-            .set(crate::input::scenario_log_plugin());
+            .set(crate::input::scenario_log_plugin(scenario_enabled));
         if no_sound {
             plugins = plugins.disable::<bevy::audio::AudioPlugin>();
         }
@@ -171,7 +172,6 @@ fn main() {
         AppState::LoadScreen
     };
     app.insert_state(initial_state);
-    let scenario_enabled = app.world().resource::<Options>().scenario_enabled();
 
     // Plugins from crates
     app.add_plugins(PhysicsPlugins::default());

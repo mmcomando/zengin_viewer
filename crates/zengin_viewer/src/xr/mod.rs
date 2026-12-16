@@ -18,7 +18,7 @@ use leafwing_input_manager::prelude::ActionState;
 use std::sync::OnceLock;
 
 use dev_util::perf_debug;
-use input_core::{EditorAction, EditorInputMarker, GameplayAction, GameplayInputMarker};
+use input_core::{EditorAction, EditorInputMarker, GameplayAction, GameplayInputMarker, Options};
 
 /// Experiment with VR
 /// Worked with Pico 4 and `SteamVR` on Linux but very laggy (in the past I know it worked better)
@@ -43,14 +43,18 @@ impl Plugin for XrPlugin {
         // We want to sync to XR display
         options.primary_window.as_mut().unwrap().present_mode = PresentMode::AutoVsync;
 
+        let scenario_enabled = app
+            .world()
+            .get_resource::<Options>()
+            .is_some_and(Options::scenario_enabled);
         app.add_plugins(add_xr_plugins(
             // Disabling Pipelined Rendering should reduce latency a little bit for button inputs
-            // and increase accuracy for hand tracking, controller positions and similar,
-            // the views are updated right before rendering so they are as accurate as possible
+            // and increase accuracy for controller positions and similar,
+            // the views are rendered right before rendering so they are as accurate as possible
             {
                 let plugins = DefaultPlugins
                     .set(options)
-                    .set(crate::input::scenario_log_plugin())
+                    .set(crate::input::scenario_log_plugin(scenario_enabled))
                     .build()
                     .disable::<PipelinedRenderingPlugin>();
                 if self.no_sound {

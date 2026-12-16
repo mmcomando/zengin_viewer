@@ -93,9 +93,10 @@ pub fn add_renderless_default_plugins(app: &mut App, window_plugin_options: Wind
     // RenderPlugin normally registers the Shader asset, plugins later in the group
     // create Shader handles during build, so it has to be registered after AssetPlugin
     // (needs AssetServer) but before them.
+    let scenario_enabled = app.world().resource::<Options>().scenario_enabled();
     let mut plugins = DefaultPlugins
         .set(window_plugin_options)
-        .set(crate::input::scenario_log_plugin())
+        .set(crate::input::scenario_log_plugin(scenario_enabled))
         .disable::<bevy::winit::WinitPlugin>()
         .disable::<bevy::picking::input::PointerInputPlugin>()
         .disable::<bevy::window::WindowPlugin>()
