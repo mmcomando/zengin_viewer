@@ -141,6 +141,8 @@ pub struct SpawnStaticModel {
     pub tr: Transform,
     pub archetype: String,
     pub collides: bool,
+    /// Bounding radius in meters from the vob definition.
+    pub radius: f32,
     /// Set when the object is restored by the residency manager.
     pub residency: Option<ResidencyHandle>,
 }
@@ -157,6 +159,8 @@ pub struct SpawnMob {
     /// attachment nodes, without rendering it.
     pub visual_hidden: bool,
     pub collides: bool,
+    /// Bounding radius in meters from the vob definition.
+    pub radius: f32,
     /// `AI_UseMob` / player animation scheme derived from the visual stem.
     pub scheme: String,
     /// Visual file stem, the `<STEM>` of the vob's own animation set.
@@ -229,6 +233,12 @@ pub struct SpawnMover {
     /// `zCMover.moverBehavior`, decides the reaction to a trigger.
     pub behavior: MoverBehavior,
 }
+
+/// Bounding radius in meters assumed when an object's size is unavailable
+/// before its entity loads.
+pub(crate) const RESIDENCY_FALLBACK_RADIUS: f32 = 1.0;
+/// Bounding radius in meters assumed for particle effects and PFX controllers.
+pub(crate) const PARTICLE_RESIDENCY_RADIUS: f32 = 1.0;
 
 /// Queue handles the world load uses to spawn its entities.
 #[derive(Resource)]
@@ -427,6 +437,7 @@ mod tests {
             tr: Transform::from_xyz(1.0, 2.0, 3.0),
             archetype: archetype.to_string(),
             collides: true,
+            radius: 1.0,
             residency: None,
         }
     }
@@ -634,6 +645,7 @@ mod tests {
             tr: Transform::from_xyz(1.0, 2.0, 3.0),
             archetype: "mesh".to_string(),
             collides: true,
+            radius: 1.0,
             residency: None,
         });
         let object = saved_object_from_prototype(&static_proto).expect("static plan");
@@ -653,6 +665,7 @@ mod tests {
             archetype: String::new(),
             visual_hidden: false,
             collides: false,
+            radius: 1.0,
             scheme: "CHEST".to_string(),
             visual_stem: String::new(),
             state_num: 1,
@@ -698,6 +711,7 @@ mod tests {
             archetype: String::new(),
             visual_hidden: false,
             collides: true,
+            radius: 1.0,
             scheme: "CHEST".to_string(),
             visual_stem: String::new(),
             state_num: 1,

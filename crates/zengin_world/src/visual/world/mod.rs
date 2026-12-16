@@ -20,18 +20,18 @@ use crate::{
     visual::mesh::meshes_from_zengin_mesh,
     waypoint_graph::load_way_net_points,
     world_spawn::{
-        ContainerSpawn, InteractiveSpawn, MobSpawnKind, SpawnMob, SpawnMover, SpawnStaticModel,
-        SpawnWorldMesh, VobPrototype, WorldSpawnMessages,
+        ContainerSpawn, InteractiveSpawn, MobSpawnKind, RESIDENCY_FALLBACK_RADIUS, SpawnMob,
+        SpawnMover, SpawnStaticModel, SpawnWorldMesh, VobPrototype, WorldSpawnMessages,
     },
 };
-use dev_util::warn_unimplemented;
+use dev_util::{warn_once, warn_unimplemented};
 use zengin_protocol::ItemSymbolId;
 
 mod objects;
 
 use objects::{
     get_obj_tr, handle_container, handle_mob, handle_mover, handle_other_vob, is_interactive_mob,
-    particle_effect_spawn,
+    particle_effect_spawn, vob_residency_radius,
 };
 
 const PLARCEHOLDER_MESH: &str = "/_WORK/DATA/MESHES/_COMPILED/SPHERE.MRM";
@@ -114,6 +114,13 @@ fn load_objects(
             data.particle_effects
                 .push(particle_effect_spawn(obj, &visual));
         } else if let Some(asset_path) = visual_asset_path(vfs, &visual) {
+            let radius = vob_residency_radius(obj).unwrap_or_else(|| {
+                warn_once!(
+                    "No bounds for static vob({}), assuming {RESIDENCY_FALLBACK_RADIUS}m residency radius",
+                    obj.id()
+                );
+                RESIDENCY_FALLBACK_RADIUS
+            });
             data.prototypes.insert(
                 obj.id(),
                 VobPrototype::Static(SpawnStaticModel {
@@ -121,6 +128,7 @@ fn load_objects(
                     tr: get_obj_tr(obj),
                     archetype: asset_path,
                     collides: obj.cd_dynamic(),
+                    radius,
                     residency: None,
                 }),
             );

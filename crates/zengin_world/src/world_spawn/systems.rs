@@ -136,6 +136,7 @@ pub(super) fn spawn_mobs(
             archetype,
             visual_hidden,
             collides,
+            radius: _,
             scheme,
             visual_stem,
             state_num,

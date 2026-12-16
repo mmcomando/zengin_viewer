@@ -48,6 +48,13 @@ pub(super) fn handle_mob(vfs: &Vfs, obj: &VirtualObject, data: &mut ZenGinWorldD
     // scheme fallback still covers mods that use another class for these vobs.
     let auto_end = is_switch_mob_scheme(&scheme);
     let no_move = scheme.eq_ignore_ascii_case("DOOR");
+    let radius = vob_residency_radius(obj).unwrap_or_else(|| {
+        warn_once!(
+            "No bounds for mob vob({}), assuming {RESIDENCY_FALLBACK_RADIUS}m residency radius",
+            obj.id()
+        );
+        RESIDENCY_FALLBACK_RADIUS
+    });
     data.prototypes.insert(
         obj.id(),
         VobPrototype::Mob(SpawnMob {
@@ -60,6 +67,7 @@ pub(super) fn handle_mob(vfs: &Vfs, obj: &VirtualObject, data: &mut ZenGinWorldD
             archetype,
             visual_hidden: !obj.show_visual(),
             collides: obj.cd_dynamic(),
+            radius,
             scheme: scheme.clone(),
             visual_stem: mob_visual_stem(&visual_name),
             state_num: obj.interactive_state(),
@@ -132,6 +140,13 @@ pub(super) fn handle_container(
         .unwrap();
     let vob_id = obj.id();
     let items = container_items(&obj.container_contents(), item_ids);
+    let radius = vob_residency_radius(obj).unwrap_or_else(|| {
+        warn_once!(
+            "No bounds for container vob({}), assuming {RESIDENCY_FALLBACK_RADIUS}m residency radius",
+            vob_id
+        );
+        RESIDENCY_FALLBACK_RADIUS
+    });
     data.prototypes.insert(
         vob_id,
         VobPrototype::Mob(SpawnMob {
@@ -144,6 +159,7 @@ pub(super) fn handle_container(
             archetype,
             visual_hidden: false,
             collides: obj.cd_dynamic(),
+            radius,
             scheme: mob_scheme(&visual_name),
             visual_stem: mob_visual_stem(&visual_name),
             state_num: obj.interactive_state(),
@@ -215,6 +231,18 @@ fn vob_bounds(obj: &VirtualObject) -> Aabb3d {
     let corner_a = get_world_pos(bbox.min.to_glam());
     let corner_b = get_world_pos(bbox.max.to_glam());
     Aabb3d::from_min_max(corner_a.min(corner_b), corner_a.max(corner_b))
+}
+
+/// Radius in meters of the sphere around the vob origin enclosing its bounds.
+pub(super) fn vob_residency_radius(obj: &VirtualObject) -> Option<f32> {
+    let bbox = obj.bbox();
+    let corner_a = get_world_pos(bbox.min.to_glam());
+    let corner_b = get_world_pos(bbox.max.to_glam());
+    let (min, max) = (corner_a.min(corner_b), corner_a.max(corner_b));
+    let position = get_obj_tr(obj).translation;
+    let extent = (min - position).abs().max((max - position).abs());
+    let radius = extent.length();
+    (radius.is_finite() && radius > 0.0).then_some(radius)
 }
 
 fn change_level_trigger(vfs: &Vfs, obj: &VirtualObject, name: &str) -> Option<ChangeLevelTrigger> {

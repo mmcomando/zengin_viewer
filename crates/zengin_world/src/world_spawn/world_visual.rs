@@ -20,6 +20,7 @@ use crate::common::{Decal, ParticleEffectSpawn, PfxControllerSpawn};
 use crate::visual::particles::{
     ParticleDefinitions, ParticleEffectCache, spawn_particle_effect_visual, spawn_pfx_controller,
 };
+use crate::world_spawn::{PARTICLE_RESIDENCY_RADIUS, RESIDENCY_FALLBACK_RADIUS};
 
 /// Particle emitters are treated as four times smaller than their default
 /// residency radius, so they despawn at a quarter of the default distance.
@@ -53,6 +54,24 @@ impl WorldVisual {
 
     fn is_particle(&self) -> bool {
         matches!(self, Self::ParticleEffect(_) | Self::PfxController(_))
+    }
+
+    /// Bounding radius in meters used for the initial residency decision.
+    pub(crate) fn residency_radius(&self) -> f32 {
+        match self {
+            Self::Decal(decal) => {
+                let radius = decal.dimension.length() * 0.5;
+                if radius.is_finite() && radius > 0.0 {
+                    return radius;
+                }
+                warn_once!(
+                    "Decal({}) has invalid dimension, assuming {RESIDENCY_FALLBACK_RADIUS}m residency radius",
+                    decal.texture
+                );
+                RESIDENCY_FALLBACK_RADIUS
+            }
+            Self::ParticleEffect(_) | Self::PfxController(_) => PARTICLE_RESIDENCY_RADIUS,
+        }
     }
 }
 
@@ -227,4 +246,45 @@ fn spawn_world_visual(
         ));
     }
     Some(entity)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decal_radius_comes_from_its_dimensions() {
+        let visual = WorldVisual::Decal(Decal {
+            position: Vec3::ZERO,
+            rotation: Quat::IDENTITY,
+            texture: "T".to_string(),
+            dimension: Vec2::new(6.0, 8.0),
+            two_sided: false,
+            alpha: 1.0,
+            alpha_func: AlphaFunction::DEFAULT,
+        });
+
+        assert_eq!(visual.residency_radius(), 5.0);
+    }
+
+    #[test]
+    fn particle_and_pfx_use_the_small_default_radius() {
+        let particle = WorldVisual::ParticleEffect(ParticleEffectSpawn {
+            effect: "FX".to_string(),
+            position: Vec3::ZERO,
+            rotation: Quat::IDENTITY,
+        });
+        let controller = WorldVisual::PfxController(PfxControllerSpawn {
+            name: "PFX".to_string(),
+            effect: "FX".to_string(),
+            visual: "FX".to_string(),
+            position: Vec3::ZERO,
+            rotation: Quat::IDENTITY,
+            initially_running: true,
+            kill_when_done: false,
+        });
+
+        assert_eq!(particle.residency_radius(), PARTICLE_RESIDENCY_RADIUS);
+        assert_eq!(controller.residency_radius(), PARTICLE_RESIDENCY_RADIUS);
+    }
 }
