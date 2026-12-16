@@ -126,12 +126,12 @@ pub(super) fn spawn_mobs(
             archetype,
             visual_hidden,
             collides,
-            radius: _,
             scheme,
             visual_stem,
             state_num,
             kind,
             residency,
+            ..
         } = mob;
         let display_name = if base.focus_name.is_empty() {
             None

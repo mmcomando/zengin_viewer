@@ -317,7 +317,7 @@ fn apply_weapon_mode_change(
 /// (sheathed). The unarmed idle has no transition path back from the armed one,
 /// so this snaps to it; a still armed entity is left to
 /// [`apply_weapon_mode_change`].
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn apply_weapon_sheathe(
     graph: Option<Res<AnimationGraph>>,
     asset_server: Res<AssetServer>,

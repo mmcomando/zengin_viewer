@@ -353,39 +353,21 @@ pub(crate) fn apply_world_loaded(
             .or_else(|| spawn_default_player.then(default_player_transform))
             .map(|transform| transform.translation)
             .or_else(|| cameras.iter().next().map(|transform| transform.translation));
-        load_viewpoint.0 = Some(spawn_origin.map(ViewpointPosition::from_world));
+        *load_viewpoint = LoadSpawnViewpoint::Load {
+            origin: spawn_origin.map(ViewpointPosition::from_world),
+        };
         let way_points = WayPoints { points: way_points };
         let spots = Spots(spots);
         commands.insert_resource(music_zones);
         crate::areas::spawn_triggers(&mut commands, area_triggers);
         crate::audio::spawn_ambient_sounds(&mut commands, ambient_sounds);
-        for decal in decals {
-            let id = visual_templates.add(WorldVisual::Decal(decal));
-            spawns.objects.send(SpawnFromSavedObject {
-                object: SavedObjectBuilder::new(Transform::IDENTITY)
-                    .visual_id(id)
-                    .build(),
-                residency: None,
-            });
-        }
-        for spawn in particle_effects {
-            let id = visual_templates.add(WorldVisual::ParticleEffect(spawn));
-            spawns.objects.send(SpawnFromSavedObject {
-                object: SavedObjectBuilder::new(Transform::IDENTITY)
-                    .visual_id(id)
-                    .build(),
-                residency: None,
-            });
-        }
-        for spawn in pfx_controllers {
-            let id = visual_templates.add(WorldVisual::PfxController(spawn));
-            spawns.objects.send(SpawnFromSavedObject {
-                object: SavedObjectBuilder::new(Transform::IDENTITY)
-                    .visual_id(id)
-                    .build(),
-                residency: None,
-            });
-        }
+        queue_world_visuals(
+            &spawns,
+            &mut visual_templates,
+            decals,
+            particle_effects,
+            pfx_controllers,
+        );
         for (order, zone) in fog_zones.into_iter().enumerate() {
             commands.spawn((
                 crate::WorldEntityMarker,
@@ -460,6 +442,38 @@ pub(crate) fn apply_world_loaded(
         commands.insert_resource(prototypes);
         test_log!("World {world_name} scripts loaded, spawning its entities");
     }
+}
+
+fn queue_world_visuals(
+    spawns: &WorldSpawnMessages,
+    templates: &mut WorldVisualTemplates,
+    decals: Vec<crate::common::Decal>,
+    particle_effects: Vec<crate::common::ParticleEffectSpawn>,
+    pfx_controllers: Vec<crate::common::PfxControllerSpawn>,
+) {
+    for decal in decals {
+        queue_world_visual(spawns, templates, WorldVisual::Decal(decal));
+    }
+    for spawn in particle_effects {
+        queue_world_visual(spawns, templates, WorldVisual::ParticleEffect(spawn));
+    }
+    for spawn in pfx_controllers {
+        queue_world_visual(spawns, templates, WorldVisual::PfxController(spawn));
+    }
+}
+
+fn queue_world_visual(
+    spawns: &WorldSpawnMessages,
+    templates: &mut WorldVisualTemplates,
+    visual: WorldVisual,
+) {
+    let id = templates.add(visual);
+    spawns.objects.send(SpawnFromSavedObject {
+        object: SavedObjectBuilder::new(Transform::IDENTITY)
+            .visual_id(id)
+            .build(),
+        residency: None,
+    });
 }
 
 /// Loads only the spawn prototypes of `world`, without spawning its entities or
@@ -684,9 +698,9 @@ fn registration_viewpoint(
     load_viewpoint: &LoadSpawnViewpoint,
     viewpoint: &ViewpointPosition,
 ) -> Option<RoughPositionXZ> {
-    match load_viewpoint.0 {
-        Some(origin) => origin.map(|viewpoint| viewpoint.0),
-        None => Some(viewpoint.0),
+    match load_viewpoint {
+        LoadSpawnViewpoint::Load { origin } => origin.map(|viewpoint| viewpoint.0),
+        LoadSpawnViewpoint::Current => Some(viewpoint.0),
     }
 }
 
@@ -839,23 +853,22 @@ fn spawn_visual_request(
         }
         return;
     };
-    let handle = match request.residency {
-        Some(handle) => handle,
-        None => {
-            let outcome = register_saved_object(
-                context.manager,
-                context.cache,
-                request.object.clone(),
-                RoughPositionXZ::from_world(visual.position()),
-                valid_pre_spawn_radius(visual.residency_radius()),
-                visual.residency_boost(),
-                context.viewpoint,
-            );
-            let RegisteredSpawn::Spawn(handle) = outcome else {
-                return;
-            };
-            handle
-        }
+    let handle = if let Some(handle) = request.residency {
+        handle
+    } else {
+        let outcome = register_saved_object(
+            context.manager,
+            context.cache,
+            request.object.clone(),
+            RoughPositionXZ::from_world(visual.position()),
+            valid_pre_spawn_radius(visual.residency_radius()),
+            visual.residency_boost(),
+            context.viewpoint,
+        );
+        let RegisteredSpawn::Spawn(handle) = outcome else {
+            return;
+        };
+        handle
     };
     if visuals
         .spawn(commands, asset_server, vfs, visual, id, Some(handle))
@@ -1710,6 +1723,28 @@ mod tests {
             .expect("saved transform");
 
         assert_eq!(transform, saved);
+    }
+
+    #[test]
+    fn registration_viewpoint_prefers_the_world_load_origin() {
+        let current = ViewpointPosition::new(1, 2);
+        assert_eq!(
+            registration_viewpoint(
+                &LoadSpawnViewpoint::Load {
+                    origin: Some(ViewpointPosition::new(10, 20)),
+                },
+                &current,
+            ),
+            Some(RoughPositionXZ::new(10, 20))
+        );
+        assert_eq!(
+            registration_viewpoint(&LoadSpawnViewpoint::Load { origin: None }, &current,),
+            None
+        );
+        assert_eq!(
+            registration_viewpoint(&LoadSpawnViewpoint::Current, &current),
+            Some(RoughPositionXZ::new(1, 2))
+        );
     }
 
     #[test]

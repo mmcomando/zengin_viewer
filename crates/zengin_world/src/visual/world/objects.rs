@@ -25,15 +25,15 @@ pub(super) fn handle_mob(vfs: &Vfs, obj: &VirtualObject, data: &mut ZenGinWorldD
     if visual.get_type() == VisualType::PARTICLE_EFFECT {
         data.particle_effects
             .push(particle_effect_spawn(obj, &visual));
-    } else if is_fire_mob(obj) {
-        if let Some(effect) = model_particle_effect(vfs, data, &visual_name) {
-            let tr = get_obj_tr(obj);
-            data.particle_effects.push(ParticleEffectSpawn {
-                effect,
-                position: tr.translation,
-                rotation: tr.rotation,
-            });
-        }
+    } else if is_fire_mob(obj)
+        && let Some(effect) = model_particle_effect(vfs, data, &visual_name)
+    {
+        let tr = get_obj_tr(obj);
+        data.particle_effects.push(ParticleEffectSpawn {
+            effect,
+            position: tr.translation,
+            rotation: tr.rotation,
+        });
     }
     // The engine loads the mesh of a `showVisual=false` mob as well, it only
     // skips drawing it. Keep the model to read the `ZS_POS*` attachment nodes.
@@ -460,9 +460,11 @@ pub(super) fn handle_other_vob(
         VobType::zCPFXController => {
             let effect = obj.pfx_controller_effect();
             let visual = obj.visual();
-            let visual = (visual.get_type() == VisualType::PARTICLE_EFFECT)
-                .then(|| visual.name())
-                .unwrap_or_default();
+            let visual = if visual.get_type() == VisualType::PARTICLE_EFFECT {
+                visual.name()
+            } else {
+                String::default()
+            };
             if effect.is_empty() && visual.is_empty() {
                 warn!("zCPFXController vob({name}) without an effect");
                 return;

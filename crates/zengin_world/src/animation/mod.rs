@@ -105,7 +105,7 @@ fn transition_pose_offset(
     let Some(path) = controllers
         .get(entity)
         .ok()
-        .and_then(|c| c.current().path())
+        .and_then(|controller| controller.current().path())
     else {
         return Vec3::ZERO;
     };

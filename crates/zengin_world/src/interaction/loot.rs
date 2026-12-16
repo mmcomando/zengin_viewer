@@ -13,7 +13,9 @@ use crate::gui::{LockpickOpened, LootSource, OpenLockpick, OpenLoot};
 use crate::npc_actions::{MobUsePose, UseMobAction, enter_animation_name, mob_animation_name};
 use crate::npc_routines::{AnimationFiles, NpcOverlay, NpcWeaponMode, queue_named_animation};
 use crate::resources::CachedAssetHandles;
-use crate::sim_port::{ChestAccess, ChestAccessChannel, ChestAccessRequest, SimPort, SimRequest};
+use crate::sim_port::{
+    ChestAccess, ChestAccessChannel, ChestAccessRequest, ChestAccessResult, SimPort, SimRequest,
+};
 use crate::{GameChest, GameNpc, MobPose, NpcCorpseMarker, NpcMobUse};
 use dev_util::perf_debug;
 use dev_util::test_log;
@@ -97,63 +99,100 @@ pub fn apply_chest_access(
         let Ok((mut chest, pose)) = chests.get_mut(result.chest) else {
             continue;
         };
-        match result.access {
-            ChestAccess::MissingKey
-            | ChestAccess::MissingLockpick
-            | ChestAccess::MissingKeyOrLockpick => {
-                test_log!(
-                    "Player({}) cannot open locked chest({}) vob({})",
-                    result.player,
-                    result.chest,
-                    result.vob_name
-                );
-            }
-            ChestAccess::Lockpick => {
-                info!(
-                    "Player({}) must pick the lock of chest({}) vob({})",
-                    result.player, result.chest, result.vob_name
-                );
-                lockpick_requests.write(OpenLockpick {
-                    player: result.player,
-                    chest: result.chest,
-                });
-                if pose.state_num > 0 && !pose.scheme.is_empty() {
-                    commands
-                        .entity(result.player_entity)
-                        .insert(UseMobAction::player_switch(
-                            result.chest,
-                            StringCanon::new(&pose.scheme),
-                            0,
-                        ));
-                }
-            }
-            ChestAccess::Open | ChestAccess::Key => {
-                if result.access == ChestAccess::Key {
-                    chest.cracked = true;
-                    test_log!(
-                        "Player({}) unlocked chest({}) vob({}) with key({})",
-                        result.player,
-                        result.chest,
-                        result.vob_name,
-                        chest.key
-                    );
-                }
-                if pose.state_num > 0 && !pose.scheme.is_empty() {
-                    commands
-                        .entity(result.player_entity)
-                        .insert(UseMobAction::player(
-                            result.chest,
-                            StringCanon::new(&pose.scheme),
-                            1,
-                        ));
-                }
-                requests.write(OpenLoot {
-                    player: result.player,
-                    source: LootSource::Chest(result.chest),
-                });
-            }
+        apply_chest_access_result(
+            &result,
+            &mut chest,
+            pose,
+            &mut commands,
+            &mut requests,
+            &mut lockpick_requests,
+        );
+    }
+}
+
+fn apply_chest_access_result(
+    result: &ChestAccessResult,
+    chest: &mut GameChest,
+    pose: &MobPose,
+    commands: &mut Commands,
+    requests: &mut MessageWriter<OpenLoot>,
+    lockpick_requests: &mut MessageWriter<OpenLockpick>,
+) {
+    match result.access {
+        ChestAccess::MissingKey
+        | ChestAccess::MissingLockpick
+        | ChestAccess::MissingKeyOrLockpick => {
+            test_log!(
+                "Player({}) cannot open locked chest({}) vob({})",
+                result.player,
+                result.chest,
+                result.vob_name
+            );
+        }
+        ChestAccess::Lockpick => {
+            apply_lockpick_access(result, pose, commands, lockpick_requests);
+        }
+        ChestAccess::Open | ChestAccess::Key => {
+            apply_open_access(result, chest, pose, commands, requests);
         }
     }
+}
+
+fn apply_lockpick_access(
+    result: &ChestAccessResult,
+    pose: &MobPose,
+    commands: &mut Commands,
+    lockpick_requests: &mut MessageWriter<OpenLockpick>,
+) {
+    info!(
+        "Player({}) must pick the lock of chest({}) vob({})",
+        result.player, result.chest, result.vob_name
+    );
+    lockpick_requests.write(OpenLockpick {
+        player: result.player,
+        chest: result.chest,
+    });
+    if pose.state_num > 0 && !pose.scheme.is_empty() {
+        commands
+            .entity(result.player_entity)
+            .insert(UseMobAction::player_switch(
+                result.chest,
+                StringCanon::new(&pose.scheme),
+                0,
+            ));
+    }
+}
+
+fn apply_open_access(
+    result: &ChestAccessResult,
+    chest: &mut GameChest,
+    pose: &MobPose,
+    commands: &mut Commands,
+    requests: &mut MessageWriter<OpenLoot>,
+) {
+    if result.access == ChestAccess::Key {
+        chest.cracked = true;
+        test_log!(
+            "Player({}) unlocked chest({}) vob({}) with key({})",
+            result.player,
+            result.chest,
+            result.vob_name,
+            chest.key
+        );
+    }
+    if pose.state_num > 0 && !pose.scheme.is_empty() {
+        commands
+            .entity(result.player_entity)
+            .insert(UseMobAction::player(
+                result.chest,
+                StringCanon::new(&pose.scheme),
+                1,
+            ));
+    }
+    requests.write(OpenLoot {
+        player: result.player,
+        source: LootSource::Chest(result.chest),
+    });
 }
 
 /// A corpse has no pose to attach to, so the loot window opens without an npc

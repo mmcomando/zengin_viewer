@@ -72,6 +72,7 @@ impl Default for ParticleOptions {
 /// Hides every emitter when particles are disabled. Hanabi skips hidden effects
 /// with its default `WhenVisible` simulation condition, so this stops both the
 /// GPU simulation and the draw while keeping the entities for a later toggle.
+#[allow(clippy::type_complexity)]
 fn apply_particle_options(
     options: Res<ParticleOptions>,
     mut visuals: Query<&mut Visibility, Or<(With<ParticleEffect>, With<PfxController>)>>,

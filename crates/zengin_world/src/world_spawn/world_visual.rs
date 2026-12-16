@@ -272,6 +272,7 @@ mod tests {
         });
 
         assert_eq!(visual.residency_radius(), 5.0);
+        assert_eq!(visual.residency_boost(), 1.0);
     }
 
     #[test]
@@ -291,7 +292,11 @@ mod tests {
             kill_when_done: false,
         });
 
-        assert_eq!(particle.residency_radius(), PARTICLE_RESIDENCY_RADIUS);
-        assert_eq!(controller.residency_radius(), PARTICLE_RESIDENCY_RADIUS);
+        assert!((particle.residency_radius() - PARTICLE_RESIDENCY_RADIUS).abs() < f32::EPSILON);
+        assert!((controller.residency_radius() - PARTICLE_RESIDENCY_RADIUS).abs() < f32::EPSILON);
+        assert!((particle.residency_boost() - PARTICLE_RESIDENCY_BOOST).abs() < f32::EPSILON);
+        assert!(
+            (controller.residency_boost() - PARTICLE_RESIDENCY_BOOST).abs() < f32::EPSILON
+        );
     }
 }

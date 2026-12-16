@@ -8,14 +8,18 @@ use std::sync::mpsc::{self, Receiver, SendError, Sender, TryRecvError};
 
 use crate::{SimControl, SimEffect};
 
+/// The receiving end of a stream has been dropped.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ChannelClosed;
+
 /// Sending half of the sim -> world effect stream.
 #[derive(Clone)]
 pub struct EffectSender(Sender<SimEffect>);
 
 impl EffectSender {
-    /// Queues one effect.
-    pub fn send(&self, effect: SimEffect) -> Result<(), SendError<SimEffect>> {
-        self.0.send(effect)
+    /// Queues one effect, `Err` when the receiver is gone.
+    pub fn send(&self, effect: SimEffect) -> Result<(), ChannelClosed> {
+        self.0.send(effect).map_err(|_| ChannelClosed)
     }
 }
 

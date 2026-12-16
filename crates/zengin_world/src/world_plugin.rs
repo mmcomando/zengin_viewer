@@ -321,7 +321,7 @@ pub fn reset_world_state(world: &mut World, reset_script: bool) {
         cache.0.clear();
     }
     if let Some(mut load_viewpoint) = world.get_resource_mut::<LoadSpawnViewpoint>() {
-        load_viewpoint.0 = None;
+        *load_viewpoint = LoadSpawnViewpoint::Current;
     }
     if let Some(mut pending) = world.get_resource_mut::<crate::world_spawn::UnregisteredNpcSpawns>()
     {

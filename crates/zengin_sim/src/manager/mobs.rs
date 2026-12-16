@@ -40,7 +40,6 @@ impl ScriptManager {
         self.set_instance(npc);
         if let Err(err) = self.try_call_function(function) {
             warn!("mob state function({name}) failed: {err:?}");
-            return;
         }
     }
 

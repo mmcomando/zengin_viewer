@@ -134,7 +134,11 @@ impl Trigger {
                 keys: vec![false; spec.slaves.len()],
                 count: 0,
             }),
-            _ => None,
+            TriggerAction::EmitTarget(_)
+            | TriggerAction::UntouchTarget(_)
+            | TriggerAction::Script(_)
+            | TriggerAction::List { .. }
+            | TriggerAction::Filter { .. } => None,
         };
         Self {
             name: data.name,

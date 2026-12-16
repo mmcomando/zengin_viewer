@@ -20,15 +20,9 @@ pub struct ZenGinTextureLoader;
 /// sRGB: `albedo_gamma = 1.0` reproduces the old gamma-space darks, `~2.4` is
 /// standard sRGB, values in between are a tunable middle ground. `None` skips
 /// the warp (true sRGB) and is used for unlit GUI art.
-#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, Default, serde::Serialize, serde::Deserialize)]
 pub struct ZenGinTextureLoaderSettings {
     pub albedo_gamma: Option<f32>,
-}
-
-impl Default for ZenGinTextureLoaderSettings {
-    fn default() -> Self {
-        Self { albedo_gamma: None }
-    }
 }
 
 impl AssetLoader for ZenGinTextureLoader {
@@ -74,7 +68,7 @@ impl AssetLoader for ZenGinTextureLoader {
         image.texture_descriptor.format = TextureFormat::Rgba8UnormSrgb;
         if let Some(gamma) = settings.albedo_gamma {
             let lut = build_lift_lut(gamma);
-            for pixel in image_data.chunks_exact_mut(4) {
+            for pixel in image_data.as_chunks_mut::<4>().0 {
                 pixel[0] = lut[pixel[0] as usize];
                 pixel[1] = lut[pixel[1] as usize];
                 pixel[2] = lut[pixel[2] as usize];

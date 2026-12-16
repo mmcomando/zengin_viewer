@@ -81,7 +81,9 @@ impl AmbientSoundInstance {
             SoundMode::LOOP => {
                 let restart = match &self.phase {
                     AmbientPhase::Looping { sound: playing, .. } => *playing != sound,
-                    _ => true,
+                    AmbientPhase::Idle
+                    | AmbientPhase::OncePlayed
+                    | AmbientPhase::Waiting { .. } => true,
                 };
                 if restart {
                     self.stop(commands);
@@ -136,7 +138,7 @@ impl AmbientSoundInstance {
             SoundMode::RANDOM => AmbientPhase::Waiting {
                 remaining: self.next_delay(),
             },
-            _ => AmbientPhase::Idle,
+            SoundMode::LOOP | SoundMode::ONCE => AmbientPhase::Idle,
         };
     }
 

@@ -172,8 +172,7 @@ fn visual_asset_path(vfs: &Vfs, visual: &Visual<'_>) -> Option<String> {
                 Some(PLARCEHOLDER_MESH.to_string())
             }
         }
-        VisualType::DECAL => None,
-        VisualType::PARTICLE_EFFECT => None,
+        VisualType::DECAL | VisualType::PARTICLE_EFFECT => None,
         VisualType::CAMERA => {
             warn_unimplemented!("load VisualType::CAMERA");
             None

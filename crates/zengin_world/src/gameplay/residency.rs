@@ -75,10 +75,15 @@ pub(crate) struct ResidencySpawnParams<'w> {
     pub(crate) position_filter: Res<'w, crate::SpawnPositionFilter>,
 }
 
-/// World-load registration viewpoint. `Some(None)` forces world-load spawns
-/// present when no player or camera origin is known yet.
+/// Registration viewpoint during a world load, when the player/camera may not
+/// exist yet.
 #[derive(Resource, Default)]
-pub(crate) struct LoadSpawnViewpoint(pub(crate) Option<Option<ViewpointPosition>>);
+pub(crate) enum LoadSpawnViewpoint {
+    #[default]
+    Current,
+    /// `None` records that no load origin exists, so spawns are present.
+    Load { origin: Option<ViewpointPosition> },
+}
 
 /// Outcome of registering a saved object before its entity exists.
 pub(crate) enum RegisteredSpawn {
@@ -309,7 +314,7 @@ fn update_viewpoint(
     mut load_viewpoint: ResMut<LoadSpawnViewpoint>,
 ) {
     let _perf = dev_util::perf_debug!();
-    load_viewpoint.0 = None;
+    *load_viewpoint = LoadSpawnViewpoint::Current;
     let Some(transform) = cameras.iter().next().or_else(|| players.iter().next()) else {
         return;
     };
@@ -347,65 +352,101 @@ fn apply_residency_requests(
 
     for request in requests {
         match request {
-            ResidencyRequest::Despawn(handle) => {
-                let Some(entity) = entities.get(&handle).copied() else {
-                    if cache.0.contains_key(&handle) {
-                        // The spawn is still in flight, so the handle stays
-                        // present and the stored object is kept for it.
-                        manager.restore_present(handle);
-                    } else {
-                        warn!("Residency despawn for handle without an entity");
-                        manager.remove(handle);
-                        cache.0.remove(&handle);
-                    }
-                    continue;
-                };
-                let Ok((transform, player, npc, overlay, item, chest, base, static_mesh, visual)) =
-                    saveable.get(entity)
-                else {
-                    manager.remove(handle);
-                    cache.0.remove(&handle);
-                    continue;
-                };
-                if player.is_some() {
-                    warn!("Residency tried to despawn the player");
-                    manager.remove(handle);
-                    continue;
-                }
-                let Some(object) = SavedObject::from_components(
-                    transform,
-                    player,
-                    npc,
-                    overlay,
-                    item,
-                    chest,
-                    base,
-                    static_mesh,
-                    visual.copied(),
-                ) else {
-                    warn!("Residency despawn found no saveable components");
-                    manager.remove(handle);
-                    commands.entity(entity).try_despawn();
-                    continue;
-                };
-                cache.0.insert(handle, object);
-                commands.entity(entity).try_despawn();
-            }
+            ResidencyRequest::Despawn(handle) => apply_despawn_request(
+                handle,
+                entities.get(&handle).copied(),
+                &mut manager,
+                &mut cache,
+                &mut commands,
+                &saveable,
+            ),
             ResidencyRequest::Spawn(handle) => {
-                let Some(object) = cache.0.get(&handle) else {
-                    warn!("Residency spawn has no stored object");
-                    manager.remove(handle);
-                    continue;
-                };
-                // The cached object stays until the entity appears, so a
-                // despawn during the spawn cannot drop it.
-                spawns.write(SpawnFromSavedObject {
-                    object: object.clone(),
-                    residency: Some(handle),
-                });
+                apply_spawn_request(handle, &mut manager, &mut cache, &mut spawns);
             }
         }
     }
+}
+
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
+fn apply_despawn_request(
+    handle: ResidencyHandle,
+    entity: Option<Entity>,
+    manager: &mut ResidencyManager,
+    cache: &mut ResidencyCache,
+    commands: &mut Commands,
+    saveable: &Query<(
+        &Transform,
+        Option<&PlayerCharacter>,
+        Option<&GameNpc>,
+        Option<&NpcOverlay>,
+        Option<&GameItem>,
+        Option<&GameChest>,
+        Option<&MobBase>,
+        Option<&StaticMesh>,
+        Option<&WorldVisualId>,
+    )>,
+) {
+    let Some(entity) = entity else {
+        if cache.0.contains_key(&handle) {
+            // The spawn is still in flight, so the handle stays present and the
+            // stored object is kept for it.
+            manager.restore_present(handle);
+        } else {
+            warn!("Residency despawn for handle without an entity");
+            manager.remove(handle);
+            cache.0.remove(&handle);
+        }
+        return;
+    };
+    let Ok((transform, player, npc, overlay, item, chest, base, static_mesh, visual)) =
+        saveable.get(entity)
+    else {
+        manager.remove(handle);
+        cache.0.remove(&handle);
+        return;
+    };
+    if player.is_some() {
+        warn!("Residency tried to despawn the player");
+        manager.remove(handle);
+        return;
+    }
+    let Some(object) = SavedObject::from_components(
+        transform,
+        player,
+        npc,
+        overlay,
+        item,
+        chest,
+        base,
+        static_mesh,
+        visual.copied(),
+    ) else {
+        warn!("Residency despawn found no saveable components");
+        manager.remove(handle);
+        commands.entity(entity).try_despawn();
+        return;
+    };
+    cache.0.insert(handle, object);
+    commands.entity(entity).try_despawn();
+}
+
+fn apply_spawn_request(
+    handle: ResidencyHandle,
+    manager: &mut ResidencyManager,
+    cache: &mut ResidencyCache,
+    spawns: &mut MessageWriter<SpawnFromSavedObject>,
+) {
+    let Some(object) = cache.0.get(&handle) else {
+        warn!("Residency spawn has no stored object");
+        manager.remove(handle);
+        return;
+    };
+    // The cached object stays until the entity appears, so a despawn during
+    // the spawn cannot drop it.
+    spawns.write(SpawnFromSavedObject {
+        object: object.clone(),
+        residency: Some(handle),
+    });
 }
 
 #[cfg(test)]

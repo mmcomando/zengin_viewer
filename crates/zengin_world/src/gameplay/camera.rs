@@ -257,25 +257,32 @@ fn apply_teleport_requests(
             );
             continue;
         };
-        if let Ok(mut transform) = camera.single_mut() {
-            *transform = Transform::from_translation(location.camera_position)
-                .looking_at(location.camera_look_at, Vec3::Y);
-        } else {
-            warn!("Teleport to {} failed: no camera found", location.name);
-        }
-        if let Ok(mut transform) = player.single_mut() {
-            let direction =
-                (location.camera_look_at - location.camera_position).normalize_or_zero();
-            // Teleport locations place the entity origin, which is the model
-            // root (feet).
-            transform.translation = location.player;
-            transform.rotation = face_direction_quat(direction);
-        } else {
-            warn!(
-                "Teleport to {} failed: no player character found",
-                location.name
-            );
-        }
+        apply_teleport_location(location, &mut camera, &mut player);
+    }
+}
+
+fn apply_teleport_location(
+    location: &TeleportLocation,
+    camera: &mut Query<&mut Transform, (With<Camera3d>, Without<PlayerCharacter>)>,
+    player: &mut Query<&mut Transform, (With<PlayerCharacter>, Without<Camera3d>)>,
+) {
+    if let Ok(mut transform) = camera.single_mut() {
+        *transform = Transform::from_translation(location.camera_position)
+            .looking_at(location.camera_look_at, Vec3::Y);
+    } else {
+        warn!("Teleport to {} failed: no camera found", location.name);
+    }
+    if let Ok(mut transform) = player.single_mut() {
+        let direction = (location.camera_look_at - location.camera_position).normalize_or_zero();
+        // Teleport locations place the entity origin, which is the model
+        // root (feet).
+        transform.translation = location.player;
+        transform.rotation = face_direction_quat(direction);
+    } else {
+        warn!(
+            "Teleport to {} failed: no player character found",
+            location.name
+        );
     }
 }
 

@@ -48,7 +48,8 @@ pub use items::ItemDisplayData;
 pub use journal::{JournalAction, JournalSection, JournalStatus, JournalTopic};
 pub use models::{DialogModel, DialogOption};
 pub use ports::{
-    ControlReceiver, ControlSender, EffectReceiver, EffectSender, control_channel, effect_channel,
+    ChannelClosed, ControlReceiver, ControlSender, EffectReceiver, EffectSender, control_channel,
+    effect_channel,
 };
 pub use routine::{RoutineEntry, TALENTS_MAX};
 pub use text::{ShowString, StringCanon};

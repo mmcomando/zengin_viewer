@@ -41,7 +41,7 @@ impl ScriptRuntimeContext {
     /// Sends one effect to the ECS. A closed channel means the ECS is gone,
     /// which is safe during shutdown; the effect is dropped.
     pub fn send_effect(&self, effect: SimEffect) {
-        drop(self.effects.send(effect));
+        let _ = self.effects.send(effect);
     }
 
     /// Waits `seconds` of in-game time. Paused game time does not advance it.

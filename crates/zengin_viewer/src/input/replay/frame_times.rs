@@ -62,37 +62,38 @@ struct FrameTimesOutput {
 
 impl Drop for FrameTimesOutput {
     fn drop(&mut self) {
-        if self.samples.is_empty() {
-            warn!("GatherFrameTimes collected no frames, nothing written");
-            return;
+        if let Err(error) = self.try_write_report() {
+            warn!("{error}");
         }
-        let ron = match self.to_ron() {
-            Ok(ron) => ron,
-            Err(error) => {
-                warn!(
-                    "Failed to serialize frame times for {}: {error}",
-                    self.path.display()
-                );
-                return;
-            }
-        };
-        if let Err(error) = fs::write(&self.path, ron) {
-            warn!(
+    }
+}
+
+impl FrameTimesOutput {
+    fn try_write_report(&self) -> Result<(), String> {
+        if self.samples.is_empty() {
+            return Err("GatherFrameTimes collected no frames, nothing written".to_string());
+        }
+        let ron = self.to_ron().map_err(|error| {
+            format!(
+                "Failed to serialize frame times for {}: {error}",
+                self.path.display()
+            )
+        })?;
+        fs::write(&self.path, ron).map_err(|error| {
+            format!(
                 "Failed to write frame times to {}: {error}",
                 self.path.display()
-            );
-            return;
-        }
+            )
+        })?;
         info!(
             "Wrote {} frame times to {} ({})",
             self.samples.len(),
             self.path.display(),
             self.summary()
         );
+        Ok(())
     }
-}
 
-impl FrameTimesOutput {
     fn to_ron(&self) -> Result<String, ron::Error> {
         let report = self.report();
         ron::ser::to_string_pretty(&report, ron::ser::PrettyConfig::default())
@@ -186,13 +187,12 @@ mod tests {
 
     #[test]
     fn ron_lists_samples_and_seconds_summary() {
-        let output = FrameTimesOutput {
+        let output = std::mem::ManuallyDrop::new(FrameTimesOutput {
             path: PathBuf::new(),
             samples: vec![1000, 2500],
             last: None,
-        };
+        });
         let ron = output.to_ron().unwrap();
-        std::mem::forget(output);
         let report: FrameTimeReport = ron::from_str(&ron).unwrap();
         assert_eq!(report.samples_sec, [0.001, 0.0025]);
         assert!((report.total_sec - 0.0035).abs() < 1e-12);
