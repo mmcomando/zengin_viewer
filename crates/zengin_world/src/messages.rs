@@ -191,7 +191,7 @@ pub struct ClearAiQueueChange {
 pub struct SpawnItem {
     pub instance_id: InstanceId,
     pub transform: Option<Transform>,
-    /// Set when the item is restored by the residency manager.
+    /// Residency handle for the spawned entity.
     pub residency: Option<ResidencyHandle>,
 }
 
@@ -207,7 +207,7 @@ pub struct SpawnNpc {
     pub exact_transform: bool,
     /// Overlay animation scheme to apply at spawn.
     pub overlay: Option<String>,
-    /// Set when the npc is restored by the residency manager.
+    /// Residency handle for the spawned entity.
     pub residency: Option<ResidencyHandle>,
 }
 

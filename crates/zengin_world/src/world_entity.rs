@@ -12,10 +12,6 @@ use zengin_protocol::{InstanceId, ItemObjectId, ItemSymbolId};
 #[derive(Component, Default)]
 pub struct WorldEntityMarker;
 
-/// Entity is despawned by the residency manager when it becomes insignificant.
-#[derive(Component, Default)]
-pub struct ResidencyManagedMarker;
-
 /// Entity whose transform can change after spawn, so residency tracks its
 /// position every frame.
 #[derive(Component, Default)]

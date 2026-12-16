@@ -9,6 +9,7 @@ use std::collections::HashMap;
 
 use bevy::camera::primitives::Aabb;
 use bevy::ecs::entity::EntityHashMap;
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use dev_util::{
     ResidencyConfig, ResidencyHandle, ResidencyManager, ResidencyRequest, ResidencySet,
@@ -20,7 +21,7 @@ use crate::save::format::SavedObject;
 use crate::world_spawn::SpawnFromSavedObject;
 use crate::{
     GameChest, GameItem, GameNpc, MobBase, NpcCorpseMarker, NpcOverlay, PlayerCharacter,
-    ResidencyBoost, ResidencyManagedMarker, ResidencyMovingMarker, StaticMesh, WorldVisualId,
+    ResidencyBoost, ResidencyMovingMarker, StaticMesh, WorldVisualId,
 };
 
 pub(crate) struct ResidencyPlugin;
@@ -29,6 +30,7 @@ impl Plugin for ResidencyPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(ResidencyManager::new(residency_config()));
         app.init_resource::<ViewpointPosition>();
+        app.init_resource::<LoadSpawnViewpoint>();
         app.init_resource::<ResidencyCache>();
         app.init_resource::<EntityResidencyHandles>();
         app.configure_sets(
@@ -38,7 +40,6 @@ impl Plugin for ResidencyPlugin {
         app.add_systems(
             Update,
             (
-                register_managed_entities.before(ResidencySet::UpdatePositions),
                 sync_added_proxies.before(ResidencySet::Tick),
                 sync_radius.before(ResidencySet::Tick),
                 sync_residency_boost.before(ResidencySet::Tick),
@@ -64,6 +65,59 @@ impl Plugin for ResidencyPlugin {
 /// whose spawn has not completed yet.
 #[derive(Resource, Default)]
 pub(crate) struct ResidencyCache(pub(crate) HashMap<ResidencyHandle, SavedObject>);
+
+#[derive(SystemParam)]
+pub(crate) struct ResidencySpawnParams<'w> {
+    pub(crate) manager: ResMut<'w, ResidencyManager>,
+    pub(crate) cache: ResMut<'w, ResidencyCache>,
+    pub(crate) viewpoint: Res<'w, ViewpointPosition>,
+    pub(crate) load_viewpoint: Res<'w, LoadSpawnViewpoint>,
+    pub(crate) position_filter: Res<'w, crate::SpawnPositionFilter>,
+}
+
+/// World-load registration viewpoint. `Some(None)` forces world-load spawns
+/// present when no player or camera origin is known yet.
+#[derive(Resource, Default)]
+pub(crate) struct LoadSpawnViewpoint(pub(crate) Option<Option<ViewpointPosition>>);
+
+/// Outcome of registering a saved object before its entity exists.
+pub(crate) enum RegisteredSpawn {
+    Spawn(ResidencyHandle),
+    Stored,
+    Rejected,
+}
+
+/// Registers `object` with the residency manager and keeps it cached until its
+/// entity appears or it is stored.
+pub(crate) fn register_saved_object(
+    manager: &mut ResidencyManager,
+    cache: &mut ResidencyCache,
+    object: SavedObject,
+    position: RoughPositionXZ,
+    radius: f32,
+    boost: f32,
+    viewpoint: Option<RoughPositionXZ>,
+) -> RegisteredSpawn {
+    let Some(registration) = manager.register(position, radius, boost, viewpoint) else {
+        warn!("Invalid residency bounds radius({radius}) boost({boost}) for saved object");
+        return RegisteredSpawn::Rejected;
+    };
+    cache.0.insert(registration.handle, object);
+    match registration.state {
+        ResidencyState::Present => RegisteredSpawn::Spawn(registration.handle),
+        ResidencyState::Stored => RegisteredSpawn::Stored,
+    }
+}
+
+/// Removes a registered handle and its cached object after a spawn failure.
+pub(crate) fn abort_registered_spawn(
+    manager: &mut ResidencyManager,
+    cache: &mut ResidencyCache,
+    handle: ResidencyHandle,
+) {
+    manager.remove(handle);
+    cache.0.remove(&handle);
+}
 
 impl ResidencyCache {
     /// Stored objects paired with their handle, so callers can skip entries
@@ -147,51 +201,35 @@ fn update_and_sync_moving_positions(
     }
 }
 
-#[allow(clippy::type_complexity)]
-fn register_managed_entities(
-    mut commands: Commands,
-    mut manager: ResMut<ResidencyManager>,
-    new: Query<
-        (Entity, &Transform, Option<&Aabb>, Option<&ResidencyBoost>),
-        (Added<ResidencyManagedMarker>, Without<StreamingProxy>),
-    >,
-) {
-    let _perf = dev_util::perf_debug!();
-    for (entity, transform, aabb, boost) in &new {
-        let position = RoughPositionXZ::from_world(transform.translation);
-        let handle = manager.add_present(position);
-        if let Some(aabb) = aabb {
-            manager.set_radius(handle, aabb_radius(aabb, transform));
-        }
-        if let Some(boost) = boost {
-            manager.set_boost(handle, boost.0);
-        }
-        commands
-            .entity(entity)
-            .insert((StreamingProxy::new(handle), position));
-    }
-}
-
 fn sync_added_proxies(
     mut commands: Commands,
-    manager: Res<ResidencyManager>,
+    mut manager: ResMut<ResidencyManager>,
     mut cache: ResMut<ResidencyCache>,
     mut handles: ResMut<EntityResidencyHandles>,
-    added: Query<(Entity, &StreamingProxy), Added<StreamingProxy>>,
+    added: Query<(Entity, &StreamingProxy, &RoughPositionXZ), Added<StreamingProxy>>,
 ) {
     let _perf = dev_util::perf_debug!();
-    for (entity, proxy) in &added {
+    for (entity, proxy, position) in &added {
         handles.0.insert(entity, proxy.handle);
         match manager.state(proxy.handle) {
             // The entity exists, so it replaces its cached object.
             Some(ResidencyState::Present) => {
+                if manager.position(proxy.handle) != Some(*position) {
+                    manager.set_position(proxy.handle, *position);
+                }
                 cache.0.remove(&proxy.handle);
             }
             // A despawn overtook the spawn; the object stays stored.
             Some(ResidencyState::Stored) => {
                 commands.entity(entity).try_despawn();
             }
-            None => {}
+            None => {
+                warn!(
+                    "Spawned entity with unknown residency handle {:?}",
+                    proxy.handle
+                );
+                commands.entity(entity).try_despawn();
+            }
         }
     }
 }
@@ -268,8 +306,10 @@ fn update_viewpoint(
     cameras: Query<&Transform, With<Camera3d>>,
     players: Query<&Transform, With<PlayerCharacter>>,
     mut viewpoint: ResMut<ViewpointPosition>,
+    mut load_viewpoint: ResMut<LoadSpawnViewpoint>,
 ) {
     let _perf = dev_util::perf_debug!();
+    load_viewpoint.0 = None;
     let Some(transform) = cameras.iter().next().or_else(|| players.iter().next()) else {
         return;
     };
@@ -421,6 +461,69 @@ mod tests {
             .resource::<ResidencyCache>()
             .0
             .contains_key(&handle)
+    }
+
+    #[test]
+    fn registered_near_object_spawns_and_keeps_the_object_cached() {
+        let mut manager = test_manager();
+        let mut cache = ResidencyCache::default();
+
+        let RegisteredSpawn::Spawn(handle) = register_saved_object(
+            &mut manager,
+            &mut cache,
+            test_object(),
+            RoughPositionXZ::new(0, 0),
+            1.0,
+            1.0,
+            Some(RoughPositionXZ::new(0, 0)),
+        ) else {
+            panic!("near object should spawn");
+        };
+
+        assert_eq!(manager.state(handle), Some(ResidencyState::Present));
+        assert!(cache.0.contains_key(&handle));
+    }
+
+    #[test]
+    fn registered_far_object_starts_stored() {
+        let mut manager = test_manager();
+        let mut cache = ResidencyCache::default();
+
+        let outcome = register_saved_object(
+            &mut manager,
+            &mut cache,
+            test_object(),
+            RoughPositionXZ::new(100, 0),
+            1.0,
+            1.0,
+            Some(RoughPositionXZ::new(0, 0)),
+        );
+
+        assert!(matches!(outcome, RegisteredSpawn::Stored));
+        assert_eq!(cache.objects_with_handles().count(), 1);
+        assert_eq!(manager.len(), 1);
+    }
+
+    #[test]
+    fn aborting_a_registered_spawn_removes_its_handle_and_object() {
+        let mut manager = test_manager();
+        let mut cache = ResidencyCache::default();
+        let RegisteredSpawn::Spawn(handle) = register_saved_object(
+            &mut manager,
+            &mut cache,
+            test_object(),
+            RoughPositionXZ::new(0, 0),
+            1.0,
+            1.0,
+            Some(RoughPositionXZ::new(0, 0)),
+        ) else {
+            panic!("near object should spawn");
+        };
+
+        abort_registered_spawn(&mut manager, &mut cache, handle);
+
+        assert_eq!(manager.state(handle), None);
+        assert!(!cache.0.contains_key(&handle));
     }
 
     #[test]

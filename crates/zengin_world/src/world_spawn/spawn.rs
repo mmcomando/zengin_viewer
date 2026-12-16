@@ -1,15 +1,19 @@
 use super::*;
 
 use bevy::render::render_resource::Face;
-use dev_util::{ResidencyHandle, ResidencyManager, RoughPositionXZ, StreamingProxy, test_log};
+use dev_util::{
+    ResidencyHandle, ResidencyManager, RoughPositionXZ, StreamingProxy, ViewpointPosition, test_log,
+};
 use zengin_protocol::{SimControl, SimEffect};
 
-use crate::gameplay::residency::ResidencyCache;
+use crate::gameplay::residency::{
+    LoadSpawnViewpoint, RegisteredSpawn, ResidencyCache, ResidencySpawnParams,
+    abort_registered_spawn, register_saved_object,
+};
 use crate::sim_bridge::{SimConnection, SimEffects};
 
 use crate::{
-    ResidencyBoost, ResidencyManagedMarker, ResidencyMovingMarker,
-    resources::SKINNED_MESH_BOUNDS_MARGIN,
+    ResidencyBoost, ResidencyMovingMarker, WorldVisualId, resources::SKINNED_MESH_BOUNDS_MARGIN,
 };
 
 /// World load request; `world_name` is the path relative to the worlds
@@ -298,9 +302,7 @@ pub(crate) fn apply_world_loaded(
     vfs: Res<ZenginVfs>,
     cameras: Query<&Transform, With<Camera3d>>,
     spawns: Res<WorldSpawnMessages>,
-    mut residency: ResMut<ResidencyManager>,
-    mut cache: ResMut<ResidencyCache>,
-    mut visuals: WorldVisualSpawner,
+    mut load_viewpoint: ResMut<LoadSpawnViewpoint>,
     mut visual_templates: ResMut<WorldVisualTemplates>,
     mut pending_load: ResMut<PendingWorldLoad>,
 ) {
@@ -351,8 +353,7 @@ pub(crate) fn apply_world_loaded(
             .or_else(|| spawn_default_player.then(default_player_transform))
             .map(|transform| transform.translation)
             .or_else(|| cameras.iter().next().map(|transform| transform.translation));
-        let pre_store_far = spawn_origin.is_some();
-        let spawn_origin = spawn_origin.unwrap_or_default();
+        load_viewpoint.0 = Some(spawn_origin.map(ViewpointPosition::from_world));
         let way_points = WayPoints { points: way_points };
         let spots = Spots(spots);
         commands.insert_resource(music_zones);
@@ -360,21 +361,30 @@ pub(crate) fn apply_world_loaded(
         crate::audio::spawn_ambient_sounds(&mut commands, ambient_sounds);
         for decal in decals {
             let id = visual_templates.add(WorldVisual::Decal(decal));
-            if let Some(visual) = visual_templates.get(id) {
-                visuals.spawn(&mut commands, &asset_server, &vfs, visual, id, None);
-            }
+            spawns.objects.send(SpawnFromSavedObject {
+                object: SavedObjectBuilder::new(Transform::IDENTITY)
+                    .visual_id(id)
+                    .build(),
+                residency: None,
+            });
         }
         for spawn in particle_effects {
             let id = visual_templates.add(WorldVisual::ParticleEffect(spawn));
-            if let Some(visual) = visual_templates.get(id) {
-                visuals.spawn(&mut commands, &asset_server, &vfs, visual, id, None);
-            }
+            spawns.objects.send(SpawnFromSavedObject {
+                object: SavedObjectBuilder::new(Transform::IDENTITY)
+                    .visual_id(id)
+                    .build(),
+                residency: None,
+            });
         }
         for spawn in pfx_controllers {
             let id = visual_templates.add(WorldVisual::PfxController(spawn));
-            if let Some(visual) = visual_templates.get(id) {
-                visuals.spawn(&mut commands, &asset_server, &vfs, visual, id, None);
-            }
+            spawns.objects.send(SpawnFromSavedObject {
+                object: SavedObjectBuilder::new(Transform::IDENTITY)
+                    .visual_id(id)
+                    .build(),
+                residency: None,
+            });
         }
         for (order, zone) in fog_zones.into_iter().enumerate() {
             commands.spawn((
@@ -422,43 +432,17 @@ pub(crate) fn apply_world_loaded(
                     }
                     continue;
                 }
-                if !pre_store_far {
-                    spawns.objects.send(SpawnFromSavedObject {
-                        object,
-                        residency: None,
-                    });
-                    continue;
-                }
-                let Some(transform) = saved_object_transform(&object, &way_points, &spots) else {
-                    continue;
-                };
-                send_or_store_object(
-                    &mut residency,
-                    &mut cache,
-                    &spawns,
+                spawns.objects.send(SpawnFromSavedObject {
                     object,
-                    transform,
-                    spawn_origin,
-                );
+                    residency: None,
+                });
             }
         } else {
             for object in prototypes.values().filter_map(saved_object_from_prototype) {
-                if !pre_store_far {
-                    spawns.objects.send(SpawnFromSavedObject {
-                        object,
-                        residency: None,
-                    });
-                    continue;
-                }
-                let transform = object.transform;
-                send_or_store_object(
-                    &mut residency,
-                    &mut cache,
-                    &spawns,
+                spawns.objects.send(SpawnFromSavedObject {
                     object,
-                    transform,
-                    spawn_origin,
-                );
+                    residency: None,
+                });
             }
             if spawn_player_entity {
                 spawns.objects.send(SpawnFromSavedObject {
@@ -691,35 +675,92 @@ pub(super) fn saved_object_from_prototype(prototype: &VobPrototype) -> Option<Sa
     Some(object)
 }
 
-/// Sends an object through the normal spawn path when it starts near the load
-/// origin, otherwise registers it as stored with its saved payload.
-pub(super) fn send_or_store_object(
-    manager: &mut ResidencyManager,
-    cache: &mut ResidencyCache,
-    spawns: &WorldSpawnMessages,
-    object: SavedObject,
-    transform: Transform,
-    origin: Vec3,
-) {
-    let position = RoughPositionXZ::from_world(transform.translation);
-    let distance_squared = position
-        .distance_squared(RoughPositionXZ::from_world(origin))
-        .max(0) as f32;
-    let despawn = manager.config().despawn_significance;
-    if distance_squared > despawn * despawn {
-        let handle = manager.add_stored(position);
-        cache.0.insert(handle, object);
-        return;
-    }
-    spawns.objects.send(SpawnFromSavedObject {
-        object,
-        residency: None,
-    });
-}
-
 /// Start position of the player when a world spawn has no explicit one.
 fn default_player_transform() -> Transform {
     Transform::from_xyz(-97.0, 5.0, -7.0)
+}
+
+fn registration_viewpoint(
+    load_viewpoint: &LoadSpawnViewpoint,
+    viewpoint: &ViewpointPosition,
+) -> Option<RoughPositionXZ> {
+    match load_viewpoint.0 {
+        Some(origin) => origin.map(|viewpoint| viewpoint.0),
+        None => Some(viewpoint.0),
+    }
+}
+
+fn prototype_residency_radius(prototype: &VobPrototype) -> Option<f32> {
+    match prototype {
+        VobPrototype::Static(spawn) => Some(spawn.radius),
+        VobPrototype::Mob(spawn) => Some(spawn.radius),
+        VobPrototype::Item(_) => Some(ITEM_RESIDENCY_RADIUS),
+        VobPrototype::Mover(_) => None,
+    }
+}
+
+fn valid_pre_spawn_radius(radius: f32) -> f32 {
+    if radius.is_finite() && radius > 0.0 {
+        return radius;
+    }
+    warn_once!(
+        "Invalid pre-spawn residency radius {radius}, assuming {RESIDENCY_FALLBACK_RADIUS}m"
+    );
+    RESIDENCY_FALLBACK_RADIUS
+}
+
+struct SavedObjectSpawnContext<'a> {
+    way_points: &'a WayPoints,
+    spots: &'a Spots,
+    spawns: &'a WorldSpawnMessages,
+    position_filter: &'a SpawnPositionFilter,
+    viewpoint: Option<RoughPositionXZ>,
+    manager: &'a mut ResidencyManager,
+    cache: &'a mut ResidencyCache,
+}
+
+impl SavedObjectSpawnContext<'_> {
+    fn register(
+        &mut self,
+        request: &SpawnFromSavedObject,
+        object: &SavedObject,
+        transform: Transform,
+        prototype: Option<&VobPrototype>,
+    ) -> Option<ResidencyHandle> {
+        if let Some(handle) = request.residency {
+            return Some(handle);
+        }
+        let (radius, boost) = registration_bounds(object, prototype)?;
+        match register_saved_object(
+            self.manager,
+            self.cache,
+            object.clone(),
+            RoughPositionXZ::from_world(transform.translation),
+            radius,
+            boost,
+            self.viewpoint,
+        ) {
+            RegisteredSpawn::Spawn(handle) => Some(handle),
+            RegisteredSpawn::Stored | RegisteredSpawn::Rejected => None,
+        }
+    }
+}
+
+fn registration_bounds(
+    object: &SavedObject,
+    prototype: Option<&VobPrototype>,
+) -> Option<(f32, f32)> {
+    if object.npc.is_some() {
+        warn_once!(
+            "No pre-spawn residency radius for npc spawn, assuming {RESIDENCY_FALLBACK_RADIUS}m"
+        );
+        return Some((RESIDENCY_FALLBACK_RADIUS, NPC_RESIDENCY_ENTITY_BOOST));
+    }
+    if object.item.is_some() {
+        return Some((ITEM_RESIDENCY_RADIUS, 1.0));
+    }
+    let radius = prototype_residency_radius(prototype?)?;
+    Some((valid_pre_spawn_radius(radius), 1.0))
 }
 
 pub(crate) fn spawn_from_saved_objects(
@@ -732,66 +773,160 @@ pub(crate) fn spawn_from_saved_objects(
     mut visuals: WorldVisualSpawner,
     asset_server: Res<AssetServer>,
     vfs: Res<ZenginVfs>,
+    mut residency: ResidencySpawnParams,
     mut commands: Commands,
     mut spawn_npc: MessageWriter<SpawnNpc>,
     mut player_spawn: MessageWriter<SpawnPlayer>,
 ) {
     let _perf = perf_debug!();
+    let viewpoint = registration_viewpoint(&residency.load_viewpoint, &residency.viewpoint);
+    let mut context = SavedObjectSpawnContext {
+        way_points: &way_points,
+        spots: &spots,
+        spawns: &spawns,
+        position_filter: &residency.position_filter,
+        viewpoint,
+        manager: &mut residency.manager,
+        cache: &mut residency.cache,
+    };
     for request in requests.read() {
         let object = &request.object;
         if let Some(id) = object.visual_id {
-            let Some(visual) = templates.get(id) else {
-                warn!("No world visual template for id {}", id.0);
-                continue;
-            };
-            visuals.spawn(
+            spawn_visual_request(
+                &mut context,
+                request,
+                id,
+                &templates,
+                &mut visuals,
                 &mut commands,
                 &asset_server,
                 &vfs,
-                visual,
-                id,
-                request.residency,
             );
-            continue;
+        } else if object.player.is_some() {
+            spawn_player_request(&context, object, &mut player_spawn);
+        } else {
+            spawn_resident_object_request(&mut context, request, &prototypes, &mut spawn_npc);
         }
-        if object.player.is_some() {
-            let Some(transform) = saved_object_transform(object, &way_points, &spots) else {
-                continue;
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn spawn_visual_request(
+    context: &mut SavedObjectSpawnContext<'_>,
+    request: &SpawnFromSavedObject,
+    id: WorldVisualId,
+    templates: &WorldVisualTemplates,
+    visuals: &mut WorldVisualSpawner,
+    commands: &mut Commands,
+    asset_server: &AssetServer,
+    vfs: &ZenginVfs,
+) {
+    let Some(visual) = templates.get(id) else {
+        warn!("No world visual template for id {}", id.0);
+        if let Some(handle) = request.residency {
+            abort_registered_spawn(context.manager, context.cache, handle);
+        }
+        return;
+    };
+    let handle = match request.residency {
+        Some(handle) => handle,
+        None => {
+            let outcome = register_saved_object(
+                context.manager,
+                context.cache,
+                request.object.clone(),
+                RoughPositionXZ::from_world(visual.position()),
+                valid_pre_spawn_radius(visual.residency_radius()),
+                visual.residency_boost(),
+                context.viewpoint,
+            );
+            let RegisteredSpawn::Spawn(handle) = outcome else {
+                return;
             };
-            player_spawn.write(SpawnPlayer {
-                transform: Some(transform),
-            });
-            continue;
+            handle
         }
-        if let Some(npc) = &object.npc {
-            spawn_npc.write(npc_spawn_request(npc, object, request.residency));
+    };
+    if visuals
+        .spawn(commands, asset_server, vfs, visual, id, Some(handle))
+        .is_none()
+    {
+        warn!("Failed to spawn world visual id {}", id.0);
+        abort_registered_spawn(context.manager, context.cache, handle);
+    }
+}
+
+fn spawn_player_request(
+    context: &SavedObjectSpawnContext<'_>,
+    object: &SavedObject,
+    player_spawn: &mut MessageWriter<SpawnPlayer>,
+) {
+    let Some(transform) = saved_object_transform(object, context.way_points, context.spots) else {
+        return;
+    };
+    player_spawn.write(SpawnPlayer {
+        transform: Some(transform),
+    });
+}
+
+fn spawn_resident_object_request(
+    context: &mut SavedObjectSpawnContext<'_>,
+    request: &SpawnFromSavedObject,
+    prototypes: &VobPrototypes,
+    spawn_npc: &mut MessageWriter<SpawnNpc>,
+) {
+    let object = &request.object;
+    if object.npc.is_none() && object.item.is_none() && object.mob_base.is_none() {
+        return;
+    }
+    let Some(transform) = saved_object_transform(object, context.way_points, context.spots) else {
+        return;
+    };
+    if object.npc.is_none() && !context.position_filter.allows(transform.translation) {
+        return;
+    }
+    let prototype = match &object.mob_base {
+        Some(mob_base) => {
+            let Some(prototype) = prototypes.get(mob_base.vob_id) else {
+                warn!("No vob prototype for saved object vob({})", mob_base.vob_id);
+                return;
+            };
+            if matches!(prototype, VobPrototype::Mover(_))
+                && object.item.is_none()
+                && object.npc.is_none()
+            {
+                send_saved_prototype(
+                    context.spawns,
+                    prototype,
+                    object.chest.as_ref(),
+                    transform,
+                    None,
+                );
+                return;
+            }
+            Some(prototype)
         }
-        if object.item.is_none() && object.mob_base.is_none() {
-            continue;
-        }
-        let Some(transform) = saved_object_transform(object, &way_points, &spots) else {
-            continue;
-        };
-        if let Some(item) = &object.item {
-            spawns.items.send(SpawnItem {
-                instance_id: item.instance_id,
-                transform: Some(transform),
-                residency: request.residency,
-            });
-        }
-        let Some(mob_base) = &object.mob_base else {
-            continue;
-        };
-        let Some(prototype) = prototypes.get(mob_base.vob_id) else {
-            warn!("No vob prototype for saved object vob({})", mob_base.vob_id);
-            continue;
-        };
+        None => None,
+    };
+    let Some(handle) = context.register(request, object, transform, prototype) else {
+        return;
+    };
+    if let Some(npc) = &object.npc {
+        spawn_npc.write(npc_spawn_request(npc, object, Some(handle)));
+    }
+    if let Some(item) = &object.item {
+        context.spawns.items.send(SpawnItem {
+            instance_id: item.instance_id,
+            transform: Some(transform),
+            residency: Some(handle),
+        });
+    }
+    if let Some(prototype) = prototype {
         send_saved_prototype(
-            &spawns,
+            context.spawns,
             prototype,
             object.chest.as_ref(),
             transform,
-            request.residency,
+            Some(handle),
         );
     }
 }
@@ -941,6 +1076,7 @@ fn spawn_player(
 
 /// NPC are heavy on CPU so make them spawn closer, static objects can be visible from far away
 const NPC_RESIDENCY_BOOST: f32 = 0.75;
+const NPC_RESIDENCY_ENTITY_BOOST: f32 = 1.0 / SKINNED_MESH_BOUNDS_MARGIN * NPC_RESIDENCY_BOOST;
 
 /// Spawns every npc from the sim-resolved spawn data.
 #[allow(clippy::cognitive_complexity)]
@@ -953,6 +1089,7 @@ pub(crate) fn spawn_npc_entities(
     spots: Res<Spots>,
     npc_filter: Res<NpcSpawnNameFilter>,
     position_filter: Res<SpawnPositionFilter>,
+    mut residency: ResidencySpawnParams,
 ) {
     let _perf = perf_debug!();
     for batch in effects.read() {
@@ -964,11 +1101,19 @@ pub(crate) fn spawn_npc_entities(
                 continue;
             };
             for spawn in queued {
+                let handle = spawn.residency;
                 let Some(facts) = npcs.iter().find(|npc| npc.requested == spawn.instance_id) else {
                     warn!("No instance state for npc({}) spawn", spawn.instance_id);
+                    if let Some(handle) = handle {
+                        abort_registered_spawn(
+                            &mut residency.manager,
+                            &mut residency.cache,
+                            handle,
+                        );
+                    }
                     continue;
                 };
-                spawn_npc_from_facts(
+                if !spawn_npc_from_facts(
                     &mut commands,
                     &vfs,
                     &way_points,
@@ -977,7 +1122,10 @@ pub(crate) fn spawn_npc_entities(
                     &position_filter,
                     spawn,
                     facts,
-                );
+                ) && let Some(handle) = handle
+                {
+                    abort_registered_spawn(&mut residency.manager, &mut residency.cache, handle);
+                }
             }
         }
     }
@@ -994,13 +1142,13 @@ fn spawn_npc_from_facts(
     position_filter: &SpawnPositionFilter,
     spawn: SpawnNpc,
     facts: &zengin_protocol::NpcSpawnFacts,
-) {
+) -> bool {
     if !npc_filter.allows(&facts.symbol_name, facts.display_name.as_deref()) {
         debug!(
             "Skipping npc({}) {} spawn, filtered by name",
             facts.script_instance, facts.symbol_name
         );
-        return;
+        return false;
     }
 
     let mut transform = if let Some(tr) = spawn.transform {
@@ -1024,7 +1172,7 @@ fn spawn_npc_from_facts(
                 "No location found for npc({}) on({})",
                 facts.script_instance, name
             );
-            return;
+            return false;
         };
         transform
     };
@@ -1041,7 +1189,7 @@ fn spawn_npc_from_facts(
             "Skipping npc({}) {} spawn, outside the spawn position filter",
             facts.script_instance, facts.symbol_name
         );
-        return;
+        return false;
     }
 
     let Some(body_model) = mesh_body_path(vfs, &facts.body_model) else {
@@ -1049,7 +1197,7 @@ fn spawn_npc_from_facts(
             "No mesh for npc({}) body model({})",
             facts.script_instance, facts.body_model
         );
-        return;
+        return false;
     };
     let head_model = facts.head_model.as_deref().and_then(|name| {
         let path = mesh_model_path(vfs, name);
@@ -1090,10 +1238,8 @@ fn spawn_npc_from_facts(
         DisplayName(facts.spawn_name.clone()),
         Visibility::default(),
         GameNpc::with_script_instance(facts.instance, facts.script_instance),
-        ResidencyManagedMarker,
         ResidencyMovingMarker,
-        //
-        ResidencyBoost(1.0 / SKINNED_MESH_BOUNDS_MARGIN * NPC_RESIDENCY_BOOST),
+        ResidencyBoost(NPC_RESIDENCY_ENTITY_BOOST),
         NpcModel {
             hierarchy,
             body_model,
@@ -1126,6 +1272,7 @@ fn spawn_npc_from_facts(
     if let Some(overlay) = &spawn.overlay {
         entity.insert(NpcOverlay(Some(overlay.clone())));
     }
+    true
 }
 
 /// Converts a protocol routine entry into the sim value the ECS components hold.
@@ -1245,7 +1392,7 @@ pub(crate) fn spawn_item_entities(
     mut handles_map: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
     vfs: Res<ZenginVfs>,
-    position_filter: Res<SpawnPositionFilter>,
+    mut residency: ResidencySpawnParams,
     mut commands: Commands,
 ) {
     let _perf = perf_debug!();
@@ -1258,36 +1405,58 @@ pub(crate) fn spawn_item_entities(
                 continue;
             };
             for spawn in queued {
+                let handle = spawn.residency;
                 let Some(facts) = items
                     .iter()
                     .find(|item| item.requested == spawn.instance_id)
                 else {
                     warn!("No item spawn data for item({})", spawn.instance_id);
+                    if let Some(handle) = handle {
+                        abort_registered_spawn(
+                            &mut residency.manager,
+                            &mut residency.cache,
+                            handle,
+                        );
+                    }
                     continue;
                 };
                 let Some(waypoint_tr) = spawn.transform else {
+                    warn!("No transform for item({}) spawn", facts.script_instance);
+                    if let Some(handle) = handle {
+                        abort_registered_spawn(
+                            &mut residency.manager,
+                            &mut residency.cache,
+                            handle,
+                        );
+                    }
                     continue;
                 };
-                if !position_filter.allows(waypoint_tr.translation) {
-                    debug!(
-                        "Skipping item({}) spawn, outside the spawn position filter",
-                        facts.script_instance
-                    );
-                    continue;
-                }
                 let Some(model) = mesh_model_path(&vfs, &facts.visual) else {
                     warn_once!("No mesh path for item({})", facts.script_instance);
+                    if let Some(handle) = handle {
+                        abort_registered_spawn(
+                            &mut residency.manager,
+                            &mut residency.cache,
+                            handle,
+                        );
+                    }
                     continue;
                 };
                 let model_handle = handles_map.get_model_handle(&asset_server, &model, None);
                 let Some(object_id) = crate::ItemObjectId::from_instance(facts.object) else {
                     warn!("No object id for item({})", facts.script_instance);
+                    if let Some(handle) = handle {
+                        abort_registered_spawn(
+                            &mut residency.manager,
+                            &mut residency.cache,
+                            handle,
+                        );
+                    }
                     continue;
                 };
                 let mut entity = commands.spawn((
                     Name::new(facts.name.clone()),
                     DisplayName(facts.display_name.clone()),
-                    ResidencyManagedMarker,
                     ZenGinModelComponent {
                         model_handle,
                         ..default()
@@ -1296,7 +1465,7 @@ pub(crate) fn spawn_item_entities(
                     waypoint_tr,
                     GameItem::new(object_id),
                 ));
-                if let Some(handle) = spawn.residency {
+                if let Some(handle) = handle {
                     entity.insert((
                         StreamingProxy::new(handle),
                         RoughPositionXZ::from_world(waypoint_tr.translation),

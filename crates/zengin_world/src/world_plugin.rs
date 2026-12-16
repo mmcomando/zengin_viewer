@@ -4,7 +4,9 @@ use crate::WorldEntityMarker;
 use crate::WorldMesh;
 use crate::gameplay::camera::CameraResource;
 use crate::gameplay::game_time::{GameTime, PlayTime};
-use crate::gameplay::residency::{EntityResidencyHandles, ResidencyCache, ResidencyPlugin};
+use crate::gameplay::residency::{
+    EntityResidencyHandles, LoadSpawnViewpoint, ResidencyCache, ResidencyPlugin,
+};
 use crate::gui::{InventoryUiState, JournalUiState, StatsUiState};
 use crate::instance_index::InstanceIndex;
 use crate::interaction::selection::Selection;
@@ -317,6 +319,9 @@ pub fn reset_world_state(world: &mut World, reset_script: bool) {
     }
     if let Some(mut cache) = world.get_resource_mut::<ResidencyCache>() {
         cache.0.clear();
+    }
+    if let Some(mut load_viewpoint) = world.get_resource_mut::<LoadSpawnViewpoint>() {
+        load_viewpoint.0 = None;
     }
     if let Some(mut cache) = world.get_resource_mut::<crate::world_spawn::WorldVisualTemplates>() {
         cache.clear();

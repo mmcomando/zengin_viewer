@@ -13,7 +13,6 @@ use zen_kit_rs::misc::AlphaFunction;
 
 use super::spawn::spawn_decal;
 use crate::ResidencyBoost;
-use crate::ResidencyManagedMarker;
 use crate::WorldVisualId;
 use crate::ZenginVfs;
 use crate::common::{Decal, ParticleEffectSpawn, PfxControllerSpawn};
@@ -44,7 +43,7 @@ pub(crate) enum WorldVisual {
 }
 
 impl WorldVisual {
-    fn position(&self) -> Vec3 {
+    pub(crate) fn position(&self) -> Vec3 {
         match self {
             Self::Decal(decal) => decal.position,
             Self::ParticleEffect(spawn) => spawn.position,
@@ -71,6 +70,14 @@ impl WorldVisual {
                 RESIDENCY_FALLBACK_RADIUS
             }
             Self::ParticleEffect(_) | Self::PfxController(_) => PARTICLE_RESIDENCY_RADIUS,
+        }
+    }
+
+    pub(crate) fn residency_boost(&self) -> f32 {
+        if self.is_particle() {
+            PARTICLE_RESIDENCY_BOOST
+        } else {
+            1.0
         }
     }
 }
@@ -235,7 +242,7 @@ fn spawn_world_visual(
     };
 
     let mut entity_commands = commands.entity(entity);
-    entity_commands.insert((ResidencyManagedMarker, id));
+    entity_commands.insert(id);
     if visual.is_particle() {
         entity_commands.insert(ResidencyBoost(PARTICLE_RESIDENCY_BOOST));
     }

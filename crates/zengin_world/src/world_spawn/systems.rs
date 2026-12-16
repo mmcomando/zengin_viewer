@@ -2,7 +2,6 @@ use super::*;
 
 use dev_util::{RoughPositionXZ, StreamingProxy};
 
-use crate::ResidencyManagedMarker;
 use crate::{DYNAMIC_OBJECT, STATIC_OBJECT};
 
 /// The world-mesh safety floor. It catches characters that fall through the
@@ -71,13 +70,9 @@ pub(super) fn spawn_static_models(
     mut commands: Commands,
     mut handles_map: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
-    position_filter: Res<SpawnPositionFilter>,
 ) {
     let _perf = perf_debug!();
     for spawn in spawns.read() {
-        if !position_filter.allows(spawn.tr.translation) {
-            continue;
-        }
         let model_handle = handles_map.get_model_handle(&asset_server, &spawn.archetype, None);
         let name = std::path::Path::new(&spawn.archetype)
             .file_stem()
@@ -86,7 +81,6 @@ pub(super) fn spawn_static_models(
             .to_string();
         let mut entity = commands.spawn((
             Name::new(name.clone()),
-            ResidencyManagedMarker,
             ZenGinModelComponent {
                 model_handle,
                 convex_colider: spawn.collides,
@@ -122,14 +116,10 @@ pub(super) fn spawn_mobs(
     asset_server: Res<AssetServer>,
     animation_files: Res<AnimationFiles>,
     mob_focus_names: Res<MobFocusNames>,
-    position_filter: Res<SpawnPositionFilter>,
 ) {
     let _perf = perf_debug!();
     let mobs: Vec<SpawnMob> = spawns.read().cloned().collect();
     for mob in mobs {
-        if !position_filter.allows(mob.tr.translation) {
-            continue;
-        }
         let SpawnMob {
             base,
             tr,
@@ -171,7 +161,6 @@ pub(super) fn spawn_mobs(
         };
         let mut entity = commands.spawn((
             Name::new(name),
-            ResidencyManagedMarker,
             base,
             MobPose {
                 scheme,
