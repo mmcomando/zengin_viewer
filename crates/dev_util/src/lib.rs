@@ -15,6 +15,8 @@
 //!   executor.
 //! - [`residency_manager`] generational handles and tiered round-robin
 //!   significance evaluation for entity streaming.
+//! - [`important_loading`] pending visual load markers and important-object
+//!   counting for the streaming loading indicator.
 //! - [`wav_duration`] reads the play time out of a wav byte buffer.
 //! - [`time_format`] formats save timestamps, the in-game clock and play time.
 //! - [`statistics`] the debug statistics resource, refresh message and plugin.
@@ -22,6 +24,7 @@
 pub mod amortized_executor;
 pub mod external_messages;
 pub mod hash;
+mod important_loading;
 mod logging;
 pub mod perf_debug;
 mod residency_manager;
@@ -31,6 +34,9 @@ pub mod ui_kit;
 pub mod updater;
 mod wav;
 
+pub use crate::important_loading::{
+    ImportantLoadConfig, ImportantLoadedManager, ObjectLoadingMarker, track_important_loading,
+};
 pub use crate::residency_manager::{
     ResidencyConfig, ResidencyHandle, ResidencyManager, ResidencyManagerPlugin,
     ResidencyRegistration, ResidencyRequest, ResidencySet, ResidencyState, RoughPositionXZ,

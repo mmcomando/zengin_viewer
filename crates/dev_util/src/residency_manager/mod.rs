@@ -32,6 +32,7 @@ mod systems;
 
 pub use config::{ResidencyConfig, TierConfig};
 pub use handle::{ResidencyHandle, StreamingProxy};
+pub(crate) use manager::{DEFAULT_BOOST, DEFAULT_RADIUS};
 pub use manager::{ResidencyManager, ResidencyRegistration};
 pub use plugin::ResidencyManagerPlugin;
 pub use position::{RoughPositionXZ, ViewpointPosition};

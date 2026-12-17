@@ -1,6 +1,6 @@
 use super::*;
 
-use dev_util::{RoughPositionXZ, StreamingProxy};
+use dev_util::{ObjectLoadingMarker, RoughPositionXZ, StreamingProxy};
 
 use crate::{DYNAMIC_OBJECT, STATIC_OBJECT};
 
@@ -96,6 +96,7 @@ pub(super) fn spawn_static_models(
                 focus_name: String::new(),
             },
             StaticMesh,
+            ObjectLoadingMarker,
         ));
         if let Some(handle) = spawn.residency {
             entity.insert((
@@ -230,12 +231,15 @@ pub(super) fn spawn_mobs(
                 &visual_stem,
                 0,
             );
-            entity.insert(ZenGinModelComponent {
-                model_handle,
-                convex_colider: collides,
-                animation_handle,
-                ..default()
-            });
+            entity.insert((
+                ZenGinModelComponent {
+                    model_handle,
+                    convex_colider: collides,
+                    animation_handle,
+                    ..default()
+                },
+                ObjectLoadingMarker,
+            ));
             entity.insert(MobAnimation {
                 stem: visual_stem,
                 state: 0,
@@ -314,11 +318,14 @@ pub(super) fn spawn_movers(
             ));
         }
         if let Some(model_handle) = model_handle {
-            entity.insert(ZenGinModelComponent {
-                model_handle,
-                convex_colider: spawn.collides,
-                ..default()
-            });
+            entity.insert((
+                ZenGinModelComponent {
+                    model_handle,
+                    convex_colider: spawn.collides,
+                    ..default()
+                },
+                ObjectLoadingMarker,
+            ));
         }
     }
 }

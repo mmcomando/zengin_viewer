@@ -212,7 +212,8 @@ fn main() {
         .add_plugins(zengin_world::LoadingScreenPlugin)
         .add_plugins(zengin_world::MainMenuPlugin)
         .add_plugins(zengin_world::ScreenMessagesPlugin)
-        .add_plugins(zengin_world::StatsUiPlugin);
+        .add_plugins(zengin_world::StatsUiPlugin)
+        .add_plugins(zengin_world::StreamingLoadingPlugin);
 
     // Sound playback; `--no-sound` leaves the message flows and definitions in
     // place but spawns no audio entities.

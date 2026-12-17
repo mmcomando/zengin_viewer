@@ -4,6 +4,7 @@ use crate::WorldEntityMarker;
 use crate::WorldMesh;
 use crate::gameplay::camera::{CameraResource, EditorMode};
 use crate::gameplay::game_time::{GameTime, PlayTime};
+use crate::gameplay::important_loading::ImportantLoadingPlugin;
 use crate::gameplay::residency::{
     EntityResidencyHandles, LoadSpawnViewpoint, ResidencyCache, ResidencyPlugin,
 };
@@ -41,6 +42,7 @@ impl Plugin for ZenGinWorldPlugin {
         app.add_plugins(WorldSpawnPlugin);
         app.add_plugins(NpcVisualSpawnPlugin);
         app.add_plugins(ResidencyPlugin);
+        app.add_plugins(ImportantLoadingPlugin);
 
         app.init_resource::<WayPoints>();
         app.init_resource::<Spots>();

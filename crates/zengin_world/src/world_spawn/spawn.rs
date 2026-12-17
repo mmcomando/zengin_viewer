@@ -2,7 +2,8 @@ use super::*;
 
 use bevy::render::render_resource::Face;
 use dev_util::{
-    ResidencyHandle, ResidencyManager, RoughPositionXZ, StreamingProxy, ViewpointPosition, test_log,
+    ObjectLoadingMarker, ResidencyHandle, ResidencyManager, RoughPositionXZ, StreamingProxy,
+    ViewpointPosition, test_log,
 };
 use zengin_protocol::{SimControl, SimEffect};
 
@@ -1436,6 +1437,7 @@ fn spawn_npc_entity(
             model_fatness: facts.model_fatness,
         },
         NpcAnimations::default(),
+        ObjectLoadingMarker,
         transform,
     ));
     if let Some(handle) = residency {
@@ -1679,6 +1681,7 @@ pub(crate) fn spawn_item_entities(
                         model_handle,
                         ..default()
                     },
+                    ObjectLoadingMarker,
                     Visibility::default(),
                     waypoint_tr,
                     GameItem::new(object_id),

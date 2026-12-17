@@ -143,9 +143,12 @@ impl ResidencyCache {
 #[derive(Resource, Default)]
 pub(crate) struct EntityResidencyHandles(pub(crate) EntityHashMap<ResidencyHandle>);
 
+pub(crate) const RESIDENCY_DESPAWN_SIGNIFICANCE: f32 = 250.0;
+pub(crate) const RESIDENCY_SPAWN_SIGNIFICANCE: f32 = RESIDENCY_DESPAWN_SIGNIFICANCE - 20.0;
+
 fn residency_config() -> ResidencyConfig {
-    let despawn_significance = 250.0;
-    let spawn_significance = despawn_significance - 20.0;
+    let despawn_significance = RESIDENCY_DESPAWN_SIGNIFICANCE;
+    let spawn_significance = RESIDENCY_SPAWN_SIGNIFICANCE;
 
     ResidencyConfig {
         despawn_significance,

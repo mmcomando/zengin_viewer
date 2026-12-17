@@ -46,7 +46,7 @@ const EXAMPLE_ANIMATION: &str = "zengin://_WORK/DATA/ANIMS/_COMPILED/HUMANS-S_FI
 // const EXAMPLE_ANIMATION: &str = "zengin://_WORK/DATA/ANIMS/_COMPILED/HUMANS-S_RUNL.MAN";
 
 #[derive(Component, Default)]
-struct NpcVisualSpawnedMarker {}
+pub(crate) struct NpcVisualSpawnedMarker {}
 
 /// Gives every npc that entered the near distance its animation controller and
 /// locomotion sequencer, so gameplay systems can drive npc animation without

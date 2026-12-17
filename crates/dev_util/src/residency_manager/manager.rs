@@ -138,9 +138,9 @@ impl Thresholds {
 }
 
 /// Bounding radius in meters used until the caller sets another one.
-const DEFAULT_RADIUS: f32 = 2.0;
+pub(crate) const DEFAULT_RADIUS: f32 = 2.0;
 /// Boost that leaves the bounding radius unchanged.
-const DEFAULT_BOOST: f32 = 1.0;
+pub(crate) const DEFAULT_BOOST: f32 = 1.0;
 
 // Perf field names for the first eight tiers; extra tiers share the fallback
 // names returned by the helpers below.

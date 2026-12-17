@@ -225,6 +225,7 @@ pub use crate::gui::{
     GameLogEntry, GameLogPlugin, HealthBarsPlugin, InventoryUiPlugin, InventoryUiState,
     JournalUiPlugin, JournalUiState, LoadingScreenPlugin, LockpickOpened, LootSource,
     MainMenuPlugin, OpenLockpick, OpenLoot, ScreenMessagesPlugin, StatsUiPlugin, StatsUiState,
+    StreamingLoadingPlugin,
 };
 pub use crate::gui::{
     MenuDefinition, MenuItemDefinition, MenuSource, MenuSourceHandle, ensure_menu_source,

@@ -6,6 +6,7 @@ use crate::debug::{DebugNpc, ReloadWorldEntities};
 use crate::graphics::RenderOptions;
 use crate::gui_debug::gizmos::GizmosOptions;
 use crate::gui_debug::toggle_visibility::{OptionsChanged, ShowOptions};
+use dev_util::ImportantLoadedManager;
 use dev_util::statistics::{RefreshStatistics, Statistics};
 use zengin_world::AppState;
 use zengin_world::GameTime;
@@ -31,6 +32,7 @@ pub(crate) struct InfoParams<'w, 's> {
     render_options: ResMut<'w, RenderOptions>,
     statistics: Res<'w, Statistics>,
     statistics_zengin: Res<'w, StatisticsZengin>,
+    important_loaded: Res<'w, ImportantLoadedManager>,
     show_options: ResMut<'w, ShowOptions>,
     gizmos_options: ResMut<'w, GizmosOptions>,
     statistics_changed: MessageWriter<'w, OptionsChanged>,
@@ -61,6 +63,7 @@ pub(crate) fn info_tab_ui(ui: &mut Ui, info: &mut InfoParams) {
                 ui,
                 &info.statistics,
                 &info.statistics_zengin,
+                &info.important_loaded,
                 &mut info.refresh_statistics,
             );
             options_changed |=

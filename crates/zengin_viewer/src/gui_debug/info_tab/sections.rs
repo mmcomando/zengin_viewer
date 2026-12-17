@@ -5,6 +5,7 @@ use crate::debug::{DebugNpc, ReloadWorldEntities};
 use crate::graphics::RenderOptions;
 use crate::gui_debug::gizmos::GizmosOptions;
 use crate::gui_debug::toggle_visibility::ShowOptions;
+use dev_util::ImportantLoadedManager;
 use dev_util::statistics::{RefreshStatistics, Statistics};
 use zengin_protocol::SimControl;
 use zengin_world::{
@@ -61,6 +62,7 @@ pub(super) fn statistics_section(
     ui: &mut Ui,
     statistics: &Statistics,
     statistics_zengin: &StatisticsZengin,
+    important_loaded: &ImportantLoadedManager,
     refresh_statistics: &mut MessageWriter<RefreshStatistics>,
 ) {
     egui::CollapsingHeader::new("Statistics")
@@ -102,6 +104,16 @@ pub(super) fn statistics_section(
                         ui,
                         "Particles Spawned/Frame",
                         statistics_zengin.particles_spawned_per_frame,
+                    );
+                    add_value(
+                        ui,
+                        "Objects Loading (Important)",
+                        important_loaded.important_pending() as i64,
+                    );
+                    add_value(
+                        ui,
+                        "Objects Loading (Total)",
+                        important_loaded.total_pending() as i64,
                     );
 
                     ui.label("Refresh");
