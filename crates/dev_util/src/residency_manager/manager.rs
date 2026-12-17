@@ -34,6 +34,7 @@ pub struct ResidencyManager {
     thresholds: Thresholds,
     next_serial: u64,
     viewpoint: RoughPositionXZ,
+    previous_viewpoint: Option<RoughPositionXZ>,
 }
 
 /// Outcome of registering an object whose entity has not been created yet.
@@ -207,6 +208,7 @@ impl ResidencyManager {
             thresholds,
             next_serial: 0,
             viewpoint: RoughPositionXZ::default(),
+            previous_viewpoint: None,
         }
     }
 
@@ -404,6 +406,7 @@ impl ResidencyManager {
         self.requests.clear();
         self.next_serial = 0;
         self.viewpoint = RoughPositionXZ::default();
+        self.previous_viewpoint = None;
     }
 
     /// Takes the queued spawn/despawn requests in the order they were decided.
@@ -499,6 +502,10 @@ impl ResidencyManager {
     /// handles.
     pub fn tick(&mut self, viewpoint: RoughPositionXZ) {
         let perf = perf_debug!();
+        let moved_cells = self
+            .previous_viewpoint
+            .map_or(0.0, |previous| previous.distance(viewpoint));
+        self.previous_viewpoint = Some(viewpoint);
         self.viewpoint = viewpoint;
 
         let immediate = std::mem::take(&mut self.immediate);
@@ -507,10 +514,23 @@ impl ResidencyManager {
             self.evaluate(handle, None);
         }
 
+        let extra_budget = catch_up_budget(moved_cells);
+        let total_queued = if extra_budget > 0 {
+            perf.record_count("catch_up_budget", extra_budget);
+            self.queues.iter().map(VecDeque::len).sum::<usize>()
+        } else {
+            0
+        };
         for tier in 0..self.queues.len() {
             let len = self.queues[tier].len();
             perf.record_count(tier_len_field(tier), len);
-            let chunk = tier_chunk(len, self.config.tiers[tier].period_frames);
+            let extra = extra_budget
+                .saturating_mul(len)
+                .checked_div(total_queued)
+                .unwrap_or(0);
+            let chunk = tier_chunk(len, self.config.tiers[tier].period_frames)
+                .saturating_add(extra)
+                .min(len);
             let mut evaluated = 0;
             for _ in 0..chunk {
                 let Some(scheduled) = self.queues[tier].pop_front() else {
@@ -581,6 +601,25 @@ impl ResidencyManager {
         }
         true
     }
+}
+
+/// Viewpoint movement in meter cells per tick above which catch-up evaluation
+/// starts; normal walking stays at zero for the extra budget.
+const CATCH_UP_MIN_MOVE_CELLS: f32 = 2.0;
+/// Extra queue entries evaluated per moved meter cell.
+const CATCH_UP_EVALS_PER_CELL: usize = 20;
+/// Upper bound on extra evaluations in one tick.
+const CATCH_UP_MAX_EVALS: usize = 1024;
+
+fn catch_up_budget(moved_cells: f32) -> usize {
+    if !moved_cells.is_finite() || moved_cells <= CATCH_UP_MIN_MOVE_CELLS {
+        return 0;
+    }
+    let scaled = moved_cells * CATCH_UP_EVALS_PER_CELL as f32;
+    if !scaled.is_finite() {
+        return CATCH_UP_MAX_EVALS;
+    }
+    (scaled as usize).min(CATCH_UP_MAX_EVALS)
 }
 
 /// Entries to evaluate this tick for a tier. The extra entry removes remainder
@@ -980,6 +1019,32 @@ mod tests {
         assert!(manager.take_requests().is_empty());
     }
 
+    #[test]
+    fn fast_viewpoint_move_evaluates_extra_queued_entries() {
+        let mut manager = ResidencyManager::new(catch_up_config());
+        let target = queue_stored_handles(&mut manager, RoughPositionXZ::new(1000, 0));
+
+        manager.tick(RoughPositionXZ::new(1000, 0));
+
+        assert_eq!(manager.state(target), Some(ResidencyState::Present));
+        assert!(
+            manager
+                .take_requests()
+                .contains(&ResidencyRequest::Spawn(target))
+        );
+    }
+
+    #[test]
+    fn normal_viewpoint_move_keeps_extra_budget_off() {
+        let mut manager = ResidencyManager::new(catch_up_config());
+        let target = queue_stored_handles(&mut manager, RoughPositionXZ::new(19, 0));
+
+        manager.tick(RoughPositionXZ::new(2, 0));
+
+        assert_eq!(manager.state(target), Some(ResidencyState::Stored));
+        assert!(manager.take_requests().is_empty());
+    }
+
     fn config() -> ResidencyConfig {
         ResidencyConfig {
             despawn_significance: 1.2,
@@ -1004,5 +1069,30 @@ mod tests {
                 },
             ],
         }
+    }
+
+    fn catch_up_config() -> ResidencyConfig {
+        ResidencyConfig {
+            despawn_significance: 10.0,
+            spawn_significance: 9.0,
+            tier_hysteresis: 0.0,
+            tiers: vec![TierConfig {
+                max_significance: f32::INFINITY,
+                period_frames: 256,
+            }],
+        }
+    }
+
+    fn queue_stored_handles(
+        manager: &mut ResidencyManager,
+        target_position: RoughPositionXZ,
+    ) -> ResidencyHandle {
+        for index in 0..200 {
+            manager.add_stored(RoughPositionXZ::new(2000 + index, 0));
+        }
+        let target = manager.add_stored(target_position);
+        manager.tick(RoughPositionXZ::new(0, 0));
+        assert!(manager.take_requests().is_empty());
+        target
     }
 }
