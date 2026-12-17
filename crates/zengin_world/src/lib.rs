@@ -156,7 +156,7 @@ pub use crate::dialog::DialogUiState;
 pub use crate::dialog::DialogVoice;
 pub use crate::dialog::SpeechSounds;
 pub use crate::dialog::texts::load_dialog_texts;
-pub use crate::game_state::{AppState, GameStatePlugin};
+pub use crate::game_state::{AppState, GameStatePlugin, LoadingScreenState};
 pub use crate::gui::inventory::{
     InventoryEntry, InventoryFlowChannel, InventoryMode, InventoryOwner, InventoryRequest,
     InventoryResult, InventoryWindowState,
@@ -225,7 +225,6 @@ pub use crate::gui::{
     GameLogEntry, GameLogPlugin, HealthBarsPlugin, InventoryUiPlugin, InventoryUiState,
     JournalUiPlugin, JournalUiState, LoadingScreenPlugin, LockpickOpened, LootSource,
     MainMenuPlugin, OpenLockpick, OpenLoot, ScreenMessagesPlugin, StatsUiPlugin, StatsUiState,
-    StreamingLoadingPlugin,
 };
 pub use crate::gui::{
     MenuDefinition, MenuItemDefinition, MenuSource, MenuSourceHandle, ensure_menu_source,

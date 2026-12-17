@@ -31,7 +31,7 @@ impl Plugin for ImportantLoadingPlugin {
             )
                 .chain()
                 .after(ResidencySet::Tick)
-                .run_if(in_state(AppState::InGame)),
+                .run_if(in_state(AppState::LoadScreen).or_else(in_state(AppState::InGame))),
         );
         app.add_systems(OnExit(AppState::InGame), reset_important_loading);
     }

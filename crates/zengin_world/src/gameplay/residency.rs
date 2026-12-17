@@ -52,8 +52,13 @@ impl Plugin for ResidencyPlugin {
         );
         app.add_systems(
             Update,
+            update_viewpoint
+                .before(ResidencySet::Tick)
+                .run_if(world_active),
+        );
+        app.add_systems(
+            Update,
             (
-                update_viewpoint.before(ResidencySet::Tick),
                 tick_residency.in_set(ResidencySet::Tick),
                 apply_residency_requests.after(ResidencySet::Tick),
             )
@@ -318,13 +323,23 @@ fn unmanage_corpses(
 }
 
 fn update_viewpoint(
+    state: Res<State<AppState>>,
     cameras: Query<&Transform, With<Camera3d>>,
     players: Query<&Transform, With<PlayerCharacter>>,
     mut viewpoint: ResMut<ViewpointPosition>,
     mut load_viewpoint: ResMut<LoadSpawnViewpoint>,
 ) {
     let _perf = dev_util::perf_debug!();
-    *load_viewpoint = LoadSpawnViewpoint::Current;
+    if matches!(state.get(), AppState::LoadScreen)
+        && let LoadSpawnViewpoint::Load { origin } = *load_viewpoint
+    {
+        if let Some(origin) = origin {
+            viewpoint.0 = origin.0;
+            return;
+        }
+    } else {
+        *load_viewpoint = LoadSpawnViewpoint::Current;
+    }
     let Some(transform) = cameras.iter().next().or_else(|| players.iter().next()) else {
         return;
     };

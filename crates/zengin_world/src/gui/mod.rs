@@ -11,7 +11,6 @@ pub(crate) mod menu_data;
 pub(crate) mod menu_screen;
 pub(crate) mod screen_messages;
 pub(crate) mod stats;
-pub(crate) mod streaming_loading;
 
 pub use crate::gui::chapter_screen::{
     ChapterScreenPlugin, ChapterScreenState, ChapterScreenUpdated,
@@ -32,4 +31,3 @@ pub use crate::gui::menu_data::{
 };
 pub use crate::gui::screen_messages::ScreenMessagesPlugin;
 pub use crate::gui::stats::{StatsUiPlugin, StatsUiState};
-pub use crate::gui::streaming_loading::StreamingLoadingPlugin;

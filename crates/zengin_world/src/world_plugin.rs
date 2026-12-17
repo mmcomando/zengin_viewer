@@ -2,6 +2,7 @@ use crate::AppState;
 use crate::PlayerCharacter;
 use crate::WorldEntityMarker;
 use crate::WorldMesh;
+use crate::game_state::{LoadingScreenReady, LoadingScreenState};
 use crate::gameplay::camera::{CameraResource, EditorMode};
 use crate::gameplay::game_time::{GameTime, PlayTime};
 use crate::gameplay::important_loading::ImportantLoadingPlugin;
@@ -30,8 +31,8 @@ use crate::{DialogUiState, MusicZones};
 use crate::{GameScriptLoaded, GameScriptReadyMarker};
 use avian3d::prelude::*;
 use bevy::prelude::*;
-use dev_util::ResidencyManager;
 use dev_util::perf_debug;
+use dev_util::{ImportantLoadedManager, ResidencyManager};
 
 /// Loads the zengin world data and spawns the world and player entities.
 pub struct ZenGinWorldPlugin;
@@ -133,17 +134,37 @@ impl Default for LoadingWorld {
     }
 }
 
-/// Total time spent in [`AppState::LoadScreen`].
+/// Minimum rendered frames a started loading screen stays visible.
+const LOADING_SCREEN_MIN_FRAMES: u32 = 20;
+
+/// Total time spent in [`AppState::LoadScreen`] and whether the world mesh was
+/// already reported ready.
 #[derive(Resource, Default)]
-struct LoadScreenElapsed(f32);
+struct LoadScreenElapsed {
+    time: f32,
+    world_ready: bool,
+}
 
 /// Queues the default world spawn. Called explicitly by the top-level setup
 /// and by the main menu's New Game action; replays request their worlds
 /// themselves instead.
 pub fn request_initial_world(world: &mut World) {
     let _perf = perf_debug!();
+    start_loading_screen(world, LOADING_SCREEN_MIN_FRAMES);
     info!("Requesting the default world spawn {START_WORLD}");
     request_world_spawn(world, START_WORLD);
+}
+
+fn start_loading_screen(world: &mut World, min_frames: u32) {
+    let _perf = perf_debug!();
+    world.resource_mut::<LoadingScreenState>().start(min_frames);
+    world.resource_mut::<LoadingScreenReady>().0 = false;
+    let mut elapsed = world.resource_mut::<LoadScreenElapsed>();
+    elapsed.time = 0.0;
+    elapsed.world_ready = false;
+    if let Some(mut important) = world.get_resource_mut::<ImportantLoadedManager>() {
+        important.reset();
+    }
 }
 
 /// Queues a spawn of `world_name` without touching script state, so it can
@@ -239,6 +260,7 @@ fn begin_world_load_with(
     restore: Option<Box<SaveGame>>,
     reset_script: bool,
 ) {
+    start_loading_screen(world, LOADING_SCREEN_MIN_FRAMES);
     reset_world_state(world, reset_script);
 
     if let Some(save) = restore.as_deref() {
@@ -382,6 +404,8 @@ pub fn reset_scenario_world(world: &mut World) {
     world.resource_mut::<PendingWorldSpawns>().0.clear();
     *world.resource_mut::<CurrentWorld>() = CurrentWorld::default();
     *world.resource_mut::<LoadingWorld>() = LoadingWorld::default();
+    world.resource_mut::<LoadingScreenState>().reset();
+    world.resource_mut::<LoadingScreenReady>().0 = true;
     *world.resource_mut::<VobPrototypes>() = VobPrototypes::default();
     // Focus display names are resolved by the sim during a full world spawn;
     // a scenario that only loads prototypes must not inherit them from the
@@ -411,32 +435,45 @@ const LOAD_TIMEOUT: f32 = 100.0;
 
 fn reset_load_screen_elapsed(mut elapsed: ResMut<LoadScreenElapsed>) {
     let _perf = perf_debug!();
-    elapsed.0 = 0.0;
+    elapsed.time = 0.0;
+    elapsed.world_ready = false;
 }
 
 /// Marks the world ready once the world mesh collider entities exist. Physics
 /// and the character controller stay paused until then, but [`LOAD_TIMEOUT`]
 /// resumes them anyway so a missing collider does not block the game forever.
+/// The transition also waits for the loading screen minimum frames and all
+/// important objects to finish loading.
 fn finish_world_load(
     time: Res<Time>,
     mut elapsed: ResMut<LoadScreenElapsed>,
     world_mesh: Query<&Children, (With<WorldMesh>, With<ZenGinModelComponentLoaded>)>,
     colliders: Query<(), With<Collider>>,
+    mut loading_screen: ResMut<LoadingScreenState>,
+    important: Res<ImportantLoadedManager>,
     mut load_state: ResMut<NextState<AppState>>,
 ) {
     let _perf = perf_debug!();
-    elapsed.0 += time.delta_secs();
-    let has_collider = world_mesh
-        .iter()
-        .any(|children| children.iter().any(|child| colliders.contains(child)));
-    if has_collider {
-        info!("World mesh colliders ready, resuming physics");
-    } else if elapsed.0 >= LOAD_TIMEOUT {
-        warn!(
-            "World mesh colliders still missing after {LOAD_TIMEOUT}s, resuming physics without them"
-        );
-    } else {
+    if !elapsed.world_ready {
+        elapsed.time += time.delta_secs();
+        let has_collider = world_mesh
+            .iter()
+            .any(|children| children.iter().any(|child| colliders.contains(child)));
+        if has_collider {
+            info!("World mesh colliders ready, resuming physics");
+        } else if elapsed.time >= LOAD_TIMEOUT {
+            warn!(
+                "World mesh colliders still missing after {LOAD_TIMEOUT}s, resuming physics without them"
+            );
+        } else {
+            return;
+        }
+        elapsed.world_ready = true;
+    }
+    loading_screen.mark_world_ready();
+    if !loading_screen.is_complete(important.important_pending()) {
         return;
     }
+    loading_screen.finish();
     load_state.set(AppState::InGame);
 }
