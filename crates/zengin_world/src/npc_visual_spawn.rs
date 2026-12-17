@@ -68,8 +68,8 @@ fn add_npc_animation_components(
         let handle = handles.get_animation_handle(&asset_server, &animation);
         commands
             .entity(entity)
-            .insert_if_new(AnimationController::new(handle))
-            .insert_if_new(AutoAnimSequencer::default());
+            .try_insert_if_new(AnimationController::new(handle))
+            .try_insert_if_new(AutoAnimSequencer::default());
     }
 }
 
@@ -122,7 +122,7 @@ fn spawn_npcs(
 
         if asset_server.load_state(body_handle.id()).is_failed() {
             let mut entity = commands.entity(entity_id);
-            entity.insert(NpcVisualSpawnedMarker::default());
+            entity.try_insert(NpcVisualSpawnedMarker::default());
             spawn_npc_selection_collider(&mut commands, entity_id);
             continue;
         }
@@ -139,7 +139,7 @@ fn spawn_npcs(
 
         {
             let mut entity = commands.entity(entity_id);
-            entity.insert(NpcVisualSpawnedMarker::default());
+            entity.try_insert(NpcVisualSpawnedMarker::default());
             spawn_npc_selection_collider(&mut commands, entity_id);
         }
 
@@ -183,7 +183,7 @@ fn spawn_npcs(
                 || slots.bow.is_some()
                 || slots.crossbow.is_some()
             {
-                commands.entity(entity_id).insert(slots);
+                commands.entity(entity_id).try_insert(slots);
             }
         }
 
@@ -194,14 +194,14 @@ fn spawn_npcs(
         let model_root_offset = model_data.root_translation.y;
         commands
             .entity(entity_id)
-            .insert(NpcBodyRootOffset(model_root_offset));
+            .try_insert(NpcBodyRootOffset(model_root_offset));
         // The player is swept by its own character controller; npcs get a
         // kinematic body that `move_and_slide` sweeps from the root motion.
         if !is_player {
             // Npc feet sit at the entity origin, so the capsule bottom is at
             // the origin too. Do not offset by the model root here.
             let collider_center = Vec3::Y * NPC_PHYSICS_CENTER_ABOVE_ROOT;
-            commands.entity(entity_id).insert((
+            commands.entity(entity_id).try_insert((
                 NpcPhysicsMarker,
                 Collider::compound(vec![(
                     collider_center,
@@ -241,9 +241,7 @@ fn spawn_npcs(
                 entity_id
             };
 
-            let mut entity = commands.entity(head_entity_id);
-
-            entity.with_child((
+            let head_bundle = (
                 Visibility::default(),
                 ZenGinModelComponent {
                     model_handle: handles_map.get_model_handle(&asset_server, head_model, None),
@@ -251,25 +249,28 @@ fn spawn_npcs(
                     ..default()
                 },
                 tr,
-            ));
+            );
+            spawn_child_if_alive(&mut commands, head_entity_id, head_bundle);
         }
         let tr = Transform::IDENTITY;
 
-        let body = commands.spawn((
-            Visibility::default(),
-            ZenGinModelComponent {
-                model_handle: body_handle.clone(),
-                override_texture: npc_model.body_texture.clone(),
-                texture_variation: (npc_model.body_texture_variation != 0)
-                    .then_some(npc_model.body_texture_variation),
-                bones_data: bones_data.clone(),
-                ..default()
-            },
-            tr,
-            crate::npc_routines::NpcBodyMarker,
-        ));
-        let body = body.id();
-        commands.entity(entity_id).add_child(body);
+        spawn_child_if_alive(
+            &mut commands,
+            entity_id,
+            (
+                Visibility::default(),
+                ZenGinModelComponent {
+                    model_handle: body_handle.clone(),
+                    override_texture: npc_model.body_texture.clone(),
+                    texture_variation: (npc_model.body_texture_variation != 0)
+                        .then_some(npc_model.body_texture_variation),
+                    bones_data: bones_data.clone(),
+                    ..default()
+                },
+                tr,
+                crate::npc_routines::NpcBodyMarker,
+            ),
+        );
     }
 }
 
@@ -299,5 +300,13 @@ fn apply_torso_fatness(
     let scale = (1.0 + fatness * 0.1).max(0.1);
     let mut tr = model.nodes[index];
     tr.scale = Vec3::splat(scale);
-    commands.entity(*joint).insert(tr);
+    commands.entity(*joint).try_insert(tr);
+}
+
+fn spawn_child_if_alive(commands: &mut Commands, parent: Entity, bundle: impl Bundle) {
+    commands.queue_silenced(move |world: &mut World| {
+        if world.get_entity(parent).is_ok() {
+            world.spawn((bundle, ChildOf(parent)));
+        }
+    });
 }

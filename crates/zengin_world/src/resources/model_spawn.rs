@@ -178,6 +178,11 @@ pub fn convert_zengin_model_to_entities(
 
             let mesh_handle =
                 material_handles.get_model_mesh_handle(&mut meshes, model, handle, sub_mesh_index);
+            let needs_collider = sub_mesh.collides
+                && (model_component.convex_colider || model_component.trimesh_collider);
+            let collider = needs_collider
+                .then(|| material_handles.get_trimesh_collider(&meshes, &mesh_handle))
+                .flatten();
 
             let mut sub_entity = commands.spawn((
                 sub_mesh.transform,
@@ -185,19 +190,20 @@ pub fn convert_zengin_model_to_entities(
                 MeshMaterial3d(material_handle),
             ));
 
-            if sub_mesh.collides
-                && (model_component.convex_colider || model_component.trimesh_collider)
-            {
+            if let Some(collider) = collider {
                 sub_entity.insert((
                     RigidBody::Static,
-                    // If it is good for perf we can set it for small meshes
-                    // ColliderConstructor::ConvexHullFromMesh,
-                    ColliderConstructor::TrimeshFromMesh,
+                    collider,
                     CollisionLayers::from_bits(STATIC_OBJECT, DYNAMIC_OBJECT),
                 ));
                 if let Some(room) = &sub_mesh.room {
                     sub_entity.insert(RoomName(Arc::from(room.as_str())));
                 }
+            } else if needs_collider {
+                warn_once!(
+                    "Failed to build trimesh collider for model({})",
+                    model.node_names.first().map_or("", String::as_str)
+                );
             }
 
             if sub_mesh.is_skinned
@@ -326,9 +332,7 @@ pub fn create_skinned_mesh_data(
             attach_child_or_despawn(commands, skeleton_parent, *ent);
             continue;
         }
-        commands
-            .entity(joint_entities[parent as usize])
-            .add_child(*ent);
+        attach_child_or_despawn(commands, joint_entities[parent as usize], *ent);
     }
 
     let inverse_bindposes = material_handles.get_inverse_bindposes_handle(

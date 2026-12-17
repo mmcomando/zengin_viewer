@@ -3,6 +3,7 @@
 //! label anchored to the object.
 
 use avian3d::prelude::*;
+use bevy::ecs::world::EntityWorldMut;
 use bevy::prelude::*;
 use bevy_rich_text3d::{Text3d, Text3dPlugin, Text3dStyling, TextAnchor, TextAtlas};
 
@@ -116,12 +117,16 @@ fn npc_selection_collider() -> Collider {
 /// respawn after the visual was despawned far away (the collider is a child,
 /// so it despawns together with the visual).
 pub fn spawn_npc_selection_collider(commands: &mut Commands, npc: Entity) {
-    commands.entity(npc).with_child((
-        npc_selection_collider(),
-        CollisionLayers::from_bits(SELECTABLE | NPC_BODY, ARROW),
-        HitColliderOwner { owner: npc },
-        Transform::from_xyz(0.0, NPC_COLLIDER_OFFSET, 0.0),
-    ));
+    commands
+        .entity(npc)
+        .queue_silenced(move |mut entity: EntityWorldMut| {
+            entity.with_child((
+                npc_selection_collider(),
+                CollisionLayers::from_bits(SELECTABLE | NPC_BODY, ARROW),
+                HitColliderOwner { owner: npc },
+                Transform::from_xyz(0.0, NPC_COLLIDER_OFFSET, 0.0),
+            ));
+        });
 }
 
 /// Gives every item a collider so avian indexes it for the spatial query.
@@ -130,7 +135,7 @@ pub fn spawn_npc_selection_collider(commands: &mut Commands, npc: Entity) {
 /// the visual in [`spawn_npc_selection_collider`] instead.
 fn on_selectable_added(trigger: On<Add<GameItem>>, mut commands: Commands) {
     let _perf = perf_debug!();
-    commands.entity(trigger.entity).insert((
+    commands.entity(trigger.entity).try_insert((
         Collider::cuboid(0.5, 0.5, 0.5),
         CollisionLayers::from_bits(SELECTABLE, 0),
     ));

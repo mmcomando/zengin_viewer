@@ -3,6 +3,7 @@
 
 use std::collections::HashMap;
 
+use avian3d::prelude::Collider;
 use bevy::asset::AssetId;
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::prelude::*;
@@ -25,6 +26,7 @@ pub struct CachedAssetHandles {
     pub images: HashMap<String, Handle<Image>>,
     pub models: HashMap<(String, Option<String>), Handle<ZenGinModel>>,
     pub meshes: HashMap<ModelMeshKey, Handle<Mesh>>,
+    pub trimesh_colliders: HashMap<Handle<Mesh>, Collider>,
     pub animations: HashMap<String, Handle<AnimationData>>,
     pub inverse_bindposes: HashMap<AssetId<ZenGinModel>, Handle<SkinnedMeshInverseBindposes>>,
 }
@@ -161,6 +163,22 @@ impl CachedAssetHandles {
         let handle = meshes.add(model.sub_meshes[mesh_index].mesh.clone());
         self.meshes.insert(key, handle.clone());
         handle
+    }
+
+    pub fn get_trimesh_collider(
+        &mut self,
+        meshes: &Assets<Mesh>,
+        mesh_handle: &Handle<Mesh>,
+    ) -> Option<Collider> {
+        if let Some(collider) = self.trimesh_colliders.get(mesh_handle) {
+            return Some(collider.clone());
+        }
+        let collider = meshes
+            .get(mesh_handle)
+            .and_then(Collider::trimesh_from_mesh)?;
+        self.trimesh_colliders
+            .insert(mesh_handle.clone(), collider.clone());
+        Some(collider)
     }
 }
 
