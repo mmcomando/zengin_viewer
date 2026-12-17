@@ -1,0 +1,23 @@
+[
+    // Setup
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    ZenginEquipWeapon(item: "itrw_crossbow_m_01"),
+    ZenginSetDebugNpc(name: "hero", log_position: true),
+    Wait(frame_dt: 150),
+
+    // Act
+    TestClearLogBuffer,
+    Press(action: Gameplay(Interact)),
+    Wait(frame_dt: 150),
+    Release(action: Gameplay(Interact)),
+    Wait(frame_dt: 60),
+
+    // Assert
+    TestLogExists(regex: "ranged=ItRw_Crossbow_M_01\\.mms"),
+    TestLogExists(regex: "current=HUMANS-T_BOWRELOAD"),
+    TestLogExists(regex: "Npc\\(.*\\) shot an arrow with weapon\\(.*\\)"),
+    TestLogExists(regex: "current=HUMANS-S_BOWSHOOT"),
+    TestLogExists(regex: "current=HUMANS-S_BOWRUN next=-"),
+
+    ExitGame,
+]

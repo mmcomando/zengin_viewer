@@ -166,6 +166,17 @@ fn debug_npc_command_parses_and_schedules() {
 }
 
 #[test]
+fn npc_position_command_parses_and_schedules() {
+    let commands = parse("[TestNPCPosition(expected: (1.0, 2.0, 3.0), error: 0.5)]");
+    assert_eq!(frames(&commands), [5]);
+    assert!(matches!(
+        commands[0].command,
+        ReplayCommand::TestNPCPosition { expected, error }
+            if expected == Vec3::new(1.0, 2.0, 3.0) && (error - 0.5).abs() < f32::EPSILON
+    ));
+}
+
+#[test]
 fn press_release_command_parses_and_schedules() {
     let commands = parse("[PressRelease(action: Gameplay(Jump))]");
     assert_eq!(frames(&commands), [5]);

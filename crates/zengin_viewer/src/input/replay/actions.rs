@@ -14,6 +14,8 @@ use zengin_world::GameTime;
 use zengin_world::PlayerCharacter;
 use zengin_world::{GameNpc, NpcSpawnNameFilter, SimConnection, SpawnPositionFilter};
 
+use crate::debug::DebugNpcTrace;
+
 use super::command::apply_replay_command;
 use super::failures::TestFailures;
 use super::state::{ActionReplay, PendingLocations};
@@ -40,6 +42,7 @@ pub(super) fn replay_actions(
     mut spawn_filter: ResMut<SpawnPositionFilter>,
     log_buffer: Option<Res<LogBuffer>>,
     mut failures: ResMut<TestFailures>,
+    debugged_npcs: Query<(Entity, &GlobalTransform), With<DebugNpcTrace>>,
 ) {
     let _perf = perf_debug!();
     let Some(mut replay) = replay else {
@@ -69,6 +72,7 @@ pub(super) fn replay_actions(
             &mut spawn_filter,
             log_buffer.as_deref(),
             &mut failures,
+            &debugged_npcs,
         ) {
             commands.remove_resource::<ActionReplay>();
             return;

@@ -13,7 +13,7 @@ use zengin_world::messages::ClearAiQueueChange;
 use zengin_world::{
     AttackAction, DodgeAction, GameMob, GameNpc, GoToNpcAction, GoToWaypointAction, InstanceId,
     ItemObjectId, MobBase, MobPose, MobUsePose, NpcDied, NpcEquippedWeapon, NpcHealth, NpcMobUse,
-    NpcWeaponMode, StandUpAction, UseItemStateAction, UseMobAction, WeaponMode,
+    NpcWeaponMode, PlayerMeleeCombo, StandUpAction, UseItemStateAction, UseMobAction, WeaponMode,
 };
 
 /// Adds the [`DebugNpc`] trace systems.
@@ -114,7 +114,7 @@ struct MobUseSnapshot {
 
 /// Trace state of a matched npc, its presence marks the traced entity.
 #[derive(Component)]
-struct DebugNpcTrace {
+pub(crate) struct DebugNpcTrace {
     animation: String,
     actions: String,
     timer: Timer,
@@ -219,10 +219,13 @@ fn log_action_changes(
         Option<&UseItemStateAction>,
         Option<&StandUpAction>,
         Option<&DodgeAction>,
+        Option<&PlayerMeleeCombo>,
     )>,
 ) {
     let _perf = perf_debug!();
-    for (mut trace, attack, go_to, go_to_npc, use_mob, use_item, stand_up, dodge) in &mut npcs {
+    for (mut trace, attack, go_to, go_to_npc, use_mob, use_item, stand_up, dodge, combo) in
+        &mut npcs
+    {
         let mut actions: Vec<String> = Vec::new();
         if let Some(action) = attack {
             actions.push(format!("Attack(target={})", action.target));
@@ -254,6 +257,9 @@ fn log_action_changes(
         }
         if dodge.is_some() {
             actions.push("Dodge".to_string());
+        }
+        if let Some(segment) = combo.and_then(PlayerMeleeCombo::active_segment) {
+            actions.push(format!("Combo(segment={segment})"));
         }
         let signature = if actions.is_empty() {
             "idle".to_string()

@@ -31,4 +31,12 @@
     "tests/interaction/player_use_item.ron",
     "tests/world/quicksave.ron",
     "tests/combat/shadowbeast_combat.ron",
+    "tests/animation/player_draw_hide_weapon.ron",
+    "tests/animation/player_fire_bow.ron",
+    "tests/animation/player_fire_crossbow.ron",
+    "tests/animation/player_1h_combo_sequence.ron",
+    "tests/animation/player_2h_combo_sequence.ron",
+    "tests/animation/player_draw_weapon_while_running.ron",
+    "tests/animation/player_run.ron",
+    "tests/animation/player_run_with_weapon.ron",
 ]

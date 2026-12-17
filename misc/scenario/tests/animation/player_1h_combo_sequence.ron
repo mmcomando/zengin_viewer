@@ -1,0 +1,68 @@
+[
+    // Setup
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    ZenginEquipWeapon(item: "itmw_1h_mil_sword"),
+    ZenginSetDebugNpc(name: "hero"),
+    Wait(frame_dt: 100),
+
+    // Act: trained skill has four segments
+    TestClearLogBuffer,
+    ZenginSetPlayerOneHandSkill(skill: 1),
+    Wait(frame_dt: 20),
+    TestClearLogBuffer,
+    PressRelease(action: Gameplay(Interact)),
+    Wait(frame_dt: 35),
+    PressRelease(action: Gameplay(Interact)),
+    Wait(frame_dt: 55),
+    PressRelease(action: Gameplay(Interact)),
+    Wait(frame_dt: 55),
+    PressRelease(action: Gameplay(Interact)),
+    Wait(frame_dt: 100),
+
+    // Assert
+    TestLogExists(regex: "current=HUMANS_1HST1-S_1HATTACK"),
+    TestLogExists(regex: "DebugNPC: actions Combo\\(segment=0\\)"),
+    TestLogExists(regex: "DebugNPC: actions Combo\\(segment=1\\)"),
+    TestLogExists(regex: "DebugNPC: actions Combo\\(segment=2\\)"),
+    TestLogExists(regex: "DebugNPC: actions Combo\\(segment=3\\)"),
+    TestLogExists(regex: "DebugNPC: actions idle"),
+
+    // Act: master skill has four segments
+    ZenginSetPlayerOneHandSkill(skill: 2),
+    Wait(frame_dt: 20),
+    TestClearLogBuffer,
+    PressRelease(action: Gameplay(Interact)),
+    Wait(frame_dt: 35),
+    PressRelease(action: Gameplay(Interact)),
+    Wait(frame_dt: 55),
+    PressRelease(action: Gameplay(Interact)),
+    Wait(frame_dt: 55),
+    PressRelease(action: Gameplay(Interact)),
+    Wait(frame_dt: 100),
+
+    // Assert
+    TestLogExists(regex: "current=HUMANS_1HST2-S_1HATTACK"),
+    TestLogExists(regex: "DebugNPC: actions Combo\\(segment=0\\)"),
+    TestLogExists(regex: "DebugNPC: actions Combo\\(segment=1\\)"),
+    TestLogExists(regex: "DebugNPC: actions Combo\\(segment=2\\)"),
+    TestLogExists(regex: "DebugNPC: actions Combo\\(segment=3\\)"),
+    TestLogExists(regex: "DebugNPC: actions idle"),
+
+    // Act: untrained skill has two segments
+    ZenginSetPlayerOneHandSkill(skill: 0),
+    Wait(frame_dt: 20),
+    TestClearLogBuffer,
+    PressRelease(action: Gameplay(Interact)),
+    Wait(frame_dt: 35),
+    PressRelease(action: Gameplay(Interact)),
+    Wait(frame_dt: 100),
+
+    // Assert
+    TestLogExists(regex: "current=HUMANS-S_1HATTACK"),
+    TestLogExists(regex: "DebugNPC: actions Combo\\(segment=0\\)"),
+    TestLogExists(regex: "DebugNPC: actions Combo\\(segment=1\\)"),
+    TestLogNotExists(regex: "DebugNPC: actions Combo\\(segment=2\\)"),
+    TestLogExists(regex: "DebugNPC: actions idle"),
+
+    ExitGame,
+]

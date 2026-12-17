@@ -1,0 +1,29 @@
+[
+    // Setup
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    ZenginSetDebugNpc(name: "hero"),
+    Wait(frame_dt: 100),
+
+    // Act
+    TestClearLogBuffer,
+    PressRelease(action: Gameplay(DrawWeapon)),
+    Wait(frame_dt: 100),
+
+    // Assert
+    TestLogExists(regex: "drew its Melee weapon"),
+    TestLogExists(regex: "current=HUMANS-T_RUN_2_1H next=-"),
+    TestLogExists(regex: "current=HUMANS-S_1H next=-"),
+    TestLogExists(regex: "current=HUMANS-T_1H_2_1HRUN next=-"),
+    TestLogExists(regex: "current=HUMANS-S_1HRUN next=-"),
+
+    // Act
+    TestClearLogBuffer,
+    PressRelease(action: Gameplay(DrawWeapon)),
+    Wait(frame_dt: 60),
+
+    // Assert
+    TestLogExists(regex: "sheathed its Melee weapon"),
+    TestLogExists(regex: "current=HUMANS-S_RUN next=-"),
+
+    ExitGame,
+]

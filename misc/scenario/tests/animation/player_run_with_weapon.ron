@@ -1,0 +1,21 @@
+[
+    // Setup
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    ZenginEquipWeapon(item: "itmw_1h_mil_sword"),
+    ZenginSetDebugNpc(name: "hero", log_position: true),
+    Wait(frame_dt: 100),
+
+    // Act
+    TestClearLogBuffer,
+    Axis(action: Gameplay(Move), value: (0.0, 1.0)),
+    Wait(frame_dt: 60),
+    Axis(action: Gameplay(Move), value: (0.0, 0.0)),
+    Wait(frame_dt: 100),
+
+    // Assert
+    TestLogExists(regex: "DebugNPC: state .*weapon_mode=Melee"),
+    TestLogExists(regex: "current=HUMANS-S_RUNL next=- root_motion=true"),
+    TestNPCPosition(expected: (0.0, 0.0, -8.4), error: 1.0),
+
+    ExitGame,
+]

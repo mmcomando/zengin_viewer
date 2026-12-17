@@ -1,0 +1,19 @@
+[
+    // Setup
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    ZenginSetDebugNpc(name: "hero"),
+    Wait(frame_dt: 100),
+
+    // Act
+    TestClearLogBuffer,
+    Axis(action: Gameplay(Move), value: (0.0, 1.0)),
+    Wait(frame_dt: 60),
+    Axis(action: Gameplay(Move), value: (0.0, 0.0)),
+    Wait(frame_dt: 60),
+
+    // Assert
+    TestLogExists(regex: "current=HUMANS-S_RUNL next=- root_motion=true"),
+    TestNPCPosition(expected: (0.0, 0.0, -5.6), error: 1.0),
+
+    ExitGame,
+]

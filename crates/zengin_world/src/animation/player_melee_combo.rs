@@ -53,6 +53,13 @@ pub struct PlayerMeleeCombo {
     timeline: Option<AttackTimeline>,
 }
 
+impl PlayerMeleeCombo {
+    /// Segment index of the running combo, `None` when no combo is active.
+    pub fn active_segment(&self) -> Option<usize> {
+        self.timeline.as_ref().map(|_| self.combo_len)
+    }
+}
+
 #[allow(
     clippy::too_many_arguments,
     clippy::type_complexity,
@@ -200,6 +207,7 @@ pub fn player_melee_combo(
         let Some(timeline) = triggers.timeline(scheme, animation) else {
             return;
         };
+
         combo.timeline = Some(timeline.clone());
     }
     let progress = state.time_us.load(Ordering::Acquire) as f32 / TIME_SCALE * state.fps;

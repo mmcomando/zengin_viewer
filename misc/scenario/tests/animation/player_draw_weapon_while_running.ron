@@ -1,0 +1,27 @@
+[
+    // Setup
+    IncludeScenario(path: "/common/test_room_player_pov"),
+    ZenginEquipWeapon(item: "itmw_1h_mil_sword"),
+    ZenginSetDebugNpc(name: "hero"),
+    Wait(frame_dt: 100),
+    PressRelease(action: Gameplay(DrawWeapon)),
+    Wait(frame_dt: 60),
+
+    // TODO: drawing during a run only sets the weapon mode; the draw
+    // transition animation does not play yet.
+    // Act
+    TestClearLogBuffer,
+    Axis(action: Gameplay(Move), value: (0.0, 1.0)),
+    Wait(frame_dt: 30),
+    PressRelease(action: Gameplay(DrawWeapon)),
+    Wait(frame_dt: 120),
+    Axis(action: Gameplay(Move), value: (0.0, 0.0)),
+    Wait(frame_dt: 100),
+
+    // Assert
+    TestLogExists(regex: "drew its Melee weapon"),
+    TestLogExists(regex: "current=HUMANS-S_RUNL next=- root_motion=true"),
+    TestNPCPosition(expected: (0.0, 0.0, -16.7), error: 1.5),
+
+    ExitGame,
+]

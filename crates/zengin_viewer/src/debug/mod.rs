@@ -8,7 +8,7 @@ mod reload;
 
 use bevy::prelude::*;
 
-pub(crate) use npc::DebugNpc;
+pub(crate) use npc::{DebugNpc, DebugNpcTrace};
 pub(crate) use reload::ReloadWorldEntities;
 
 /// Adds the debug observation systems.

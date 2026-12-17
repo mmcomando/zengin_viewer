@@ -1,7 +1,7 @@
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::debug::DebugNpc;
+use crate::debug::{DebugNpc, DebugNpcTrace};
 use crate::input::log_capture::LogBuffer;
 use input_core::{EditorAction, GameplayAction, GuiAction, SharedAction};
 use zengin_protocol::{DebugCommand, SimControl};
@@ -293,6 +293,10 @@ pub(crate) enum ReplayCommand {
     /// [`Self::TestLogExists`]. Usually paired with [`Self::TestClearLogBuffer`]
     /// so it only checks the events of the observed time window.
     TestLogNotExists { regex: String },
+    /// Checks the position of the single npc selected with
+    /// [`Self::ZenginSetDebugNpc`]. `error` is the maximum allowed distance
+    /// from `expected`.
+    TestNPCPosition { expected: Vec3, error: f32 },
     /// Clears the captured log lines.
     TestClearLogBuffer,
 }
@@ -320,6 +324,41 @@ fn send_control(connection: &SimConnection, control: SimControl) {
 /// Queues one debug-only command.
 fn debug_command(connection: &SimConnection, command: DebugCommand) {
     send_control(connection, SimControl::Debug(command));
+}
+
+/// Records a failure unless the single debug-selected npc is within `error` of
+/// `expected`.
+fn check_npc_position(
+    debugged_npcs: &Query<(Entity, &GlobalTransform), With<DebugNpcTrace>>,
+    expected: Vec3,
+    error: f32,
+    failures: &mut TestFailures,
+) {
+    let mut npcs = debugged_npcs.iter();
+    let Some((entity, transform)) = npcs.next() else {
+        failures
+            .push("TestNPCPosition found no npc: select one with ZenginSetDebugNpc".to_string());
+        return;
+    };
+    if let Some((other, _)) = npcs.next() {
+        failures.push(format!(
+            "TestNPCPosition requires one debug-selected npc, found entity({entity}) and entity({other})"
+        ));
+        return;
+    }
+    let actual = transform.translation();
+    let distance = actual.distance(expected);
+    if distance > error {
+        failures.push(format!(
+            "TestNPCPosition entity({entity}) at ({:.3}, {:.3}, {:.3}) is {distance:.3} from expected ({:.3}, {:.3}, {:.3}), allowed error {error:.3}",
+            actual.x, actual.y, actual.z, expected.x, expected.y, expected.z
+        ));
+        return;
+    }
+    info!(
+        "TestNPCPosition matched entity({entity}) at ({:.3}, {:.3}, {:.3}) within {error:.3} of expected ({:.3}, {:.3}, {:.3})",
+        actual.x, actual.y, actual.z, expected.x, expected.y, expected.z
+    );
 }
 
 /// Applies buffered replay location commands after the camera toggle, so a
@@ -355,6 +394,7 @@ pub(super) fn apply_replay_command(
     spawn_filter: &mut SpawnPositionFilter,
     log_buffer: Option<&LogBuffer>,
     failures: &mut TestFailures,
+    debugged_npcs: &Query<(Entity, &GlobalTransform), With<DebugNpcTrace>>,
 ) -> bool {
     match command {
         // The scheduler already resolved the delay; there is nothing to apply.
@@ -773,6 +813,9 @@ pub(super) fn apply_replay_command(
                     state: *state,
                 },
             );
+        }
+        ReplayCommand::TestNPCPosition { expected, error } => {
+            check_npc_position(debugged_npcs, *expected, *error, failures);
         }
         ReplayCommand::TestClearLogBuffer => {
             let Some(log_buffer) = log_buffer else {

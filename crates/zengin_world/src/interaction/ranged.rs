@@ -16,7 +16,7 @@ use zengin_protocol::AttackKind;
 use zengin_protocol::InstanceId;
 
 use crate::AppState;
-use dev_util::perf_debug;
+use dev_util::{perf_debug, test_log};
 use zengin_protocol::HitEvent;
 
 pub struct RangedCombatPlugin;
@@ -160,7 +160,7 @@ fn spawn_shot(
             Visibility::default(),
         ));
     }
-    info!(
+    test_log!(
         "Npc({}) shot an arrow with weapon({}) towards {}",
         shooter.value(),
         weapon.value(),
