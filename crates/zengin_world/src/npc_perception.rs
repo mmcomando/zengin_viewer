@@ -1,7 +1,7 @@
 //! Engine side of npc perception: runtime flows that hand sensible enemies to
 //! the script perception callbacks registered with `Npc_PercEnable`.
 //!
-//! Only npcs with a visual (`AnimationController`, i.e. near the player) have a
+//! Only npcs with a visual (`AutoAnimSequencer`, i.e. near the player) have a
 //! flow and get their sight cache refreshed, matching the engine's `AiNormal`
 //! process policy.
 
@@ -10,8 +10,8 @@ use std::collections::BTreeSet;
 use avian3d::prelude::{SpatialQuery, SpatialQueryFilter};
 use bevy::prelude::*;
 
-use crate::AnimationController;
 use crate::AppState;
+use crate::AutoAnimSequencer;
 use crate::GameNpc;
 use crate::NpcCorpseMarker;
 use crate::NpcScriptStats;
@@ -125,7 +125,7 @@ type SightObserverQuery<'w, 's> = Query<
         &'static NpcScriptStats,
     ),
     (
-        With<AnimationController>,
+        With<AutoAnimSequencer>,
         Without<ChildOf>,
         Without<NpcCorpseMarker>,
         Without<NpcUnconsciousMarker>,
@@ -265,7 +265,7 @@ fn seed_npc_perception_flows(
     npcs: Query<
         (Entity, &GameNpc),
         (
-            Added<AnimationController>,
+            Added<AutoAnimSequencer>,
             Without<ChildOf>,
             Without<PerceptionFlowMarker>,
         ),
@@ -280,7 +280,7 @@ fn seed_npc_perception_flows(
 }
 
 fn cancel_stale_perception_flows(
-    mut removed: RemovedComponents<AnimationController>,
+    mut removed: RemovedComponents<AutoAnimSequencer>,
     flows: Query<&PerceptionFlowMarker>,
     npcs: Query<&GameNpc>,
     port: Res<crate::sim_port::SimPort>,
@@ -335,7 +335,7 @@ fn dispatch_player_footstep_perceptions(
 fn dispatch_passive_perceptions(
     mut changes: MessageReader<PassivePerception>,
     port: Res<crate::sim_port::SimPort>,
-    npcs: Query<&GameNpc, (With<AnimationController>, Without<ChildOf>)>,
+    npcs: Query<&GameNpc, (With<AutoAnimSequencer>, Without<ChildOf>)>,
 ) {
     let _perf = perf_debug!();
     if changes.is_empty() {

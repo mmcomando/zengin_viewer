@@ -11,7 +11,7 @@ use crate::npc_routines::{
 use crate::resources::CachedAssetHandles;
 use crate::sim_port::{SimPort, SimRequest};
 use crate::{
-    AnimationController, AnimationData, AnimationEnds, AutoAnimSequencer, GameNpc, NpcHitReaction,
+    AnimationData, AnimationEnds, AutoAnimSequencer, GameNpc, NpcHitReaction, SequencerState,
 };
 use dev_util::perf_debug;
 use zengin_protocol::WeaponClass;
@@ -58,15 +58,14 @@ pub fn start_finishing_move_action(
             Option<&NpcOverlay>,
             Option<&NpcEquippedWeapon>,
             &GlobalTransform,
-            &mut AnimationController,
+            &mut AutoAnimSequencer,
         ),
         Added<FinishingMoveAction>,
     >,
     targets: Query<(&GameNpc, &GlobalTransform), Without<FinishingMoveAction>>,
 ) {
     let _perf = perf_debug!();
-    for (entity, mut action, npc, model, overlay, equipped, transform, mut controller) in &mut npcs
-    {
+    for (entity, mut action, npc, model, overlay, equipped, transform, mut sequencer) in &mut npcs {
         let Ok((target_npc, target_transform)) = targets.get(action.target) else {
             commands.entity(entity).remove::<ExecutingActionMarker>();
             continue;
@@ -115,8 +114,9 @@ pub fn start_finishing_move_action(
             npc.instance_id(),
             target_npc.instance_id()
         );
-        controller.set_root_motion(false);
-        controller.queue_next(handle.clone(), true);
+        sequencer.begin_explicit(SequencerState::Action);
+        sequencer.set_root_motion(false);
+        sequencer.queue_animation(handle.clone(), true);
         action.animation = Some(handle);
         port.send(SimRequest::FinishKnockout {
             target: target_npc.instance_id(),
@@ -149,24 +149,20 @@ pub fn advance_finishing_move_action(
 
 pub fn end_finishing_move_action(
     mut removed: RemovedComponents<FinishingMoveAction>,
-    mut npcs: Query<(
-        &mut AutoAnimSequencer,
-        &mut AnimationController,
-        Option<&NpcHitReaction>,
-    )>,
+    mut npcs: Query<(&mut AutoAnimSequencer, Option<&NpcHitReaction>)>,
 ) {
     let _perf = perf_debug!();
     for entity in removed.read() {
-        let Ok((mut sequencer, mut controller, reaction)) = npcs.get_mut(entity) else {
+        let Ok((mut sequencer, reaction)) = npcs.get_mut(entity) else {
             continue;
         };
-        controller.set_root_motion(false);
+        sequencer.set_root_motion(false);
         // A hit canceled the finisher: the reaction owns the animation and
         // resumes the standing idle when it ends.
-        if reaction.is_some_and(|reaction| reaction.is_playing(&controller)) {
+        if reaction.is_some_and(|reaction| reaction.is_playing(&sequencer)) {
             continue;
         }
-        queue_stand_unless_wounded(&mut sequencer, &controller);
+        queue_stand_unless_wounded(&mut sequencer);
     }
 }
 
@@ -203,7 +199,7 @@ mod tests {
                     animation: Some(finisher.clone()),
                 },
                 ExecutingActionMarker,
-                AnimationController::new(queued_next),
+                AutoAnimSequencer::new(queued_next),
             ))
             .id();
         world

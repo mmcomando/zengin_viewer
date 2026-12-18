@@ -9,8 +9,8 @@ use bevy::prelude::*;
 
 use super::animation_triggers::defs::{AnimationSoundDef, AnimationTriggerDef};
 use super::animation_triggers::{AnimationTriggers, crossed_sounds, crossed_triggers};
+use super::auto_anim_sequencer::AutoAnimSequencer;
 use super::components::{AnimationEnds, AnimationState, AnimationTrigger, FrameState};
-use super::controller::AnimationController;
 use super::data::{AnimationData, AnimationSample};
 use super::locomotion::{ATOMIC_SCALE, TIME_SCALE, advance_animation, update_animations};
 use crate::PlayerCharacter;
@@ -80,12 +80,12 @@ fn lateral_root_movement_moves_entity_sideways() {
         .iter()
         .map(|movement| Vec2::new(movement.y, 0.0))
         .collect();
-    let mut controller = AnimationController::new(handle);
-    controller.set_root_motion(true);
+    let mut sequencer = AutoAnimSequencer::new(handle);
+    sequencer.set_root_motion(true);
     let model = world
         .spawn((
             runl_state(Some(lateral)),
-            controller,
+            sequencer,
             Transform::default(),
             GlobalTransform::default(),
         ))
@@ -117,12 +117,12 @@ fn root_motion_becomes_velocity_for_physics_npcs() {
         .iter()
         .map(|movement| Vec2::new(movement.y, 0.0))
         .collect();
-    let mut controller = AnimationController::new(handle);
-    controller.set_root_motion(true);
+    let mut sequencer = AutoAnimSequencer::new(handle);
+    sequencer.set_root_motion(true);
     let model = world
         .spawn((
             runl_state(Some(lateral)),
-            controller,
+            sequencer,
             Transform::default(),
             GlobalTransform::default(),
             NpcPhysicsMarker,
@@ -162,12 +162,12 @@ fn root_motion_becomes_velocity_for_player() {
         .iter()
         .map(|movement| Vec2::new(movement.y, 0.0))
         .collect();
-    let mut controller = AnimationController::new(handle);
-    controller.set_root_motion(true);
+    let mut sequencer = AutoAnimSequencer::new(handle);
+    sequencer.set_root_motion(true);
     let model = world
         .spawn((
             runl_state(Some(lateral)),
-            controller,
+            sequencer,
             Transform::default(),
             GlobalTransform::default(),
             CharacterController,
@@ -231,14 +231,14 @@ fn queued_next_replaces_finished_animation() {
     // 2 s into the 0.8 s loop: the animation finished this step
     let state = runl_state(Some(runl_movement()));
     state.time_us.store(2_000_000, Ordering::Release);
-    let mut controller = AnimationController::new(first.clone());
-    controller.queue_next(second.clone(), false);
-    let (mut world, model) = run_update_animations(assets, state, controller);
+    let mut sequencer = AutoAnimSequencer::new(first.clone());
+    sequencer.queue_animation(second.clone(), false);
+    let (mut world, model) = run_update_animations(assets, state, sequencer);
     world.run_system_once(update_animations).unwrap();
 
-    let controller = world.get::<AnimationController>(model).unwrap();
-    assert_eq!(controller.current(), &second);
-    assert_eq!(controller.next(), None);
+    let sequencer = world.get::<AutoAnimSequencer>(model).unwrap();
+    assert_eq!(sequencer.current_animation(), &second);
+    assert_eq!(sequencer.planned_animation(), None);
 }
 
 #[test]
@@ -248,15 +248,15 @@ fn interrupt_current_replaces_playing_animation() {
     let second = assets.add(test_animation());
 
     // The animation just started, but the queued next may interrupt it
-    let mut controller = AnimationController::new(first.clone());
-    controller.queue_next(second.clone(), true);
+    let mut sequencer = AutoAnimSequencer::new(first.clone());
+    sequencer.queue_animation(second.clone(), true);
     let (mut world, model) =
-        run_update_animations(assets, runl_state(Some(runl_movement())), controller);
+        run_update_animations(assets, runl_state(Some(runl_movement())), sequencer);
     world.run_system_once(update_animations).unwrap();
 
-    let controller = world.get::<AnimationController>(model).unwrap();
-    assert_eq!(controller.current(), &second);
-    assert_eq!(controller.next(), None);
+    let sequencer = world.get::<AutoAnimSequencer>(model).unwrap();
+    assert_eq!(sequencer.current_animation(), &second);
+    assert_eq!(sequencer.planned_animation(), None);
 }
 
 #[test]
@@ -266,15 +266,15 @@ fn queued_next_waits_for_current_to_end() {
     let second = assets.add(AnimationData::default());
 
     // The animation just started and may not be interrupted
-    let mut controller = AnimationController::new(first.clone());
-    controller.queue_next(second.clone(), false);
+    let mut sequencer = AutoAnimSequencer::new(first.clone());
+    sequencer.queue_animation(second.clone(), false);
     let (mut world, model) =
-        run_update_animations(assets, runl_state(Some(runl_movement())), controller);
+        run_update_animations(assets, runl_state(Some(runl_movement())), sequencer);
     world.run_system_once(update_animations).unwrap();
 
-    let controller = world.get::<AnimationController>(model).unwrap();
-    assert_eq!(controller.current(), &first);
-    assert_eq!(controller.next(), Some(&second));
+    let sequencer = world.get::<AutoAnimSequencer>(model).unwrap();
+    assert_eq!(sequencer.current_animation(), &first);
+    assert_eq!(sequencer.planned_animation(), Some(&second));
 }
 
 #[test]
@@ -302,7 +302,7 @@ fn animation_ends_fires_when_entering_end_window() {
     // last_frame-2 window (frame 18)
     state.time_us.store(640_000, Ordering::Release);
     let (mut world, model) =
-        run_update_animations(assets, state, AnimationController::new(current.clone()));
+        run_update_animations(assets, state, AutoAnimSequencer::new(current.clone()));
     world.entity_mut(model).insert(PlayerCharacter);
     world
         .resource_mut::<Time<()>>()
@@ -330,7 +330,7 @@ fn two_frame_loop_emits_end_at_the_wrap() {
     state.frames_num = 2;
     state.time_us.store(70_000, Ordering::Release);
     let (mut world, model) =
-        run_update_animations(assets, state, AnimationController::new(current.clone()));
+        run_update_animations(assets, state, AutoAnimSequencer::new(current.clone()));
     world.entity_mut(model).insert(PlayerCharacter);
     world
         .resource_mut::<Time<()>>()
@@ -356,7 +356,7 @@ fn two_frame_loop_emits_one_end_per_loop() {
     state.frames_num = 2;
     state.time_us.store(70_000, Ordering::Release);
     let (mut world, model) =
-        run_update_animations(assets, state, AnimationController::new(current.clone()));
+        run_update_animations(assets, state, AutoAnimSequencer::new(current.clone()));
     world.entity_mut(model).insert(PlayerCharacter);
 
     let mut ends = 0;
@@ -384,8 +384,7 @@ fn animation_messages_only_fire_for_players() {
     let current = assets.add(test_animation());
     let state = runl_state(Some(runl_movement()));
     state.time_us.store(640_000, Ordering::Release);
-    let (mut world, _model) =
-        run_update_animations(assets, state, AnimationController::new(current));
+    let (mut world, _model) = run_update_animations(assets, state, AutoAnimSequencer::new(current));
 
     world.run_system_once(update_animations).unwrap();
 
@@ -544,7 +543,7 @@ fn test_animation() -> AnimationData {
 fn run_update_animations(
     assets: Assets<AnimationData>,
     state: AnimationState,
-    controller: AnimationController,
+    sequencer: AutoAnimSequencer,
 ) -> (World, Entity) {
     let mut world = World::new();
     world.insert_resource(assets);
@@ -557,7 +556,7 @@ fn run_update_animations(
     world.init_resource::<Messages<super::components::AnimationGroundSound>>();
     world.init_resource::<AnimationTriggers>();
     let model = world
-        .spawn((state, controller, GlobalTransform::default()))
+        .spawn((state, sequencer, GlobalTransform::default()))
         .id();
     (world, model)
 }

@@ -150,7 +150,7 @@ use bevy::prelude::*;
 
 // Public API consumed by the viewer crate.
 pub use crate::animation::{
-    AnimatedJoint, AnimationController, PlayerMeleeCombo, SkeletalAnimations,
+    AnimatedJoint, AutoAnimSequencer, PlayerMeleeCombo, SequencerState, SkeletalAnimations,
 };
 pub use crate::audio::{PlaySound, PlayVoice, StopVoice};
 pub use crate::dialog::DialogRequest;
@@ -238,9 +238,9 @@ pub use crate::save::{QuickLoad, QuickSave, QuickSavePlugin};
 // Crate-internal reexports kept for `crate::<Name>` convenience paths.
 pub(crate) use crate::animation::{
     AnimationData, AnimationEnds, AnimationGraph, AnimationSample, AnimationState,
-    AnimationTriggers, AnimationTriggersPlugin, AutoAnimSequencer, AutoAnimSequencerSet,
-    BoneAnimationData, DesiredAnimation, FrameState, MeleeAttackKind, NpcAnimations,
-    NpcHitReaction, SetDesiredAnimation, animation_ident_from_path, animation_name_from_path,
+    AnimationTriggers, AnimationTriggersPlugin, AutoAnimSequencerSet, BoneAnimationData,
+    DesiredAnimation, FrameState, MeleeAttackKind, NpcAnimations, NpcHitReaction,
+    SetDesiredAnimation, animation_ident_from_path, animation_name_from_path,
     is_melee_attack_animation, is_move_back_animation, is_parade_animation, is_strafe_animation,
     move_back_candidates, npc_hit_reaction_end, play_hit_reaction,
 };

@@ -9,7 +9,7 @@ use crate::{
     get_animation_path, is_melee_attack_animation, is_move_back_animation, is_parade_animation,
 };
 
-use super::{AnimationController, AnimationData, AnimationEnds, DesiredAnimation};
+use super::{AnimationData, AnimationEnds, AutoAnimSequencer, DesiredAnimation, SequencerState};
 use crate::{NpcCorpseMarker, NpcUnconsciousMarker};
 use dev_util::perf_debug;
 use zengin_protocol::{WeaponClass, WeaponMode};
@@ -19,6 +19,8 @@ use zengin_protocol::{WeaponClass, WeaponMode};
 #[derive(Component)]
 pub struct NpcHitReaction {
     resume: Handle<AnimationData>,
+    /// Sequencer state before the reaction, restored when it ends.
+    resume_state: SequencerState,
     /// The reaction animation itself, to detect a reaction that another
     /// animation interrupted (the end message never arrives then).
     reaction: Handle<AnimationData>,
@@ -28,9 +30,10 @@ pub struct NpcHitReaction {
 }
 
 impl NpcHitReaction {
-    /// Whether the reaction is still playing or queued on `controller`.
-    pub(crate) fn is_playing(&self, controller: &AnimationController) -> bool {
-        controller.current() == &self.reaction || controller.next() == Some(&self.reaction)
+    /// Whether the reaction is still playing or queued on `sequencer`.
+    pub(crate) fn is_playing(&self, sequencer: &AutoAnimSequencer) -> bool {
+        sequencer.current_animation() == &self.reaction
+            || sequencer.planned_animation() == Some(&self.reaction)
     }
 }
 
@@ -45,7 +48,7 @@ pub fn play_hit_reaction(
     npc: Entity,
     npc_model: &NpcModel,
     overlay: Option<&NpcOverlay>,
-    controller: Option<Mut<'_, AnimationController>>,
+    mut sequencer: Option<Mut<'_, AutoAnimSequencer>>,
     reaction: Option<&NpcHitReaction>,
     files: &AnimationFiles,
     handles: &mut CachedAssetHandles,
@@ -57,7 +60,7 @@ pub fn play_hit_reaction(
     weapon_mode: Option<WeaponMode>,
     melee_class: Option<WeaponClass>,
 ) {
-    let Some(mut controller) = controller else {
+    let Some(sequencer) = sequencer.as_deref_mut() else {
         return;
     };
     let Some(base_scheme) = npc_model.animation_scheme.as_deref() else {
@@ -75,14 +78,15 @@ pub fn play_hit_reaction(
     // stacking. A reaction that another animation interrupted never ends, so
     // it is replaced instead of blocking every later hit.
     if let Some(reaction) = reaction
-        && reaction.is_playing(&controller)
+        && reaction.is_playing(sequencer)
     {
         return;
     }
-    let interrupted_attack = is_melee_attack_animation(controller.current());
+    let current_animation = sequencer.current_animation().clone();
+    let interrupted_attack = is_melee_attack_animation(&current_animation);
     let interrupted_step = interrupted_attack
-        || is_parade_animation(controller.current())
-        || is_move_back_animation(controller.current());
+        || is_parade_animation(&current_animation)
+        || is_move_back_animation(&current_animation);
     let resume = if interrupted_step {
         armed_stand_animation(
             npc_model,
@@ -94,20 +98,27 @@ pub fn play_hit_reaction(
             asset_server,
         )
         .or_else(|| standing_animation(npc_model, overlay, files, handles, asset_server))
-        .unwrap_or_else(|| controller.current().clone())
+        .unwrap_or(current_animation)
     } else if cancels_action {
         standing_animation(npc_model, overlay, files, handles, asset_server)
-            .unwrap_or_else(|| controller.current().clone())
+            .unwrap_or(current_animation)
     } else {
-        controller.current().clone()
+        current_animation
+    };
+    let resume_state = if sequencer.state == SequencerState::HitReaction {
+        reaction.map_or(SequencerState::Desired, |reaction| reaction.resume_state)
+    } else {
+        sequencer.state
     };
     let path = get_animation_path(scheme, "T_GOTHIT");
     let reaction_animation = handles.get_animation_handle(asset_server, &path);
-    controller.queue_next(reaction_animation.clone(), true);
+    sequencer.state = SequencerState::HitReaction;
+    sequencer.queue_animation(reaction_animation.clone(), true);
     // The npc can be despawned before this applies (killed by another hit the
     // same frame), a reaction on a corpse is pointless
     commands.entity(npc).try_insert(NpcHitReaction {
         resume,
+        resume_state,
         reaction: reaction_animation,
         interrupted_step,
     });
@@ -165,14 +176,14 @@ pub fn npc_hit_reaction_end(
     mut npcs: Query<(
         Entity,
         &NpcHitReaction,
-        &mut AnimationController,
+        &mut AutoAnimSequencer,
         Has<NpcUnconsciousMarker>,
         Has<NpcCorpseMarker>,
     )>,
 ) {
     let _perf = perf_debug!();
     for end in ends.read() {
-        let Ok((entity, reaction, mut controller, unconscious, corpse)) = npcs.get_mut(end.who)
+        let Ok((entity, reaction, mut sequencer, unconscious, corpse)) = npcs.get_mut(end.who)
         else {
             continue;
         };
@@ -186,7 +197,9 @@ pub fn npc_hit_reaction_end(
         // pose would stand it up before the knockdown plays. A corpse has its
         // death animation queued instead.
         if !unconscious && !corpse {
-            controller.queue_next(reaction.resume.clone(), true);
+            sequencer.state = reaction.resume_state;
+            sequencer.force_change = false;
+            sequencer.queue_animation(reaction.resume.clone(), true);
         }
         // Silenced: the npc can be despawned before this applies (died the
         // same frame), removing the reaction from a corpse is pointless

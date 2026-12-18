@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use leafwing_input_manager::prelude::ActionState;
 
 use super::selection::{Selection, SelectionKind};
-use crate::AnimationController;
+use crate::AutoAnimSequencer;
 use crate::PlayerCharacter;
 use crate::gameplay::objects::NpcModel;
 use crate::gui::{LockpickOpened, LootSource, OpenLockpick, OpenLoot};
@@ -250,7 +250,7 @@ pub fn open_lockpicked_chest(
             Option<&mut NpcMobUse>,
             Option<&NpcModel>,
             Option<&NpcOverlay>,
-            Option<&mut AnimationController>,
+            Option<&mut AutoAnimSequencer>,
         ),
         With<PlayerCharacter>,
     >,

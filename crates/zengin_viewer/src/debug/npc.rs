@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use dev_util::perf_debug;
 use dev_util::test_log;
 use zengin_app::ScriptSymbolName;
-use zengin_world::AnimationController;
+use zengin_world::AutoAnimSequencer;
 use zengin_world::PlayerCharacter;
 use zengin_world::messages::ClearAiQueueChange;
 use zengin_world::{
@@ -191,14 +191,14 @@ fn mark_debug_npc(
     }
 }
 
-fn log_animation_changes(mut npcs: Query<(Entity, &AnimationController, &mut DebugNpcTrace)>) {
+fn log_animation_changes(mut npcs: Query<(Entity, &AutoAnimSequencer, &mut DebugNpcTrace)>) {
     let _perf = perf_debug!();
-    for (entity, controller, mut trace) in &mut npcs {
-        let current = animation_label(controller.current().path());
-        let next = controller
-            .next()
+    for (entity, sequencer, mut trace) in &mut npcs {
+        let current = animation_label(sequencer.current_animation().path());
+        let next = sequencer
+            .planned_animation()
             .map_or_else(|| "-".to_string(), |next| animation_label(next.path()));
-        let root_motion = controller.root_motion();
+        let root_motion = sequencer.root_motion();
         let signature = format!("current={current} next={next} root_motion={root_motion}");
         if trace.animation == signature {
             continue;
@@ -284,7 +284,7 @@ fn log_mob_use_changes(
             &mut DebugNpcTrace,
             Has<PlayerCharacter>,
             Option<&MobUsePose>,
-            Option<&AnimationController>,
+            Option<&AutoAnimSequencer>,
         ),
         Added<NpcMobUse>,
     >,
@@ -299,7 +299,7 @@ fn log_mob_use_changes(
             || {
                 controller.map_or_else(
                     || "-".to_string(),
-                    |animation_controller| animation_label(animation_controller.current().path()),
+                    |sequencer| animation_label(sequencer.current_animation().path()),
                 )
             },
             |pose| pose.pose().to_string(),

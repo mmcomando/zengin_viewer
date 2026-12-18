@@ -4,7 +4,7 @@ use crate::GameNpc;
 use crate::common::horizontal_offset;
 use crate::npc_actions::action::ExecutingActionMarker;
 use crate::npc_routines::{NpcWalkMode, queue_root_motion_animation, queue_stand_unless_wounded};
-use crate::{AnimationController, AutoAnimSequencer, DesiredAnimation, SetDesiredAnimation};
+use crate::{AutoAnimSequencer, DesiredAnimation, SetDesiredAnimation};
 use dev_util::perf_debug;
 
 /// Walks the npc to another entity, following it while it moves. With `flee`
@@ -24,10 +24,10 @@ const ARRIVE_DISTANCE: f32 = 1.0;
 pub fn start_goto_npc_action(
     mut commands: Commands,
     targets: Query<&GlobalTransform>,
-    mut npcs: Query<(Entity, &GoToNpcAction, &mut AnimationController), Added<GoToNpcAction>>,
+    mut npcs: Query<(Entity, &GoToNpcAction, &mut AutoAnimSequencer), Added<GoToNpcAction>>,
 ) {
     let perf = perf_debug!();
-    for (entity, action, mut controller) in &mut npcs {
+    for (entity, action, mut sequencer) in &mut npcs {
         perf.increment_tag("actions", 1);
         if targets.get(action.target).is_err() {
             warn!(
@@ -37,7 +37,7 @@ pub fn start_goto_npc_action(
             commands.entity(entity).remove::<ExecutingActionMarker>();
             continue;
         }
-        controller.set_root_motion(true);
+        sequencer.set_root_motion(true);
     }
 }
 
@@ -51,12 +51,12 @@ pub fn run_goto_npc_action(
         &GameNpc,
         &GoToNpcAction,
         &Transform,
-        &mut AnimationController,
+        &mut AutoAnimSequencer,
         Option<&NpcWalkMode>,
     )>,
 ) {
     let perf = perf_debug!();
-    for (entity, npc, action, transform, mut controller, walk_mode) in &mut npcs {
+    for (entity, npc, action, transform, mut sequencer, walk_mode) in &mut npcs {
         perf.increment_tag("actions", 1);
         let Ok(target_tr) = targets.get(action.target) else {
             warn!(
@@ -83,7 +83,7 @@ pub fn run_goto_npc_action(
             2 => DesiredAnimation::Sneak,
             _ => DesiredAnimation::Run,
         };
-        queue_root_motion_animation(&mut desired, entity, &mut controller, animation, direction);
+        queue_root_motion_animation(&mut desired, entity, &mut sequencer, animation, direction);
     }
 }
 
@@ -97,16 +97,16 @@ fn movement_direction(horizontal: Vec3, flee: bool) -> Option<Vec3> {
 
 pub fn end_goto_npc_action(
     mut removed: RemovedComponents<GoToNpcAction>,
-    mut npcs: Query<(&mut AutoAnimSequencer, &mut AnimationController)>,
+    mut npcs: Query<&mut AutoAnimSequencer>,
 ) {
     let perf = perf_debug!();
     for entity in removed.read() {
         perf.increment_tag("actions", 1);
-        let Ok((mut sequencer, mut controller)) = npcs.get_mut(entity) else {
+        let Ok(mut sequencer) = npcs.get_mut(entity) else {
             continue;
         };
-        controller.set_root_motion(false);
-        queue_stand_unless_wounded(&mut sequencer, &controller);
+        sequencer.set_root_motion(false);
+        queue_stand_unless_wounded(&mut sequencer);
     }
 }
 

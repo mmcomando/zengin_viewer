@@ -17,7 +17,7 @@ use crate::resources::{
     CachedAssetHandles, NPC_BODY, ZenGinModelComponent, create_skinned_mesh_data,
 };
 use crate::visual::model::ZenGinModel;
-use crate::{AnimationController, AnimationData, AutoAnimSequencer, NpcAnimations};
+use crate::{AnimationData, AutoAnimSequencer, NpcAnimations};
 use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
 use bevy::prelude::*;
 use dev_util::perf_debug;
@@ -48,19 +48,16 @@ const EXAMPLE_ANIMATION: &str = "zengin://_WORK/DATA/ANIMS/_COMPILED/HUMANS-S_FI
 #[derive(Component, Default)]
 pub(crate) struct NpcVisualSpawnedMarker {}
 
-/// Gives every npc that entered the near distance its animation controller and
-/// locomotion sequencer, so gameplay systems can drive npc animation without
-/// checking for the components. The visual skeleton may still be loading; the
-/// controller starts on the animation the visual spawn would start on.
+/// Gives every npc that entered the near distance its animation sequencer, so
+/// gameplay systems can drive npc animation without checking for the
+/// component. The visual skeleton may still be loading; the sequencer starts on
+/// the animation the visual spawn would start on.
 #[allow(clippy::type_complexity)]
 fn add_npc_animation_components(
     mut commands: Commands,
     mut handles: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
-    npcs: Query<
-        (Entity, &GameNpc, &NpcModel, &NpcAnimations),
-        Or<(Without<AnimationController>, Without<AutoAnimSequencer>)>,
-    >,
+    npcs: Query<(Entity, &GameNpc, &NpcModel, &NpcAnimations), Without<AutoAnimSequencer>>,
 ) {
     let _perf = perf_debug!();
     for (entity, npc, model, animations) in &npcs {
@@ -68,8 +65,7 @@ fn add_npc_animation_components(
         let handle = handles.get_animation_handle(&asset_server, &animation);
         commands
             .entity(entity)
-            .try_insert_if_new(AnimationController::new(handle))
-            .try_insert_if_new(AutoAnimSequencer::default());
+            .try_insert_if_new(AutoAnimSequencer::new(handle));
     }
 }
 
@@ -102,12 +98,7 @@ fn spawn_npcs(
     mut commands: Commands,
     mut handles_map: ResMut<CachedAssetHandles>,
     mut query: Query<
-        (
-            Entity,
-            &NpcModel,
-            &AnimationController,
-            Has<PlayerCharacter>,
-        ),
+        (Entity, &NpcModel, &AutoAnimSequencer, Has<PlayerCharacter>),
         Without<NpcVisualSpawnedMarker>,
     >,
     mut skinned_mesh_inverse_bindposes_assets: ResMut<Assets<SkinnedMeshInverseBindposes>>,
@@ -130,10 +121,10 @@ fn spawn_npcs(
         let Some(model_data) = models.get(&body_handle) else {
             continue;
         };
-        // The skeleton starts on whatever animation the controller is on, so a
+        // The skeleton starts on whatever animation the sequencer is on, so a
         // visual respawn resumes the animation playback state instead of
         // resetting it to the spawn animation.
-        let Some(animation_data) = animations.get(controller.current()) else {
+        let Some(animation_data) = animations.get(controller.current_animation()) else {
             continue;
         };
 

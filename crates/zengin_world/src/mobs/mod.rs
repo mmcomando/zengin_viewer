@@ -22,7 +22,7 @@ use crate::sim_bridge::SimConnection;
 use daedalus_typed::BS_ITEMINTERACT;
 
 use crate::visual::model::ZenGinModel;
-use crate::{AnimationController, AnimationData, AnimationEnds, animation_name_from_path};
+use crate::{AnimationData, AnimationEnds, animation_name_from_path};
 use dev_util::perf_debug;
 use zengin_protocol::StringCanon;
 use zengin_protocol::{MobRoutine, MobSnapshot, SimControl};

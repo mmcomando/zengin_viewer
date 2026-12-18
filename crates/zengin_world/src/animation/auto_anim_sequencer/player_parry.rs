@@ -17,7 +17,6 @@ use input_core::{GameplayAction, GameplayInputMarker};
 
 use super::is_parade_animation;
 use super::{AutoAnimSequencer, DesiredAnimation, queue_desired_now};
-use crate::AnimationController;
 
 /// Starts a one-shot parry pose on a `Parry` press. The pose's block window is
 /// what stops an incoming melee hit; movement and attacks resume when the pose
@@ -33,7 +32,6 @@ pub fn player_parry(
     transforms: Query<&GlobalTransform>,
     mut players: Query<
         (
-            &mut AnimationController,
             &mut AutoAnimSequencer,
             &NpcModel,
             &GlobalTransform,
@@ -54,7 +52,6 @@ pub fn player_parry(
         return;
     };
     let Ok((
-        mut controller,
         mut sequencer,
         model,
         player_tr,
@@ -78,7 +75,7 @@ pub fn player_parry(
     }
     // The parry cuts whatever is currently playing; only a parry that is
     // already playing ignores the press.
-    if parry_is_active(&controller) {
+    if parry_is_active(&sequencer) {
         return;
     }
     let melee_class = equipped.and_then(NpcEquippedWeapon::melee_class);
@@ -86,7 +83,7 @@ pub fn player_parry(
         &graph,
         &mut handles,
         &asset_server,
-        &mut controller,
+        &mut sequencer,
         model,
         weapon_mode,
         melee_class,
@@ -98,9 +95,12 @@ pub fn player_parry(
     face_selected_target(&mut sequencer, player_tr, &selection, &transforms);
 }
 
-/// Whether a parry pose is playing or queued on the controller.
-pub(crate) fn parry_is_active(controller: &AnimationController) -> bool {
-    is_parade_animation(controller.current()) || controller.next().is_some_and(is_parade_animation)
+/// Whether a parry pose is playing or queued on the sequencer.
+pub(crate) fn parry_is_active(sequencer: &AutoAnimSequencer) -> bool {
+    is_parade_animation(sequencer.current_animation())
+        || sequencer
+            .planned_animation()
+            .is_some_and(is_parade_animation)
 }
 
 fn face_selected_target(

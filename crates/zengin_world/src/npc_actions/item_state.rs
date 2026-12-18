@@ -21,7 +21,7 @@ use crate::resources::CachedAssetHandles;
 use crate::sim_bridge::SimEffects;
 use crate::sim_port::{SimPort, SimRequest};
 use crate::{
-    AnimationController, AnimationEnds, AnimationGraph, AutoAnimSequencer, animation_name_from_path,
+    AnimationEnds, AnimationGraph, AutoAnimSequencer, SequencerState, animation_name_from_path,
 };
 use crate::{GameNpc, NpcMobUse, PlayerCharacter};
 use daedalus_typed::BS_ITEMINTERACT;
@@ -70,7 +70,6 @@ pub fn run_use_item_state_action(
         &GameNpc,
         &UseItemStateAction,
         Option<&mut NpcItemUse>,
-        &mut AnimationController,
         &NpcModel,
         Option<&NpcOverlay>,
         Option<&NpcPath>,
@@ -85,7 +84,6 @@ pub fn run_use_item_state_action(
         _npc,
         action,
         item_use,
-        mut controller,
         model,
         overlay,
         path,
@@ -98,7 +96,7 @@ pub fn run_use_item_state_action(
         // and root motion means the walk has not settled yet. The player's
         // locomotion flag stays set while a view (the inventory) owns the input,
         // so only a path blocks the pose for it.
-        let moving = path.is_some() || (controller.root_motion() && !is_player);
+        let moving = path.is_some() || (sequencer.root_motion() && !is_player);
         let busy_with_mob = npc_mob_use.is_some();
         run_item_use_state(
             &mut commands,
@@ -108,7 +106,6 @@ pub fn run_use_item_state_action(
             action.state,
             action.once,
             item_use,
-            &mut controller,
             &mut sequencer,
             model,
             overlay,
@@ -131,7 +128,6 @@ fn run_item_use_state(
     state: i32,
     once: bool,
     mut item_use: Option<Mut<'_, NpcItemUse>>,
-    controller: &mut AnimationController,
     sequencer: &mut AutoAnimSequencer,
     model: &NpcModel,
     overlay: Option<&NpcOverlay>,
@@ -152,7 +148,6 @@ fn run_item_use_state(
             commands,
             entity,
             item_use.as_deref_mut(),
-            controller,
             sequencer,
             model,
             overlay,
@@ -181,9 +176,9 @@ fn run_item_use_state(
     let scheme = resolved.map_or_else(|| scheme.clone(), StringCanon::new);
     // The pose loops on its own; the sequencer must not switch it back to the
     // standing idle when the pose animation ends.
-    sequencer.suspend();
+    sequencer.begin_explicit(SequencerState::ItemUse);
     let expected = start_animation(
-        controller,
+        sequencer,
         model,
         overlay,
         files,
@@ -216,7 +211,7 @@ fn run_item_use_state(
 
 /// Starts the item pose and returns the animation name that was queued.
 fn start_animation(
-    controller: &mut AnimationController,
+    sequencer: &mut AutoAnimSequencer,
     model: &NpcModel,
     overlay: Option<&NpcOverlay>,
     files: &AnimationFiles,
@@ -227,7 +222,7 @@ fn start_animation(
     let start = start_animation_name(scheme);
     if has_animation(model, overlay, files, &start) {
         queue(
-            controller,
+            sequencer,
             model,
             overlay,
             files,
@@ -240,7 +235,7 @@ fn start_animation(
     let pose = pose_animation_name(scheme, 0);
     if has_animation(model, overlay, files, &pose) {
         queue(
-            controller,
+            sequencer,
             model,
             overlay,
             files,
@@ -303,7 +298,6 @@ fn release_item_use(
     commands: &mut Commands,
     entity: Entity,
     item_use: Option<&mut NpcItemUse>,
-    controller: &mut AnimationController,
     sequencer: &mut AutoAnimSequencer,
     model: &NpcModel,
     overlay: Option<&NpcOverlay>,
@@ -319,7 +313,7 @@ fn release_item_use(
         || continue_release(
             item_use,
             false,
-            controller,
+            sequencer,
             model,
             overlay,
             files,
@@ -338,7 +332,7 @@ fn release_item_use(
 fn continue_release(
     item_use: &mut NpcItemUse,
     ended_release: bool,
-    controller: &mut AnimationController,
+    sequencer: &mut AutoAnimSequencer,
     model: &NpcModel,
     overlay: Option<&NpcOverlay>,
     files: &AnimationFiles,
@@ -352,7 +346,7 @@ fn continue_release(
     let release = release_animation_name(scheme, item_use.state);
     if has_animation(model, overlay, files, &release) {
         queue(
-            controller,
+            sequencer,
             model,
             overlay,
             files,
@@ -370,7 +364,7 @@ fn continue_release(
         let step = step_animation_name(scheme, item_use.state, next);
         if has_animation(model, overlay, files, &step) {
             queue(
-                controller,
+                sequencer,
                 model,
                 overlay,
                 files,
@@ -395,18 +389,15 @@ pub fn advance_item_use_animations(
     mut handles: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
     mut npcs: Query<(
-        &mut AnimationController,
+        &mut AutoAnimSequencer,
         &NpcModel,
         Option<&NpcOverlay>,
-        &mut AutoAnimSequencer,
         &mut NpcItemUse,
     )>,
 ) {
     let _perf = perf_debug!();
     for end in ends.read() {
-        let Ok((mut controller, model, overlay, mut sequencer, mut item_use)) =
-            npcs.get_mut(end.who)
-        else {
+        let Ok((mut sequencer, model, overlay, mut item_use)) = npcs.get_mut(end.who) else {
             continue;
         };
         // `expected` is the end's identity; the controller may already be on the
@@ -426,7 +417,7 @@ pub fn advance_item_use_animations(
             if item_use.target >= 0 && item_use.state == item_use.target {
                 let pose = pose_animation_name(item_use.scheme.as_str(), item_use.state);
                 queue(
-                    &mut controller,
+                    &mut sequencer,
                     model,
                     overlay,
                     &files,
@@ -444,7 +435,7 @@ pub fn advance_item_use_animations(
             let finished = continue_release(
                 &mut item_use,
                 ended == release,
-                &mut controller,
+                &mut sequencer,
                 model,
                 overlay,
                 &files,
@@ -466,7 +457,7 @@ pub fn advance_item_use_animations(
         if item_use.state == item_use.target {
             let pose = pose_animation_name(item_use.scheme.as_str(), item_use.state);
             queue(
-                &mut controller,
+                &mut sequencer,
                 model,
                 overlay,
                 &files,
@@ -500,7 +491,7 @@ pub fn advance_item_use_animations(
             }
         };
         queue(
-            &mut controller,
+            &mut sequencer,
             model,
             overlay,
             &files,
@@ -572,7 +563,7 @@ pub fn apply_item_use_effects(
 }
 
 fn queue(
-    controller: &mut AnimationController,
+    sequencer: &mut AutoAnimSequencer,
     model: &NpcModel,
     overlay: Option<&NpcOverlay>,
     files: &AnimationFiles,
@@ -581,7 +572,7 @@ fn queue(
     animation: &str,
 ) {
     queue_named_animation(
-        controller,
+        sequencer,
         model,
         overlay,
         files,

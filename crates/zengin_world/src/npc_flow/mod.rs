@@ -18,7 +18,7 @@ use crate::npc_actions::{
 use crate::npc_routines::RoutineEntry;
 use crate::sim_bridge::ScriptOutputFlush;
 use crate::sim_port::{NpcPortEvent, SimPort, SimRequest};
-use crate::{AnimationController, DialogUiState, GameNpc, NpcCorpseMarker};
+use crate::{AutoAnimSequencer, DialogUiState, GameNpc, NpcCorpseMarker};
 use dev_util::perf_debug;
 use zengin_protocol::ActionCommand;
 use zengin_protocol::NpcFlowCommand;
@@ -155,7 +155,7 @@ fn spawn_npc_flows(
     npcs: Query<
         (Entity, &GameNpc, Option<&RoutineEntry>),
         (
-            Added<AnimationController>,
+            Added<AutoAnimSequencer>,
             Without<ChildOf>,
             Without<NpcCorpseMarker>,
         ),
@@ -193,7 +193,7 @@ fn spawn_npc_flows(
 fn cancel_npc_flows(
     mut registry: ResMut<NpcFlowRegistry>,
     port: Res<SimPort>,
-    mut lost_controllers: RemovedComponents<AnimationController>,
+    mut lost_controllers: RemovedComponents<AutoAnimSequencer>,
     mut despawned: RemovedComponents<GameNpc>,
 ) {
     let _perf = perf_debug!();

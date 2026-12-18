@@ -17,7 +17,6 @@ use super::auto_anim_sequencer::{
     AutoAnimSequencer, DesiredAnimation, MeleeAttackKind, SetDesiredAnimation, TurnDirection,
     is_hit_reaction, is_melee_attack_animation, parry_is_active,
 };
-use super::controller::AnimationController;
 use dev_util::perf_debug;
 
 /// Writes the desired animation of the player every frame from the move
@@ -35,8 +34,7 @@ pub fn send_desired_animations(
             Entity,
             Option<&NpcWeaponMode>,
             &GlobalTransform,
-            &mut AnimationController,
-            &AutoAnimSequencer,
+            &mut AutoAnimSequencer,
             Option<&NpcMobUse>,
             Option<&NpcItemUse>,
             Option<&ExecutingActionMarker>,
@@ -50,16 +48,8 @@ pub fn send_desired_animations(
     mut writer: MessageWriter<SetDesiredAnimation>,
 ) {
     let _perf = perf_debug!();
-    let Ok((
-        entity,
-        weapon_mode,
-        player_tr,
-        mut controller,
-        sequencer,
-        mob_use,
-        item_use,
-        executing_action,
-    )) = players.single_mut()
+    let Ok((entity, weapon_mode, player_tr, mut sequencer, mob_use, item_use, executing_action)) =
+        players.single_mut()
     else {
         return;
     };
@@ -90,13 +80,13 @@ pub fn send_desired_animations(
 
     // A parry pose owns the animation until it ends; locomotion and attacks
     // resume afterwards.
-    if parry_is_active(&controller) {
+    if parry_is_active(&sequencer) {
         return;
     }
 
     // Input-driven locomotion is root-motion driven. Actions and mob poses turn
     // it off; re-enable it once they no longer own the player.
-    controller.set_root_motion(true);
+    sequencer.set_root_motion(true);
 
     let mode = weapon_mode.map_or(WeaponMode::Fists, |mode| mode.0);
 
@@ -104,9 +94,9 @@ pub fn send_desired_animations(
     // swing is played or queued, so mashing does not chain swings.
     if let Some(kind) = directional_attack(&action_state)
         && mode == WeaponMode::Melee
-        && !swing_is_playing(&controller)
-        && !is_hit_reaction(controller.current())
-        && !controller.next().is_some_and(is_hit_reaction)
+        && !swing_is_playing(&sequencer)
+        && !is_hit_reaction(sequencer.current_animation())
+        && !sequencer.planned_animation().is_some_and(is_hit_reaction)
     {
         set_attack_animation(
             entity,
@@ -175,9 +165,11 @@ fn directional_attack(action_state: &ActionState<GameplayAction>) -> Option<Mele
 
 /// Whether a melee swing is played or queued, so another directional press is
 /// dropped instead of chaining.
-fn swing_is_playing(controller: &AnimationController) -> bool {
-    is_melee_attack_animation(controller.current())
-        || controller.next().is_some_and(is_melee_attack_animation)
+fn swing_is_playing(sequencer: &AutoAnimSequencer) -> bool {
+    is_melee_attack_animation(sequencer.current_animation())
+        || sequencer
+            .planned_animation()
+            .is_some_and(is_melee_attack_animation)
 }
 
 /// Loop animation of the held attack key for the drawn weapon.

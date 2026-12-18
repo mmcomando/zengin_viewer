@@ -1,4 +1,5 @@
 use super::*;
+use crate::AutoAnimSequencer;
 use crate::sim_port::{SimPort, SimRequest};
 
 /// Mirrors the used mob onto the npc body state reported to the scripts.
@@ -175,7 +176,7 @@ pub(super) fn apply_mob_animations(
         &MobBase,
         &mut MobAnimation,
         &mut ZenGinModelComponent,
-        Option<&mut AnimationController>,
+        Option<&mut AutoAnimSequencer>,
     )>,
 ) {
     let _perf = perf_debug!();
@@ -201,8 +202,8 @@ pub(super) fn apply_mob_animations(
             )
         {
             component.animation_handle = Some(handle.clone());
-            if let Some(mut controller) = controller {
-                controller.queue_next(handle, true);
+            if let Some(mut sequencer) = controller {
+                sequencer.queue_animation(handle, true);
                 commands.entity(entity).insert(MobStateTransition {
                     expected: transition.clone(),
                     to: state,
@@ -230,8 +231,8 @@ pub(super) fn apply_mob_animations(
             continue;
         };
         component.animation_handle = Some(handle.clone());
-        if let Some(mut controller) = controller {
-            controller.queue_next(handle, true);
+        if let Some(mut sequencer) = controller {
+            sequencer.queue_animation(handle, true);
         }
         debug!(
             "mob({}) animation state({state}) stem({})",
@@ -250,7 +251,7 @@ pub(super) fn advance_mob_state_transition(
     mut mobs: Query<(
         &MobAnimation,
         &MobStateTransition,
-        Option<&mut AnimationController>,
+        Option<&mut AutoAnimSequencer>,
     )>,
 ) {
     let _perf = perf_debug!();
@@ -267,7 +268,7 @@ pub(super) fn advance_mob_state_transition(
         if ended != transition.expected {
             continue;
         }
-        if let Some(mut controller) = controller
+        if let Some(mut sequencer) = controller
             && let Some(handle) = mob_state_animation(
                 &files,
                 &mut handles,
@@ -276,7 +277,7 @@ pub(super) fn advance_mob_state_transition(
                 transition.to,
             )
         {
-            controller.queue_next(handle, true);
+            sequencer.queue_animation(handle, true);
         }
         commands.entity(end.who).remove::<MobStateTransition>();
     }

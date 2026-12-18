@@ -4,8 +4,7 @@
 use bevy::prelude::*;
 
 use super::{
-    AnimationController, AnimationData, AutoAnimSequencer, DesiredAnimation,
-    animation_name_from_path,
+    AnimationData, AutoAnimSequencer, DesiredAnimation, SequencerState, animation_name_from_path,
 };
 use crate::gameplay::objects::NpcModel;
 use crate::{
@@ -22,24 +21,23 @@ pub fn apply_unconscious_animation(
     files: Res<AnimationFiles>,
     asset_server: Res<AssetServer>,
     mut handles: ResMut<CachedAssetHandles>,
-    mut npcs: Query<
-        (&NpcModel, &mut AnimationController, &mut AutoAnimSequencer),
-        With<NpcUnconsciousMarker>,
-    >,
+    mut npcs: Query<(&NpcModel, &mut AutoAnimSequencer), With<NpcUnconsciousMarker>>,
 ) {
     let _perf = perf_debug!();
-    for (model, mut controller, mut sequencer) in &mut npcs {
+    for (model, mut sequencer) in &mut npcs {
         let Some(scheme) = model.animation_scheme.as_deref() else {
             continue;
         };
         if sequencer.direction.is_some() {
             sequencer.direction = None;
         }
-        if controller.root_motion() {
-            controller.set_root_motion(false);
+        if sequencer.root_motion() {
+            sequencer.set_root_motion(false);
         }
-        let current = handle_animation_name(controller.current());
-        let next = controller.next().and_then(handle_animation_name);
+        let current = handle_animation_name(sequencer.current_animation());
+        let next = sequencer
+            .planned_animation()
+            .and_then(handle_animation_name);
         let busy =
             current.is_some_and(is_wounded_animation) || next.is_some_and(is_wounded_animation);
         if !busy {
@@ -55,7 +53,7 @@ pub fn apply_unconscious_animation(
                 continue;
             };
             let path = get_animation_path(scheme, transition);
-            controller.queue_next(handles.get_animation_handle(&asset_server, &path), true);
+            sequencer.queue_animation(handles.get_animation_handle(&asset_server, &path), true);
         }
         set_unconscious_desired(&mut sequencer);
     }
@@ -66,17 +64,14 @@ pub fn restore_after_unconscious(
     asset_server: Res<AssetServer>,
     mut handles: ResMut<CachedAssetHandles>,
     mut removed: RemovedComponents<NpcUnconsciousMarker>,
-    mut npcs: Query<
-        (&NpcModel, &mut AnimationController, &mut AutoAnimSequencer),
-        Without<NpcCorpseMarker>,
-    >,
+    mut npcs: Query<(&NpcModel, &mut AutoAnimSequencer), Without<NpcCorpseMarker>>,
 ) {
     let _perf = perf_debug!();
     for entity in removed.read() {
-        let Ok((model, mut controller, mut sequencer)) = npcs.get_mut(entity) else {
+        let Ok((model, mut sequencer)) = npcs.get_mut(entity) else {
             continue;
         };
-        let Some(current) = handle_animation_name(controller.current()) else {
+        let Some(current) = handle_animation_name(sequencer.current_animation()) else {
             request_standing_idle(&mut sequencer);
             continue;
         };
@@ -92,8 +87,9 @@ pub fn restore_after_unconscious(
             && files.0.contains(&animation_file_name(scheme, transition))
         {
             let path = get_animation_path(scheme, transition);
-            controller.queue_next(handles.get_animation_handle(&asset_server, &path), true);
+            sequencer.queue_animation(handles.get_animation_handle(&asset_server, &path), true);
             // Play the get-up first, the standing idle follows when it ends.
+            sequencer.state = SequencerState::Desired;
             sequencer.desired = Some(DesiredAnimation::Stand);
             sequencer.force_change = false;
             continue;
@@ -105,6 +101,7 @@ pub fn restore_after_unconscious(
 /// Requests the standing idle without cutting the current animation. Used when
 /// a wake-up has no get-up transition to play.
 fn request_standing_idle(sequencer: &mut AutoAnimSequencer) {
+    sequencer.state = SequencerState::Desired;
     sequencer.desired = Some(DesiredAnimation::Stand);
     sequencer.force_change = false;
 }
@@ -130,9 +127,13 @@ pub(crate) fn is_wounded_pose(name: &str) -> bool {
 }
 
 fn set_unconscious_desired(sequencer: &mut AutoAnimSequencer) {
-    if sequencer.desired == Some(DesiredAnimation::Unconscious) && !sequencer.force_change {
+    if sequencer.state == SequencerState::Unconscious
+        && sequencer.desired == Some(DesiredAnimation::Unconscious)
+        && !sequencer.force_change
+    {
         return;
     }
+    sequencer.state = SequencerState::Unconscious;
     sequencer.desired = Some(DesiredAnimation::Unconscious);
     sequencer.force_change = false;
 }

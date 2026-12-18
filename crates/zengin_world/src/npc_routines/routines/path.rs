@@ -5,7 +5,7 @@ use crate::NpcUnconsciousMarker;
 use crate::common::face_direction_quat;
 use crate::gameplay::character::NpcPhysicsMarker;
 use crate::waypoint_graph::WaypointGraph;
-use crate::{AnimationController, AutoAnimSequencer, DesiredAnimation, SetDesiredAnimation};
+use crate::{AutoAnimSequencer, DesiredAnimation, SetDesiredAnimation};
 use dev_util::perf_debug;
 
 use super::NPC_BODY_Y_OFFSET;
@@ -66,7 +66,6 @@ pub fn move_along_path(
             &mut Transform,
             &mut NpcPath,
             &mut AutoAnimSequencer,
-            &mut AnimationController,
             Option<&NpcWalkMode>,
             Option<&NpcPhysicsMarker>,
         ),
@@ -74,9 +73,7 @@ pub fn move_along_path(
     >,
 ) {
     let perf = perf_debug!();
-    for (entity, mut transform, mut path, mut sequencer, mut controller, walk_mode, physics) in
-        &mut npcs
-    {
+    for (entity, mut transform, mut path, mut sequencer, walk_mode, physics) in &mut npcs {
         perf.increment_tag("npcs", 1);
         let Some(direction) =
             direction_to_next_node(&mut transform, &mut path, &graph, physics.is_none())
@@ -84,7 +81,7 @@ pub fn move_along_path(
             perf.increment_tag("finished", 1);
             // The path is done, restore the standing idle
             commands.entity(entity).remove::<NpcPath>();
-            controller.set_root_motion(false);
+            sequencer.set_root_motion(false);
             queue_stand_animation(&mut sequencer);
             continue;
         };
@@ -94,7 +91,7 @@ pub fn move_along_path(
             2 => DesiredAnimation::Sneak,
             _ => DesiredAnimation::Run,
         };
-        queue_root_motion_animation(&mut desired, entity, &mut controller, animation, None);
+        queue_root_motion_animation(&mut desired, entity, &mut sequencer, animation, None);
     }
 }
 

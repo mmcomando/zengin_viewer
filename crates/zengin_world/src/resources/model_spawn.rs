@@ -16,8 +16,7 @@ use crate::resources::handles::CachedAssetHandles;
 use crate::rooms::RoomName;
 use crate::visual::model::ZenGinModel;
 use crate::{
-    AnimatedJoint, AnimationController, AnimationData, AnimationState, BoneAnimationData,
-    FrameState,
+    AnimatedJoint, AnimationData, AnimationState, AutoAnimSequencer, BoneAnimationData, FrameState,
 };
 use dev_util::perf_debug;
 use dev_util::warn_once;
@@ -128,7 +127,7 @@ pub fn convert_zengin_model_to_entities(
             {
                 commands
                     .entity(entity_id)
-                    .try_insert(AnimationController::new(animation_handle.clone()));
+                    .try_insert(AutoAnimSequencer::new_model(animation_handle.clone()));
             }
         }
 

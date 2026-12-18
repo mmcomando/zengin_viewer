@@ -30,7 +30,6 @@ use super::auto_anim_sequencer::{
     is_melee_attack_animation, parry_is_active, queue_desired_now,
 };
 use super::components::AnimationState;
-use super::controller::AnimationController;
 use super::locomotion::TIME_SCALE;
 
 /// Animation of the skill dependent 1H combo.
@@ -78,10 +77,9 @@ pub fn player_melee_combo(
     mut players: Query<
         (
             Entity,
-            &mut AnimationController,
+            &mut AutoAnimSequencer,
             &AnimationState,
             Option<&mut PlayerMeleeCombo>,
-            &mut AutoAnimSequencer,
             &NpcModel,
             &GlobalTransform,
             Option<&NpcWeaponMode>,
@@ -100,10 +98,9 @@ pub fn player_melee_combo(
     };
     let Ok((
         entity,
-        mut controller,
+        mut sequencer,
         state,
         combo,
-        mut sequencer,
         model,
         player_tr,
         weapon_mode,
@@ -127,14 +124,14 @@ pub fn player_melee_combo(
         combo.timeline = None;
         return;
     }
-    if parry_is_active(&controller) {
+    if parry_is_active(&sequencer) {
         combo.combo_len = 0;
         combo.timeline = None;
         return;
     }
     let mode = weapon_mode.map_or(WeaponMode::Fists, |mode| mode.0);
     let melee_class = equipped.and_then(NpcEquippedWeapon::melee_class);
-    let current = controller.current().clone();
+    let current = sequencer.current_animation().clone();
     let is_melee_attack = is_melee_attack_animation(&current);
     let combo_ident = current
         .path()
@@ -154,7 +151,7 @@ pub fn player_melee_combo(
         || action_state.pressed(&GameplayAction::DealDamage);
 
     // A flinch is not interrupted by an attack.
-    if is_hit_reaction(controller.current()) {
+    if is_hit_reaction(sequencer.current_animation()) {
         combo.combo_len = 0;
         combo.timeline = None;
         return;
@@ -189,7 +186,7 @@ pub fn player_melee_combo(
             &graph,
             &mut handles,
             &asset_server,
-            &mut controller,
+            &mut sequencer,
             model,
             weapon_mode,
             melee_class,
@@ -225,7 +222,7 @@ pub fn player_melee_combo(
                 &graph,
                 &mut handles,
                 &asset_server,
-                &mut controller,
+                &mut sequencer,
                 model,
                 weapon_mode,
                 melee_class,

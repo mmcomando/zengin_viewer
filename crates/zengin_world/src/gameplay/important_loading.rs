@@ -6,8 +6,9 @@ use dev_util::{
     track_important_loading,
 };
 
-use crate::AnimationController;
 use crate::AppState;
+use crate::AutoAnimSequencer;
+
 use crate::gameplay::residency::RESIDENCY_SPAWN_SIGNIFICANCE;
 use crate::npc_visual_spawn::NpcVisualSpawnedMarker;
 use crate::resources::{ZenGinModelComponent, ZenGinModelComponentLoaded};
@@ -86,7 +87,7 @@ fn cancel_failed_npc_animation(
     mut commands: Commands,
     asset_server: Res<AssetServer>,
     loading: Query<
-        (Entity, &AnimationController),
+        (Entity, &AutoAnimSequencer),
         (
             With<ObjectLoadingMarker>,
             Without<NpcVisualSpawnedMarker>,
@@ -95,9 +96,9 @@ fn cancel_failed_npc_animation(
     >,
 ) {
     let _perf = dev_util::perf_debug!();
-    for (entity, controller) in &loading {
+    for (entity, sequencer) in &loading {
         if asset_server
-            .load_state(controller.current().id())
+            .load_state(sequencer.current_animation().id())
             .is_failed()
         {
             commands.entity(entity).remove::<ObjectLoadingMarker>();

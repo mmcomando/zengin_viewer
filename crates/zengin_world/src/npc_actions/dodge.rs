@@ -11,7 +11,7 @@ use crate::npc_routines::{
     queue_stand_unless_wounded,
 };
 use crate::resources::CachedAssetHandles;
-use crate::{AnimationController, AnimationData, AnimationEnds, AutoAnimSequencer};
+use crate::{AnimationData, AnimationEnds, AutoAnimSequencer, SequencerState};
 use dev_util::perf_debug;
 use zengin_protocol::{WeaponClass, WeaponMode};
 
@@ -38,13 +38,13 @@ pub fn start_dodge_action(
             Option<&NpcWeaponMode>,
             Option<&NpcEquippedWeapon>,
             Option<&NpcWalkMode>,
-            &mut AnimationController,
+            &mut AutoAnimSequencer,
         ),
         Added<DodgeAction>,
     >,
 ) {
     let _perf = perf_debug!();
-    for (entity, mut action, model, overlay, weapon_mode, equipped, walk_mode, mut controller) in
+    for (entity, mut action, model, overlay, weapon_mode, equipped, walk_mode, mut sequencer) in
         &mut npcs
     {
         let Some(scheme) = model.animation_scheme.as_deref() else {
@@ -78,8 +78,9 @@ pub fn start_dodge_action(
         let path = get_animation_path(scheme, animation);
         let handle = handles.get_animation_handle(&asset_server, &path);
         info!("npc entity({entity}) dodges with {scheme}-{animation}");
-        controller.set_root_motion(true);
-        controller.queue_next(handle.clone(), true);
+        sequencer.begin_explicit(SequencerState::Action);
+        sequencer.set_root_motion(true);
+        sequencer.queue_animation(handle.clone(), true);
         action.animation = Some(handle);
     }
 }
@@ -108,15 +109,15 @@ pub fn advance_dodge_action(
 
 pub fn end_dodge_action(
     mut removed: RemovedComponents<DodgeAction>,
-    mut npcs: Query<(&mut AutoAnimSequencer, &mut AnimationController)>,
+    mut npcs: Query<&mut AutoAnimSequencer>,
 ) {
     let _perf = perf_debug!();
     for entity in removed.read() {
-        let Ok((mut sequencer, mut controller)) = npcs.get_mut(entity) else {
+        let Ok(mut sequencer) = npcs.get_mut(entity) else {
             continue;
         };
-        controller.set_root_motion(false);
-        queue_stand_unless_wounded(&mut sequencer, &controller);
+        sequencer.set_root_motion(false);
+        queue_stand_unless_wounded(&mut sequencer);
     }
 }
 
@@ -172,7 +173,7 @@ mod tests {
                     animation: Some(jump_back.clone()),
                 },
                 ExecutingActionMarker,
-                AnimationController::new(queued_next),
+                AutoAnimSequencer::new(queued_next),
             ))
             .id();
         world

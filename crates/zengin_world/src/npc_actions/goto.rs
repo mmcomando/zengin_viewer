@@ -1,10 +1,10 @@
 use avian3d::prelude::SpatialQuery;
 use bevy::prelude::*;
 
+use crate::AutoAnimSequencer;
 use crate::npc_actions::action::ExecutingActionMarker;
 use crate::npc_routines::{NPC_BODY_Y_OFFSET, NpcPath, WayPoints, queue_stand_unless_wounded};
 use crate::waypoint_graph::{WaypointGraph, WaypointNodeIndex, nearest_waypoint_node};
-use crate::{AnimationController, AutoAnimSequencer};
 use dev_util::perf_debug;
 use zengin_protocol::StringCanon;
 
@@ -74,16 +74,12 @@ pub fn run_goto_action(
 pub fn end_goto_action(
     mut commands: Commands,
     mut removed: RemovedComponents<GoToWaypointAction>,
-    mut npcs: Query<(
-        Option<&NpcPath>,
-        &mut AutoAnimSequencer,
-        &mut AnimationController,
-    )>,
+    mut npcs: Query<(Option<&NpcPath>, &mut AutoAnimSequencer)>,
 ) {
     let perf = perf_debug!();
     for entity in removed.read() {
         perf.increment_tag("actions", 1);
-        let Ok((path, mut sequencer, mut controller)) = npcs.get_mut(entity) else {
+        let Ok((path, mut sequencer)) = npcs.get_mut(entity) else {
             continue;
         };
         // A path means `move_along_path` did not finish, the action was canceled.
@@ -91,8 +87,8 @@ pub fn end_goto_action(
             continue;
         }
         commands.entity(entity).remove::<NpcPath>();
-        controller.set_root_motion(false);
-        queue_stand_unless_wounded(&mut sequencer, &controller);
+        sequencer.set_root_motion(false);
+        queue_stand_unless_wounded(&mut sequencer);
     }
 }
 

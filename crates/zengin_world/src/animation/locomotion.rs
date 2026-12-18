@@ -21,7 +21,6 @@ use super::components::{
     AnimationEnds, AnimationGroundSound, AnimationSound, AnimationState, AnimationTrigger,
     BoneAnimationData,
 };
-use super::controller::AnimationController;
 use super::data::AnimationData;
 
 pub const ATOMIC_SCALE: f32 = 1000.0;
@@ -127,7 +126,7 @@ fn root_displacement(movement: &[Vec2], total: Vec2, progress: f32) -> Vec2 {
 
 /// Applies animations to entities. Animations play purely on time; when an
 /// animation moves its base pos bone, the entity itself is moved by that root
-/// motion if its controller enables it.
+/// motion if its sequencer enables it.
 /// Queued `next` animations are switched to when the current one ends or may
 /// be interrupted.
 /// For entities driven by the animation sequencer (the player and attacking
@@ -150,9 +149,8 @@ pub fn update_animations(
         &GlobalTransform,
         Option<&Aabb>,
         Option<&PlayerCharacter>,
-        Option<&AutoAnimSequencer>,
         &mut AnimationState,
-        Option<&mut AnimationController>,
+        Option<&mut AutoAnimSequencer>,
     )>,
     accelerating: Query<(), With<AcceleratingRootMotion>>,
     mut velocities: Query<
@@ -167,7 +165,7 @@ pub fn update_animations(
     let delta = time.delta_secs();
     let mut switches: Vec<(Entity, Arc<AnimationData>)> = Vec::new();
 
-    for (entity, global_transform, aabb, player, sequencer, mut data, controller) in &mut query {
+    for (entity, global_transform, aabb, player, mut data, sequencer) in &mut query {
         perf.increment_tag("skeletons", 1);
         let mut velocity = velocities.get_mut(entity).ok();
         // Without a main camera (e.g. in tests) fall back to always updating.
@@ -217,9 +215,9 @@ pub fn update_animations(
             }
             continue;
         }
-        let root_motion = controller
+        let root_motion = sequencer
             .as_ref()
-            .is_some_and(|controller| controller.root_motion());
+            .is_some_and(|sequencer| sequencer.root_motion());
         if root_motion {
             perf.increment_tag("root_motion", 1);
         }
@@ -246,15 +244,16 @@ pub fn update_animations(
             .store(update.mul_1000, Ordering::Release);
         data.time_us.store(update.time_us, Ordering::Release);
 
-        let Some(mut controller) = controller else {
-            println!("no controller");
+        let Some(mut sequencer) = sequencer else {
+            println!("no sequencer");
             continue;
         };
 
+        let root_motion = sequencer.root_motion();
         apply_root_motion(
             entity,
             global_transform,
-            &controller,
+            root_motion,
             &update,
             &accelerating,
             velocity.as_deref_mut(),
@@ -285,14 +284,14 @@ pub fn update_animations(
         if crossed_end {
             ends.write(AnimationEnds {
                 who: entity,
-                what_animation: controller.current().clone(),
+                what_animation: sequencer.current_animation().clone(),
             });
         }
 
         write_sequencer_triggers(
-            player.is_some() || sequencer.is_some(),
+            player.is_some() || sequencer.emit_triggers(),
             &triggers,
-            &controller,
+            &sequencer,
             &update,
             entity,
             &mut animation_triggers,
@@ -300,7 +299,7 @@ pub fn update_animations(
 
         write_animation_sounds(
             &triggers,
-            &controller,
+            &sequencer,
             &update,
             entity,
             global_transform.translation(),
@@ -316,11 +315,8 @@ pub fn update_animations(
         // Switch when the current animation ended. Interruptible animations are
         // switched immediately, otherwise e.g. the 2s idle loop would delay
         // movement start.
-        if (update.finished || controller.interrupt_current())
-            && controller
-                .next()
-                .is_some_and(|next| next != controller.current())
-            && let Some(next) = controller.take_next()
+        if sequencer.planned_ready(update.finished)
+            && let Some(next) = sequencer.take_planned()
             && let Some(next_data) = animations.get(&next)
         {
             perf.increment_tag("switches", 1);
@@ -329,7 +325,7 @@ pub fn update_animations(
                 entity,
                 next,
                 next_data,
-                &mut controller,
+                &mut sequencer,
                 &mut data,
                 &mut switches,
             );
@@ -355,7 +351,7 @@ pub fn update_animations(
 fn apply_root_motion(
     entity: Entity,
     global_transform: &GlobalTransform,
-    controller: &AnimationController,
+    root_motion: bool,
     update: &FrameUpdate,
     accelerating: &Query<(), With<AcceleratingRootMotion>>,
     velocity: Option<&mut LinearVelocity>,
@@ -367,7 +363,7 @@ fn apply_root_motion(
     } else {
         1.0
     };
-    let delta = if controller.root_motion() {
+    let delta = if root_motion {
         global_transform.rotation()
             * Vec3::new(update.delta_movement.x, 0.0, update.delta_movement.y)
             * speed
@@ -403,7 +399,7 @@ fn apply_root_motion(
 fn write_sequencer_triggers(
     emit: bool,
     triggers: &AnimationTriggers,
-    controller: &AnimationController,
+    sequencer: &AutoAnimSequencer,
     update: &FrameUpdate,
     entity: Entity,
     animation_triggers: &mut MessageWriter<AnimationTrigger>,
@@ -411,7 +407,7 @@ fn write_sequencer_triggers(
     if !emit {
         return;
     }
-    let Some(path) = controller.current().path() else {
+    let Some(path) = sequencer.current_animation().path() else {
         return;
     };
     let Some((scheme, animation)) = animation_ident_from_path(path.path()) else {
@@ -436,14 +432,14 @@ fn write_sequencer_triggers(
 
 fn write_animation_sounds(
     triggers: &AnimationTriggers,
-    controller: &AnimationController,
+    sequencer: &AutoAnimSequencer,
     update: &FrameUpdate,
     entity: Entity,
     position: Vec3,
     animation_sounds: &mut MessageWriter<AnimationSound>,
     animation_ground_sounds: &mut MessageWriter<AnimationGroundSound>,
 ) {
-    let Some(path) = controller.current().path() else {
+    let Some(path) = sequencer.current_animation().path() else {
         return;
     };
     let Some((scheme, animation)) = animation_ident_from_path(path.path()) else {
@@ -482,7 +478,7 @@ fn switch_animation(
     entity: Entity,
     next: Handle<AnimationData>,
     next_data: Arc<AnimationData>,
-    controller: &mut AnimationController,
+    sequencer: &mut AutoAnimSequencer,
     data: &mut AnimationState,
     switches: &mut Vec<(Entity, Arc<AnimationData>)>,
 ) {
@@ -505,7 +501,7 @@ fn switch_animation(
         .end_frame
         .store(u32::from(next_data.frames_num > 1), Ordering::Release);
     data.frame_state.mul_1000.store(0, Ordering::Release);
-    controller.switch_to(next);
+    sequencer.switch_current(next);
     switches.push((entity, next_data));
 }
 

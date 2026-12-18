@@ -8,7 +8,7 @@ use crate::instance_index::InstanceIndex;
 use crate::messages::AnimationChange;
 use crate::npc_routines::overlay::{AnimationAliases, AnimationFiles, NpcOverlay};
 use crate::resources::CachedAssetHandles;
-use crate::{AnimationController, AutoAnimSequencer};
+use crate::{AutoAnimSequencer, SequencerState};
 use zengin_protocol::StringCanon;
 
 use super::routines::{STANDING_ANIMATION, has_animation};
@@ -23,17 +23,12 @@ pub fn apply_scripted_animations(
     aliases: Res<AnimationAliases>,
     mut handles: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
-    mut npcs: Query<(
-        &NpcModel,
-        Option<&NpcOverlay>,
-        &mut AnimationController,
-        &mut AutoAnimSequencer,
-    )>,
+    mut npcs: Query<(&NpcModel, Option<&NpcOverlay>, &mut AutoAnimSequencer)>,
 ) {
     let _perf = perf_debug!();
     for change in changes.read() {
         for &entity in index.npcs(change.instance_id) {
-            let Ok((model, overlay, mut controller, mut sequencer)) = npcs.get_mut(entity) else {
+            let Ok((model, overlay, mut sequencer)) = npcs.get_mut(entity) else {
                 continue;
             };
             let Some(scheme) = model.animation_scheme.as_deref() else {
@@ -62,8 +57,8 @@ pub fn apply_scripted_animations(
             let path = get_animation_path(scheme, &animation);
             // A scripted pose loops on its own; the graph must not switch it
             // back to the standing idle when it ends.
-            sequencer.suspend();
-            controller.queue_next(handles.get_animation_handle(&asset_server, &path), true);
+            sequencer.begin_explicit(SequencerState::Scripted);
+            sequencer.queue_animation(handles.get_animation_handle(&asset_server, &path), true);
         }
     }
 }

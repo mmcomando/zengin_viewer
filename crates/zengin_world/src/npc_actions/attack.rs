@@ -17,10 +17,9 @@ use crate::npc_routines::{
 };
 use crate::sim_port::{SimPort, SimRequest};
 use crate::{
-    AnimationController, AnimationEnds, AnimationState, AnimationTriggers, AutoAnimSequencer,
-    DesiredAnimation, MeleeAttackKind, NpcHitReaction, SetDesiredAnimation,
-    animation_ident_from_path, is_melee_attack_animation, is_move_back_animation,
-    is_parade_animation, is_strafe_animation,
+    AnimationEnds, AnimationState, AnimationTriggers, AutoAnimSequencer, DesiredAnimation,
+    MeleeAttackKind, NpcHitReaction, SetDesiredAnimation, animation_ident_from_path,
+    is_melee_attack_animation, is_move_back_animation, is_parade_animation, is_strafe_animation,
 };
 use crate::{GameNpc, NpcScriptStats};
 use dev_util::perf_debug;
@@ -134,15 +133,15 @@ impl PrehitNpcs {
 pub fn update_prehit_npcs(
     mut prehit: ResMut<PrehitNpcs>,
     triggers: Res<AnimationTriggers>,
-    skeletons: Query<(Entity, &AnimationController, &AnimationState)>,
+    skeletons: Query<(Entity, &AutoAnimSequencer, &AnimationState)>,
 ) {
     let _perf = perf_debug!();
     prehit.0.clear();
-    for (entity, controller, state) in &skeletons {
-        if !is_melee_attack_animation(controller.current()) {
+    for (entity, sequencer, state) in &skeletons {
+        if !is_melee_attack_animation(sequencer.current_animation()) {
             continue;
         }
-        let Some(path) = Handle::path(controller.current()) else {
+        let Some(path) = Handle::path(sequencer.current_animation()) else {
             continue;
         };
         let Some((scheme, animation)) = animation_ident_from_path(path.path()) else {
@@ -171,7 +170,7 @@ pub fn start_attack_action(
             &GameNpc,
             &mut AttackAction,
             &Transform,
-            &mut AnimationController,
+            &mut AutoAnimSequencer,
             Option<&NpcEquippedWeapon>,
             Option<&NpcScriptStats>,
         ),
@@ -179,7 +178,7 @@ pub fn start_attack_action(
     >,
 ) {
     let _perf = perf_debug!();
-    for (entity, npc, mut action, transform, mut controller, equipped, stats) in &mut npcs {
+    for (entity, npc, mut action, transform, mut sequencer, equipped, stats) in &mut npcs {
         if !target_is_valid(npc.instance_id(), action.target, transform, &targets) {
             commands.entity(entity).remove::<ExecutingActionMarker>();
             continue;
@@ -215,7 +214,7 @@ pub fn start_attack_action(
             "npc({}) attack starts FAI move({fai_move:?})",
             npc.instance_id(),
         );
-        controller.set_root_motion(true);
+        sequencer.set_root_motion(true);
     }
 }
 
@@ -229,12 +228,12 @@ pub fn run_attack_action(
         &GameNpc,
         &mut AttackAction,
         &Transform,
-        &mut AnimationController,
+        &mut AutoAnimSequencer,
         Option<&NpcEquippedWeapon>,
     )>,
 ) {
     let _perf = perf_debug!();
-    for (entity, npc, mut action, transform, mut controller, equipped) in &mut npcs {
+    for (entity, npc, mut action, transform, mut sequencer, equipped) in &mut npcs {
         if !target_is_valid(npc.instance_id(), action.target, transform, &targets) {
             commands.entity(entity).remove::<ExecutingActionMarker>();
             continue;
@@ -269,21 +268,21 @@ pub fn run_attack_action(
             _ => DesiredAnimation::Run,
         };
 
-        queue_root_motion_animation(&mut desired, entity, &mut controller, animation, direction);
+        queue_root_motion_animation(&mut desired, entity, &mut sequencer, animation, direction);
     }
 }
 
 pub fn end_attack_action(
     mut removed: RemovedComponents<AttackAction>,
-    mut npcs: Query<(&mut AutoAnimSequencer, &mut AnimationController)>,
+    mut npcs: Query<&mut AutoAnimSequencer>,
 ) {
     let _perf = perf_debug!();
     for entity in removed.read() {
-        let Ok((mut sequencer, mut controller)) = npcs.get_mut(entity) else {
+        let Ok(mut sequencer) = npcs.get_mut(entity) else {
             continue;
         };
-        controller.set_root_motion(false);
-        queue_stand_unless_wounded(&mut sequencer, &controller);
+        sequencer.set_root_motion(false);
+        queue_stand_unless_wounded(&mut sequencer);
     }
 }
 
@@ -298,19 +297,17 @@ pub fn advance_npc_attack_swings(
         &GameNpc,
         &mut AttackAction,
         &Transform,
-        &AnimationController,
         &mut AutoAnimSequencer,
         Option<&NpcScriptStats>,
     )>,
 ) {
     let _perf = perf_debug!();
     for end in ends.read() {
-        let Ok((entity, npc, mut action, transform, controller, mut sequencer, stats)) =
-            npcs.get_mut(end.who)
+        let Ok((entity, npc, mut action, transform, mut sequencer, stats)) = npcs.get_mut(end.who)
         else {
             continue;
         };
-        if controller.current() != &end.what_animation {
+        if sequencer.current_animation() != &end.what_animation {
             continue;
         }
         let Some(step) = action.steps.front().copied() else {

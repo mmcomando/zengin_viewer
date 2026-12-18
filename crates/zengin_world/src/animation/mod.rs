@@ -29,7 +29,7 @@ pub use animation_triggers::{
 };
 pub(crate) use auto_anim_sequencer::move_back_candidates;
 pub use auto_anim_sequencer::{
-    AutoAnimSequencer, AutoAnimSequencerSet, DesiredAnimation, MeleeAttackKind,
+    AutoAnimSequencer, AutoAnimSequencerSet, DesiredAnimation, MeleeAttackKind, SequencerState,
     SetDesiredAnimation, is_melee_attack_animation, is_move_back_animation, is_parade_animation,
     is_strafe_animation,
 };
@@ -37,7 +37,6 @@ pub use components::{
     AnimatedJoint, AnimationEnds, AnimationGroundSound, AnimationSound, AnimationState,
     BoneAnimationData, FrameState, NpcAnimations,
 };
-pub use controller::AnimationController;
 pub use corpse::apply_corpse_animation;
 pub use data::{AnimationData, AnimationSample};
 pub use hit_reaction::{NpcHitReaction, npc_hit_reaction_end, play_hit_reaction};
@@ -48,6 +47,7 @@ pub use unconscious::{apply_unconscious_animation, restore_after_unconscious};
 #[derive(Default)]
 pub struct SkeletalAnimations;
 
+#[allow(clippy::type_complexity)]
 fn update_mob_pose_offset(
     skeletons: Query<
         (
@@ -60,7 +60,7 @@ fn update_mob_pose_offset(
     >,
     mut removed_mob_use: RemovedComponents<NpcMobUse>,
     states: Query<&AnimationState>,
-    controllers: Query<&AnimationController>,
+    controllers: Query<&AutoAnimSequencer>,
     bones: Query<&BoneAnimationData>,
     mut transition_offsets: Local<std::collections::HashMap<Entity, (Vec3, Vec3)>>,
 ) {
@@ -117,14 +117,14 @@ fn transition_pose_offset(
     entity: Entity,
     entry: &crate::npc_actions::MobUsePose,
     stored: Vec3,
-    controllers: &Query<&AnimationController>,
+    controllers: &Query<&AutoAnimSequencer>,
     bones: &Query<&BoneAnimationData>,
     cache: &mut std::collections::HashMap<Entity, (Vec3, Vec3)>,
 ) -> Vec3 {
     let Some(path) = controllers
         .get(entity)
         .ok()
-        .and_then(|controller| controller.current().path())
+        .and_then(|sequencer| sequencer.current_animation().path())
     else {
         return Vec3::ZERO;
     };

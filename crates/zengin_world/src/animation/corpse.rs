@@ -7,8 +7,7 @@ use super::unconscious::{
     WOUNDED_POSES, WOUNDED_TRANSITIONS, is_wounded_animation, is_wounded_pose,
 };
 use super::{
-    AnimationController, AnimationData, AutoAnimSequencer, DesiredAnimation,
-    animation_name_from_path,
+    AnimationData, AutoAnimSequencer, DesiredAnimation, SequencerState, animation_name_from_path,
 };
 use crate::gameplay::objects::NpcModel;
 use crate::{
@@ -30,7 +29,6 @@ pub fn apply_corpse_animation(
     mut corpses: Query<
         (
             &NpcModel,
-            &mut AnimationController,
             &mut AutoAnimSequencer,
             Has<NpcKnockoutDeathMarker>,
         ),
@@ -38,19 +36,21 @@ pub fn apply_corpse_animation(
     >,
 ) {
     let _perf = perf_debug!();
-    for (model, mut controller, mut sequencer, knockout_death) in &mut corpses {
+    for (model, mut sequencer, knockout_death) in &mut corpses {
         let Some(scheme) = model.animation_scheme.as_deref() else {
             continue;
         };
         if sequencer.direction.is_some() {
             sequencer.direction = None;
         }
-        if controller.root_motion() {
-            controller.set_root_motion(false);
+        if sequencer.root_motion() {
+            sequencer.set_root_motion(false);
         }
 
-        let current = handle_animation_name(controller.current());
-        let queued = controller.next().and_then(handle_animation_name);
+        let current = handle_animation_name(sequencer.current_animation());
+        let queued = sequencer
+            .planned_animation()
+            .and_then(handle_animation_name);
         if current.is_some_and(|name| DEATH_POSES.contains(&name)) {
             suspend_if_sequencer_drives(&mut sequencer);
             continue;
@@ -69,7 +69,7 @@ pub fn apply_corpse_animation(
                 && files.0.contains(&animation_file_name(scheme, transition))
             {
                 let path = get_animation_path(scheme, transition);
-                controller.queue_next(handles.get_animation_handle(&asset_server, &path), true);
+                sequencer.queue_animation(handles.get_animation_handle(&asset_server, &path), true);
                 set_dead_desired(&mut sequencer);
                 continue;
             }
@@ -88,7 +88,7 @@ pub fn apply_corpse_animation(
                 // Death landed before the knockdown started (a finisher on the
                 // knockout frame): fall first, then die lying.
                 let path = get_animation_path(scheme, fall);
-                controller.queue_next(handles.get_animation_handle(&asset_server, &path), true);
+                sequencer.queue_animation(handles.get_animation_handle(&asset_server, &path), true);
                 set_dead_desired(&mut sequencer);
                 continue;
             }
@@ -105,7 +105,7 @@ pub fn apply_corpse_animation(
             continue;
         };
         let path = get_animation_path(scheme, next);
-        controller.queue_next(handles.get_animation_handle(&asset_server, &path), true);
+        sequencer.queue_animation(handles.get_animation_handle(&asset_server, &path), true);
         if DEATH_POSES.contains(&next) {
             suspend_if_sequencer_drives(&mut sequencer);
         } else {
@@ -129,9 +129,13 @@ fn is_death_transition(name: &str) -> bool {
 }
 
 fn set_dead_desired(sequencer: &mut AutoAnimSequencer) {
-    if sequencer.desired == Some(DesiredAnimation::Dead) && !sequencer.force_change {
+    if sequencer.state == SequencerState::Dead
+        && sequencer.desired == Some(DesiredAnimation::Dead)
+        && !sequencer.force_change
+    {
         return;
     }
+    sequencer.state = SequencerState::Dead;
     sequencer.desired = Some(DesiredAnimation::Dead);
     sequencer.force_change = false;
 }

@@ -23,7 +23,7 @@ use crate::npc_routines::{
 };
 use crate::resources::CachedAssetHandles;
 use crate::sim_port::{SimPort, SimRequest};
-use crate::{AnimationController, AnimationEnds, AutoAnimSequencer, animation_name_from_path};
+use crate::{AnimationEnds, AutoAnimSequencer, animation_name_from_path};
 use crate::{GameMob, GameNpc, MobPose, NpcMobUse};
 use dev_util::perf_debug;
 use input_core::{GameplayAction, GameplayInputMarker};
@@ -57,7 +57,7 @@ const AUTO_END_HOLD_SECS: f32 = 0.2;
 fn advance_release(
     release: &mut PlayerMobRelease,
     mob_use: &NpcMobUse,
-    controller: &mut AnimationController,
+    sequencer: &mut AutoAnimSequencer,
     model: &NpcModel,
     overlay: Option<&NpcOverlay>,
     files: &AnimationFiles,
@@ -75,7 +75,7 @@ fn advance_release(
         return true;
     };
     queue_named_animation(
-        controller,
+        sequencer,
         model,
         overlay,
         files,
@@ -143,7 +143,6 @@ pub fn close_looted_chest(
             &GameNpc,
             Option<&NpcMobUse>,
             Option<&PlayerMobRelease>,
-            Option<&mut AnimationController>,
             Option<&mut AutoAnimSequencer>,
             Option<&NpcModel>,
             Option<&NpcOverlay>,
@@ -167,7 +166,7 @@ pub fn close_looted_chest(
             pose.state = 0;
         }
 
-        let Ok((entity, npc, mob_use, release, controller, sequencer, model, overlay, pending_use)) =
+        let Ok((entity, npc, mob_use, release, sequencer, model, overlay, pending_use)) =
             players.single_mut()
         else {
             continue;
@@ -185,7 +184,7 @@ pub fn close_looted_chest(
         if mob_use.mob != chest {
             continue;
         }
-        let (Some(mut controller), Some(mut sequencer)) = (controller, sequencer) else {
+        let Some(mut sequencer) = sequencer else {
             continue;
         };
         let mut release = PlayerMobRelease {
@@ -198,7 +197,7 @@ pub fn close_looted_chest(
             (Some(model), Some(files)) => advance_release(
                 &mut release,
                 mob_use,
-                &mut controller,
+                &mut sequencer,
                 model,
                 overlay,
                 files,
@@ -213,7 +212,6 @@ pub fn close_looted_chest(
                 entity,
                 npc,
                 mob_use,
-                &mut controller,
                 &mut sequencer,
                 &mut mobs,
                 &worker,
@@ -230,19 +228,11 @@ pub fn close_looted_chest(
 #[allow(clippy::type_complexity)]
 pub fn release_stale_player_mob_use(
     mut commands: Commands,
-    mut players: Query<
-        (
-            Entity,
-            &NpcMobUse,
-            Option<&mut AnimationController>,
-            Option<&mut AutoAnimSequencer>,
-        ),
-        With<PlayerCharacter>,
-    >,
+    mut players: Query<(Entity, &NpcMobUse, Option<&mut AutoAnimSequencer>), With<PlayerCharacter>>,
     mobs: Query<(), With<MobPose>>,
 ) {
     let _perf = perf_debug!();
-    for (entity, mob_use, controller, sequencer) in &mut players {
+    for (entity, mob_use, sequencer) in &mut players {
         if mobs.get(mob_use.mob).is_ok() {
             continue;
         }
@@ -253,10 +243,8 @@ pub fn release_stale_player_mob_use(
             MobUsePose,
             ExecutingActionMarker,
         )>();
-        if let Some(mut controller) = controller {
-            controller.set_root_motion(true);
-        }
         if let Some(mut sequencer) = sequencer {
+            sequencer.set_root_motion(true);
             queue_stand_animation(&mut sequencer);
         }
     }
@@ -379,10 +367,9 @@ pub fn advance_player_mob_release(
         &GameNpc,
         &NpcMobUse,
         &mut PlayerMobRelease,
-        &mut AnimationController,
+        &mut AutoAnimSequencer,
         &NpcModel,
         Option<&NpcOverlay>,
-        &mut AutoAnimSequencer,
     )>,
 ) {
     let _perf = perf_debug!();
@@ -391,9 +378,7 @@ pub fn advance_player_mob_release(
     // Timeouts run first and take priority over a same-frame end. The deferred
     // component removal keeps an expired npc in the end pass below, so it skips
     // anything past the timeout.
-    for (entity, npc, mob_use, mut release, mut controller, _model, _overlay, mut sequencer) in
-        &mut players
-    {
+    for (entity, npc, mob_use, mut release, mut sequencer, _model, _overlay) in &mut players {
         release.elapsed += delta;
         if release.elapsed <= RELEASE_TIMEOUT_SECS {
             continue;
@@ -408,7 +393,6 @@ pub fn advance_player_mob_release(
             entity,
             npc,
             mob_use,
-            &mut controller,
             &mut sequencer,
             &mut mobs,
             &worker,
@@ -422,7 +406,7 @@ pub fn advance_player_mob_release(
         let Some(name) = animation_name_from_path(path.path()) else {
             continue;
         };
-        let Ok((entity, npc, mob_use, mut release, mut controller, model, overlay, mut sequencer)) =
+        let Ok((entity, npc, mob_use, mut release, mut sequencer, model, overlay)) =
             players.get_mut(end.who)
         else {
             continue;
@@ -436,7 +420,7 @@ pub fn advance_player_mob_release(
         if !advance_release(
             &mut release,
             mob_use,
-            &mut controller,
+            &mut sequencer,
             model,
             overlay,
             &files,
@@ -450,7 +434,6 @@ pub fn advance_player_mob_release(
             entity,
             npc,
             mob_use,
-            &mut controller,
             &mut sequencer,
             &mut mobs,
             &worker,
@@ -466,7 +449,6 @@ fn finish_player_mob_release(
     entity: Entity,
     npc: &GameNpc,
     mob_use: &NpcMobUse,
-    controller: &mut AnimationController,
     sequencer: &mut AutoAnimSequencer,
     mobs: &mut Query<(Option<&GameMob>, &mut MobPose)>,
     worker: &SimPort,
@@ -487,8 +469,8 @@ fn finish_player_mob_release(
             Err(_) => None,
         }
     };
-    release_mob_use(commands, entity, Some(mob_use), controller, sequencer);
-    controller.set_root_motion(true);
+    release_mob_use(commands, entity, Some(mob_use), sequencer);
+    sequencer.set_root_motion(true);
     commands.entity(entity).remove::<PlayerMobRelease>();
     if let Some(on_state_func) = on_state_func {
         let instance = npc.instance_id();
@@ -508,7 +490,7 @@ pub fn sync_player_mob_physics(
     added: Query<Entity, (With<PlayerCharacter>, Added<NpcMobUse>)>,
     mut removed: RemovedComponents<NpcMobUse>,
     mut velocities: Query<&mut LinearVelocity, With<PlayerCharacter>>,
-    mut controllers: Query<&mut AnimationController, With<PlayerCharacter>>,
+    mut controllers: Query<&mut AutoAnimSequencer, With<PlayerCharacter>>,
 ) {
     let _perf = perf_debug!();
     for entity in &added {

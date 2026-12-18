@@ -3,6 +3,7 @@
 use bevy::ecs::entity::Entities;
 use bevy::prelude::*;
 
+use crate::AnimationTriggers;
 use crate::PlayerCharacter;
 use crate::ZenginVfs;
 use crate::common::{choose_animation_scheme, get_animation_path};
@@ -13,7 +14,6 @@ use crate::npc_routines::overlay::{AnimationFiles, NpcOverlay};
 use crate::npc_routines::routines::has_animation;
 use crate::resources::{CachedAssetHandles, ZenGinModelComponent};
 use crate::world_spawn::ItemTypeVisuals;
-use crate::{AnimationController, AnimationTriggers};
 use crate::{AutoAnimSequencer, GameMob, NpcMobUse};
 use dev_util::perf_debug;
 use zengin_protocol::InstanceId;
@@ -46,38 +46,36 @@ pub fn apply_weapon_mode(
             &NpcModel,
             Option<&NpcOverlay>,
             Option<Ref<NpcWeaponMode>>,
-            &mut AnimationController,
-            Option<&AutoAnimSequencer>,
+            &mut AutoAnimSequencer,
         ),
         Without<PlayerCharacter>,
     >,
     mut removed: RemovedComponents<NpcWeaponMode>,
 ) {
     let _perf = perf_debug!();
-    for (model, overlay, weapon_mode, mut controller, sequencer) in &mut npcs {
-        if sequencer.is_some_and(|sequencer| sequencer.desired.is_some()) {
+    for (model, overlay, weapon_mode, mut sequencer) in &mut npcs {
+        if sequencer.desired.is_some() {
             continue;
         }
         let changed = weapon_mode.as_ref().is_some_and(|mode| mode.is_changed());
-        if !changed && !controller.is_added() {
+        if !changed && !sequencer.is_added() {
             continue;
         }
         apply_weapon_mode_idle(
             model,
             overlay,
             weapon_mode.as_ref().map(|mode| mode.0),
-            &mut controller,
+            &mut sequencer,
             &files,
             &mut handles,
             &asset_server,
         );
     }
     for entity in removed.read() {
-        let Ok((model, overlay, weapon_mode, mut controller, sequencer)) = npcs.get_mut(entity)
-        else {
+        let Ok((model, overlay, weapon_mode, mut sequencer)) = npcs.get_mut(entity) else {
             continue;
         };
-        if sequencer.is_some_and(|sequencer| sequencer.desired.is_some()) {
+        if sequencer.desired.is_some() {
             continue;
         }
         // Re-inserted in the same frame, the changed pass above already ran.
@@ -88,7 +86,7 @@ pub fn apply_weapon_mode(
             model,
             overlay,
             None,
-            &mut controller,
+            &mut sequencer,
             &files,
             &mut handles,
             &asset_server,
@@ -102,7 +100,7 @@ fn apply_weapon_mode_idle(
     model: &NpcModel,
     overlay: Option<&NpcOverlay>,
     weapon_mode: Option<WeaponMode>,
-    controller: &mut AnimationController,
+    sequencer: &mut AutoAnimSequencer,
     files: &AnimationFiles,
     handles: &mut CachedAssetHandles,
     asset_server: &AssetServer,
@@ -124,7 +122,7 @@ fn apply_weapon_mode_idle(
     let overlay = overlay.and_then(|overlay| overlay.0.as_deref());
     let scheme = choose_animation_scheme(scheme, overlay, &animation, &files.0);
     let path = get_animation_path(scheme, &animation);
-    controller.queue_next(handles.get_animation_handle(asset_server, &path), true);
+    sequencer.queue_animation(handles.get_animation_handle(asset_server, &path), true);
 }
 
 /// Armed idle for the scheme when the archive has it (`S_1HRUN`, `S_BOWRUN`), the

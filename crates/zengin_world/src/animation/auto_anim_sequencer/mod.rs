@@ -8,8 +8,8 @@
 //! next animation on the path and queues it; when the graph offers no path
 //! it cuts straight to the desired animation.
 //!
-//! Movement still works through root motion (`should_move_entity`), the
-//! model is rotated smoothly towards the move direction.
+//! Movement still works through root motion, the model is rotated smoothly
+//! towards the move direction.
 
 use std::path::Path;
 
@@ -126,61 +126,214 @@ pub struct SetDesiredAnimation {
     pub direction: Option<Vec3>,
 }
 
-/// Graph driven animation state of one entity. The desired animation is
-/// stored immediately but only applied once the current animation ends.
-#[derive(Component, Debug, Default)]
+/// What currently owns the animation selection of a skeleton. The sequencer
+/// uses it to decide how it advances on animation ends.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SequencerState {
+    /// The animation graph selects animation from [`AutoAnimSequencer::desired`].
+    Desired,
+    /// A scripted pose (`AI_PlayAni`) owns the animation; the graph is suspended.
+    Scripted,
+    /// A mob use transition/pose owns the animation.
+    MobUse,
+    /// The item use state machine owns the animation.
+    ItemUse,
+    /// A one-shot action animation (dodge, finishing move) owns the skeleton.
+    Action,
+    /// A hit reaction one-shot owns the skeleton and resumes afterwards.
+    HitReaction,
+    /// Death transition and lying pose own the skeleton.
+    Dead,
+    /// Knocked-out wounded transition and pose own the skeleton.
+    Unconscious,
+    /// No automatic selection; the current animation loops (props, mobs and
+    /// passive npcs).
+    Passive,
+}
+
+impl SequencerState {
+    /// Whether the animation graph chooses the next animation on ends.
+    pub fn is_graph_driven(self) -> bool {
+        matches!(self, Self::Desired | Self::Dead | Self::Unconscious)
+    }
+}
+
+#[derive(Debug, Clone)]
+struct PlannedAnimation {
+    handle: Handle<AnimationData>,
+    /// Whether the planned animation may replace the current one immediately.
+    interrupt_current: bool,
+}
+
+/// Animation driver of one skeleton. It owns the [`AnimationController`] and
+/// decides what is played; other systems only call its methods.
+#[derive(Component, Debug)]
 pub struct AutoAnimSequencer {
+    controller: AnimationController,
+    /// What currently drives animation selection.
+    pub state: SequencerState,
     /// Desired animation in the graph; `None` keeps the current one.
     pub desired: Option<DesiredAnimation>,
     pub force_change: bool,
     /// Direction the model should face; `None` keeps the last facing.
     pub direction: Option<Vec3>,
+    root_motion: bool,
+    planned: Option<PlannedAnimation>,
+    /// Whether animation trigger messages are emitted for this skeleton (npc
+    /// and player sequencers, not passive mob/prop models).
+    emit_triggers: bool,
+}
+
+impl Default for AutoAnimSequencer {
+    fn default() -> Self {
+        Self::new(Handle::default())
+    }
 }
 
 impl AutoAnimSequencer {
+    pub fn new(current: Handle<AnimationData>) -> Self {
+        Self {
+            controller: AnimationController::new(current),
+            state: SequencerState::Passive,
+            desired: None,
+            force_change: false,
+            direction: None,
+            root_motion: false,
+            planned: None,
+            emit_triggers: true,
+        }
+    }
+
+    /// Sequencer of a passive model (mob, prop) that never takes part in npc
+    /// trigger-driven combat.
+    pub fn new_model(current: Handle<AnimationData>) -> Self {
+        let mut sequencer = Self::new(current);
+        sequencer.emit_triggers = false;
+        sequencer
+    }
+
+    pub fn current_animation(&self) -> &Handle<AnimationData> {
+        self.controller.current()
+    }
+
+    pub fn planned_animation(&self) -> Option<&Handle<AnimationData>> {
+        self.planned.as_ref().map(|planned| &planned.handle)
+    }
+
+    pub fn emit_triggers(&self) -> bool {
+        self.emit_triggers
+    }
+
     /// Sets the desired animation and switches to it immediately, cutting the
     /// current animation even when it is a started melee swing.
     pub fn set_desired_now(&mut self, animation: DesiredAnimation) {
+        self.state = SequencerState::Desired;
         self.desired = Some(animation);
         self.force_change = true;
+    }
+
+    pub fn set_desired(
+        &mut self,
+        animation: DesiredAnimation,
+        force_change: bool,
+        direction: Option<Vec3>,
+    ) {
+        self.state = SequencerState::Desired;
+        self.desired = Some(animation);
+        self.force_change = force_change;
+        self.direction = direction;
     }
 
     /// Stops the graph from driving the animation. A directly queued animation
     /// (scripted, item or mob pose) is left to play and loop on its own.
     pub fn suspend(&mut self) {
+        self.state = SequencerState::Passive;
         self.desired = None;
         self.force_change = false;
         self.direction = None;
     }
+
+    /// Hands animation to an explicit owner; the graph is suspended and the
+    /// owner queues the animation to play.
+    pub fn begin_explicit(&mut self, state: SequencerState) {
+        self.state = state;
+        self.desired = None;
+        self.force_change = false;
+        self.direction = None;
+    }
+
+    /// Queues the animation to play next. Queuing the animation that is
+    /// already playing is a no-op.
+    pub fn queue_animation(&mut self, handle: Handle<AnimationData>, interrupt_current: bool) {
+        if *self.current_animation() == handle {
+            return;
+        }
+        self.planned = Some(PlannedAnimation {
+            handle,
+            interrupt_current,
+        });
+    }
+
+    /// Drops the queued animation, the current one loops on.
+    pub fn clear_planned(&mut self) {
+        self.planned = None;
+    }
+
+    /// Enables or disables Gothic-style root motion for this skeleton.
+    pub fn set_root_motion(&mut self, should_move_entity: bool) {
+        self.root_motion = should_move_entity;
+    }
+
+    pub fn root_motion(&self) -> bool {
+        self.root_motion
+    }
+
+    #[cfg(test)]
+    pub(crate) fn planned_interrupts(&self) -> bool {
+        self.planned
+            .as_ref()
+            .is_some_and(|planned| planned.interrupt_current)
+    }
+
+    pub(crate) fn planned_ready(&self, finished: bool) -> bool {
+        let Some(planned) = &self.planned else {
+            return false;
+        };
+        (finished || planned.interrupt_current) && planned.handle != *self.current_animation()
+    }
+
+    pub(crate) fn take_planned(&mut self) -> Option<Handle<AnimationData>> {
+        self.planned.take().map(|planned| planned.handle)
+    }
+
+    pub(crate) fn switch_current(&mut self, handle: Handle<AnimationData>) {
+        self.controller.switch_to(handle);
+    }
 }
 
-/// Enables root motion driven movement of the player visual. The sequencer is
-/// inserted together with the [`AnimationController`] by the near-distance npc
-/// spawn; this only has to survive visual respawns, which re-insert the
-/// controller.
+/// Enables root motion driven movement of the player visual. The sequencer
+/// survives visual respawns, which re-insert the animation components; this
+/// applies the initial state.
 fn enable_player_root_motion(
-    mut players: Query<
-        &mut AnimationController,
-        (Added<AnimationController>, With<PlayerCharacter>),
-    >,
+    mut players: Query<&mut AutoAnimSequencer, (Added<AutoAnimSequencer>, With<PlayerCharacter>)>,
 ) {
     let _perf = perf_debug!();
-    for mut controller in &mut players {
-        controller.set_root_motion(true);
+    for mut sequencer in &mut players {
+        sequencer.set_root_motion(true);
     }
 }
 
 /// Consumes [`SetDesiredAnimation`] messages into the [`AutoAnimSequencer`]
-/// state; the [`AnimationController`] is only touched by the reaction systems
-/// ([`apply_forced_change`] and [`advance_on_animation_ends`]), so a desired
+/// state; the handler systems ([`apply_forced_change`] and
+/// [`advance_on_animation_ends`]) plan the played animation, so a desired
 /// animation may lag a frame behind its message.
 fn apply_desired_animations(
     mut desired: MessageReader<SetDesiredAnimation>,
-    mut sequencers: Query<(&mut AutoAnimSequencer, &AnimationController)>,
+    mut sequencers: Query<&mut AutoAnimSequencer>,
 ) {
     let _perf = perf_debug!();
     for message in desired.read() {
-        let Ok((mut seq, controller)) = sequencers.get_mut(message.who) else {
+        let Ok(mut seq) = sequencers.get_mut(message.who) else {
             warn!(
                 "SetDesiredAnimation({:?}) for entity({}) without an AutoAnimSequencer, ignoring",
                 message.animation, message.who
@@ -193,11 +346,20 @@ fn apply_desired_animations(
             seq.direction = message.direction;
             continue;
         }
+        // A hit reaction owns the animation until it ends; remember the new
+        // desire so the graph resumes towards it afterwards.
+        if seq.state == SequencerState::HitReaction {
+            seq.desired = Some(message.animation);
+            seq.force_change = message.force_change;
+            seq.direction = message.direction;
+            continue;
+        }
+        seq.state = SequencerState::Desired;
         seq.desired = Some(message.animation);
         seq.force_change = message.force_change;
         // Let a started melee attack finish: interrupting the queued
         // follow-up would cut it mid-way and the hit would never land
-        if is_melee_attack_animation(controller.current()) {
+        if is_melee_attack_animation(seq.current_animation()) {
             seq.force_change = false;
         }
         seq.direction = message.direction;
@@ -214,8 +376,7 @@ fn apply_forced_change(
     mut handles: ResMut<CachedAssetHandles>,
     mut sequencers: Query<
         (
-            &AutoAnimSequencer,
-            &mut AnimationController,
+            &mut AutoAnimSequencer,
             &NpcModel,
             Option<&NpcWeaponMode>,
             Option<&NpcTalentOverlay>,
@@ -229,7 +390,10 @@ fn apply_forced_change(
         return;
     };
     let graph = graph.into_inner();
-    for (seq, mut controller, model, weapon_mode, talent_overlay, equipped) in &mut sequencers {
+    for (mut seq, model, weapon_mode, talent_overlay, equipped) in &mut sequencers {
+        if !seq.state.is_graph_driven() {
+            continue;
+        }
         let Some(desired) = seq.desired else {
             continue;
         };
@@ -237,7 +401,7 @@ fn apply_forced_change(
             continue;
         }
         // A queued hit reaction must not be replaced before it starts.
-        if controller.next().is_some_and(is_hit_reaction) {
+        if seq.planned_animation().is_some_and(is_hit_reaction) {
             continue;
         }
         let scheme = animation_scheme(model);
@@ -258,9 +422,9 @@ fn apply_forced_change(
         };
         // A playing hit reaction is queued non-interrupting, the desired
         // animation takes over when the reaction ends.
-        let interrupt = !is_hit_reaction(controller.current());
+        let interrupt = !is_hit_reaction(seq.current_animation());
         queue_animation(
-            &mut controller,
+            &mut seq,
             &mut handles,
             &asset_server,
             graph.animation_name(desired),
@@ -282,14 +446,13 @@ fn apply_weapon_mode_change(
     mut handles: ResMut<CachedAssetHandles>,
     mut sequencers: Query<
         (
-            &AutoAnimSequencer,
-            &mut AnimationController,
+            &mut AutoAnimSequencer,
             &NpcModel,
             Option<&NpcWeaponMode>,
             Option<&NpcTalentOverlay>,
             Option<&NpcEquippedWeapon>,
         ),
-        Or<(Changed<NpcWeaponMode>, Added<AnimationController>)>,
+        Or<(Changed<NpcWeaponMode>, Added<AutoAnimSequencer>)>,
     >,
 ) {
     let _perf = perf_debug!();
@@ -297,13 +460,12 @@ fn apply_weapon_mode_change(
         return;
     };
     let graph = graph.into_inner();
-    for (seq, mut controller, model, weapon_mode, talent_overlay, equipped) in &mut sequencers {
+    for (mut seq, model, weapon_mode, talent_overlay, equipped) in &mut sequencers {
         redrive_desired_animation(
             graph,
             &asset_server,
             &mut handles,
-            seq,
-            &mut controller,
+            &mut seq,
             model,
             weapon_mode,
             talent_overlay,
@@ -324,8 +486,7 @@ fn apply_weapon_sheathe(
     mut handles: ResMut<CachedAssetHandles>,
     mut removed: RemovedComponents<NpcWeaponMode>,
     mut sequencers: Query<(
-        &AutoAnimSequencer,
-        &mut AnimationController,
+        &mut AutoAnimSequencer,
         &NpcModel,
         Option<&NpcWeaponMode>,
         Option<&NpcTalentOverlay>,
@@ -338,7 +499,7 @@ fn apply_weapon_sheathe(
     };
     let graph = graph.into_inner();
     for entity in removed.read() {
-        let Ok((seq, mut controller, model, weapon_mode, talent_overlay, equipped)) =
+        let Ok((mut seq, model, weapon_mode, talent_overlay, equipped)) =
             sequencers.get_mut(entity)
         else {
             continue;
@@ -351,8 +512,7 @@ fn apply_weapon_sheathe(
             graph,
             &asset_server,
             &mut handles,
-            seq,
-            &mut controller,
+            &mut seq,
             model,
             None,
             talent_overlay,
@@ -373,14 +533,16 @@ fn redrive_desired_animation(
     graph: &AnimationGraph,
     asset_server: &AssetServer,
     handles: &mut CachedAssetHandles,
-    seq: &AutoAnimSequencer,
-    controller: &mut AnimationController,
+    seq: &mut AutoAnimSequencer,
     model: &NpcModel,
     weapon_mode: Option<&NpcWeaponMode>,
     talent_overlay: Option<&NpcTalentOverlay>,
     equipped: Option<&NpcEquippedWeapon>,
     walk_graph: bool,
 ) {
+    if !seq.state.is_graph_driven() {
+        return;
+    }
     let Some(desired) = seq.desired else {
         return;
     };
@@ -399,7 +561,7 @@ fn redrive_desired_animation(
     ) else {
         return;
     };
-    let current = animation_index(graph, controller.current());
+    let current = animation_index(graph, seq.current_animation());
     if current == Some(desired_index) {
         return;
     }
@@ -410,13 +572,7 @@ fn redrive_desired_animation(
     } else {
         desired_index
     };
-    queue_animation(
-        controller,
-        handles,
-        asset_server,
-        graph.animation_name(next),
-        true,
-    );
+    queue_animation(seq, handles, asset_server, graph.animation_name(next), true);
 }
 
 /// Whether the desired animation is a locomotion/idle state, the ones a weapon
@@ -445,8 +601,7 @@ fn advance_on_animation_ends(
     mut arrows: MessageWriter<ArrowShot>,
     mut sequencers: Query<(
         Entity,
-        &AutoAnimSequencer,
-        &mut AnimationController,
+        &mut AutoAnimSequencer,
         &NpcModel,
         Option<&NpcWeaponMode>,
         Option<&NpcTalentOverlay>,
@@ -460,25 +615,27 @@ fn advance_on_animation_ends(
     };
     let graph = graph.into_inner();
     for end in ends.read() {
-        let Ok((entity, seq, mut controller, model, weapon_mode, talent_overlay, equipped)) =
+        let Ok((entity, mut seq, model, weapon_mode, talent_overlay, equipped)) =
             sequencers.get_mut(end.who)
         else {
             // Most skeletons have no sequencer; their ends are not ours.
             continue;
         };
-        if end.what_animation != *controller.current() {
+        if end.what_animation != *seq.current_animation() {
             continue;
         }
-        if is_hit_reaction(controller.current()) {
+        if is_hit_reaction(seq.current_animation()) {
             // The reaction end is handled by `npc_hit_reaction_end`; the
             // reaction is not part of the animation graph.
+            continue;
+        }
+        if !seq.state.is_graph_driven() {
             continue;
         }
         advance_sequencer_on_end(
             graph,
             entity,
-            seq,
-            &mut controller,
+            &mut seq,
             animation_scheme(model),
             weapon_mode,
             equipped.and_then(NpcEquippedWeapon::melee_class),
@@ -495,8 +652,7 @@ fn advance_on_animation_ends(
 fn advance_sequencer_on_end(
     graph: &AnimationGraph,
     entity: Entity,
-    seq: &AutoAnimSequencer,
-    controller: &mut AnimationController,
+    seq: &mut AutoAnimSequencer,
     scheme: &str,
     weapon_mode: Option<&NpcWeaponMode>,
     melee_class: Option<WeaponClass>,
@@ -523,18 +679,20 @@ fn advance_sequencer_on_end(
         );
         return;
     };
-    let Some(current) = animation_index(graph, controller.current()) else {
+    let current_handle = seq.current_animation().clone();
+    let Some(current) = animation_index(graph, &current_handle) else {
         // The current animation is not a graph node (a pose of another scheme),
         // so there is no path to walk: cut straight to the desired one.
         debug!(
             "AutoAnimSequencer({entity}) current animation not in the graph, cutting to desired({desired:?})"
         );
+        let interrupt = seq.force_change && !is_hit_reaction(&current_handle);
         queue_animation(
-            controller,
+            seq,
             handles,
             asset_server,
             graph.animation_name(desired_index),
-            seq.force_change && !is_hit_reaction(controller.current()),
+            interrupt,
         );
         return;
     };
@@ -547,16 +705,16 @@ fn advance_sequencer_on_end(
         // Reached: keep the current animation looping. Held one
         // frame poses emit ends every frame, so this is a normal
         // state, not an anomaly.
-        controller.clear_next();
+        seq.clear_planned();
         debug!(
             "keep looping desired({:?}), current({:?})",
             desired,
-            controller.current().path()
+            seq.current_animation().path()
         );
         return;
     }
     // A queued hit reaction must not be replaced before it starts.
-    if controller.next().is_some_and(is_hit_reaction) {
+    if seq.planned_animation().is_some_and(is_hit_reaction) {
         return;
     }
     // Walk the graph; cut straight to the desired animation when the
@@ -564,12 +722,13 @@ fn advance_sequencer_on_end(
     let next = graph
         .next_animation(current, desired_index)
         .unwrap_or(desired_index);
+    let interrupt = seq.force_change && !is_hit_reaction(&current_handle);
     queue_animation(
-        controller,
+        seq,
         handles,
         asset_server,
         graph.animation_name(next),
-        seq.force_change && !is_hit_reaction(controller.current()),
+        interrupt,
     );
 }
 
@@ -638,7 +797,7 @@ pub fn queue_desired_now(
     graph: &AnimationGraph,
     handles: &mut CachedAssetHandles,
     asset_server: &AssetServer,
-    controller: &mut AnimationController,
+    sequencer: &mut AutoAnimSequencer,
     model: &NpcModel,
     weapon_mode: Option<&NpcWeaponMode>,
     melee_class: Option<WeaponClass>,
@@ -657,7 +816,7 @@ pub fn queue_desired_now(
         return false;
     };
     queue_animation(
-        controller,
+        sequencer,
         handles,
         asset_server,
         graph.animation_name(index),
@@ -698,11 +857,11 @@ pub(crate) fn is_hit_reaction(handle: &Handle<AnimationData>) -> bool {
     animation_name(handle) == Some("T_GOTHIT")
 }
 
-/// Queues the named graph animation on the controller. Graph names carry the
+/// Queues the named graph animation on the sequencer. Graph names carry the
 /// scheme prefix (`HUMANS-T_RUN_2_RUNL`, `WOLF-S_FISTRUNL`), the asset path
 /// adds it itself.
 fn queue_animation(
-    controller: &mut AnimationController,
+    sequencer: &mut AutoAnimSequencer,
     handles: &mut CachedAssetHandles,
     asset_server: &AssetServer,
     name: &str,
@@ -710,7 +869,7 @@ fn queue_animation(
 ) {
     let (scheme, animation) = name.split_once('-').unwrap_or((DEFAULT_SCHEME, name));
     let handle = handles.get_animation_handle(asset_server, &get_animation_path(scheme, animation));
-    controller.queue_next(handle, interrupt_current);
+    sequencer.queue_animation(handle, interrupt_current);
 }
 
 #[cfg(test)]
@@ -848,8 +1007,7 @@ mod tests {
             .spawn((
                 GlobalTransform::default(),
                 Transform::default(),
-                AnimationController::new(current),
-                AutoAnimSequencer::default(),
+                AutoAnimSequencer::new(current),
                 NpcModel {
                     animation_scheme: Some(scheme.to_string()),
                     ..default()
@@ -920,7 +1078,10 @@ mod tests {
     }
 
     fn queued_next(world: &World, model: Entity) -> Option<Handle<AnimationData>> {
-        world.get::<AnimationController>(model)?.next().cloned()
+        world
+            .get::<AutoAnimSequencer>(model)?
+            .planned_animation()
+            .cloned()
     }
 
     #[test]
@@ -1044,9 +1205,9 @@ mod tests {
 
         // The reload loop wraps: the arrow leaves the bow.
         world
-            .get_mut::<AnimationController>(model)
+            .get_mut::<AutoAnimSequencer>(model)
             .unwrap()
-            .switch_to(reload.clone());
+            .switch_current(reload.clone());
         send_desired(&mut world, model, DesiredAnimation::Fire);
         send_ends(&mut world, model, reload.clone());
         run_sequencer(&mut world);
@@ -1097,9 +1258,9 @@ mod tests {
         send_desired(&mut world, model, DesiredAnimation::Stand);
         send_ends(&mut world, model, run_out.clone());
         world
-            .get_mut::<AnimationController>(model)
+            .get_mut::<AutoAnimSequencer>(model)
             .unwrap()
-            .switch_to(run_out.clone());
+            .switch_current(run_out.clone());
         run_sequencer(&mut world);
         assert_eq!(queued_next(&world, model), Some(stand));
     }
@@ -1177,9 +1338,9 @@ mod tests {
 
         // The animation update switched to the swing before the next frame.
         world
-            .get_mut::<AnimationController>(model)
+            .get_mut::<AutoAnimSequencer>(model)
             .unwrap()
-            .switch_to(attack.clone());
+            .switch_current(attack.clone());
         send_desired(&mut world, model, DesiredAnimation::Stand);
         run_sequencer(&mut world);
 
@@ -1199,9 +1360,9 @@ mod tests {
         let (mut world, model) = run_sequencer_world("S_RUN");
         let reaction = animation_handle(&mut world, "T_GOTHIT");
         world
-            .get_mut::<AnimationController>(model)
+            .get_mut::<AutoAnimSequencer>(model)
             .unwrap()
-            .queue_next(reaction.clone(), true);
+            .queue_animation(reaction.clone(), true);
 
         send_desired_force(&mut world, model, DesiredAnimation::Run, true);
         run_sequencer(&mut world);
@@ -1217,16 +1378,16 @@ mod tests {
         let reaction = animation_handle(&mut world, "T_GOTHIT");
         let run_loop = animation_handle(&mut world, "S_RUNL");
         world
-            .get_mut::<AnimationController>(model)
+            .get_mut::<AutoAnimSequencer>(model)
             .unwrap()
-            .switch_to(reaction);
+            .switch_current(reaction);
 
         send_desired_force(&mut world, model, DesiredAnimation::Run, true);
         run_sequencer(&mut world);
 
-        let controller = world.get::<AnimationController>(model).unwrap();
-        assert_eq!(controller.next(), Some(&run_loop));
-        assert!(!controller.interrupt_current());
+        let controller = world.get::<AutoAnimSequencer>(model).unwrap();
+        assert_eq!(controller.planned_animation(), Some(&run_loop));
+        assert!(!controller.planned_interrupts());
     }
 
     /// A creature scheme resolves `MeleeAttack` to its `S_FISTATTACK` state.

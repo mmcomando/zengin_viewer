@@ -17,7 +17,7 @@ use crate::npc_routines::{
 use crate::resources::{CachedAssetHandles, ZenGinModelComponent};
 use crate::sim_port::{SimPort, SimRequest};
 use crate::{
-    AnimationController, AnimationEnds, AutoAnimSequencer, DesiredAnimation, SetDesiredAnimation,
+    AnimationEnds, AutoAnimSequencer, DesiredAnimation, SequencerState, SetDesiredAnimation,
     animation_name_from_path,
 };
 use crate::{
@@ -122,7 +122,7 @@ pub fn advance_mob_use_pose(
     mut handles: ResMut<CachedAssetHandles>,
     asset_server: Res<AssetServer>,
     mut npcs: Query<(
-        &mut AnimationController,
+        &mut AutoAnimSequencer,
         &NpcModel,
         Option<&NpcOverlay>,
         &MobUsePose,
@@ -135,7 +135,7 @@ pub fn advance_mob_use_pose(
         commands.entity(entity).try_remove::<MobUsePose>();
     }
     for end in ends.read() {
-        let Ok((mut controller, model, overlay, entry)) = npcs.get_mut(end.who) else {
+        let Ok((mut sequencer, model, overlay, entry)) = npcs.get_mut(end.who) else {
             continue;
         };
         // The transition name is the end's identity; the controller may already
@@ -154,7 +154,7 @@ pub fn advance_mob_use_pose(
             end.who, entry.pose, entry.transition
         );
         queue_named_animation(
-            &mut controller,
+            &mut sequencer,
             model,
             overlay,
             &files,
@@ -173,7 +173,7 @@ pub fn release_mob_use_actions(
     mut commands: Commands,
     mut changes: MessageReader<UseMobChange>,
     index: Res<InstanceIndex>,
-    mut npcs: Query<(&NpcMobUse, &mut AutoAnimSequencer, &mut AnimationController)>,
+    mut npcs: Query<(&NpcMobUse, &mut AutoAnimSequencer)>,
 ) {
     let _perf = perf_debug!();
     for change in changes.read() {
@@ -181,16 +181,10 @@ pub fn release_mob_use_actions(
             continue;
         }
         for &entity in index.npcs(change.instance_id) {
-            let Ok((mob_use, mut sequencer, mut controller)) = npcs.get_mut(entity) else {
+            let Ok((mob_use, mut sequencer)) = npcs.get_mut(entity) else {
                 continue;
             };
-            release_mob_use(
-                &mut commands,
-                entity,
-                Some(mob_use),
-                &mut controller,
-                &mut sequencer,
-            );
+            release_mob_use(&mut commands, entity, Some(mob_use), &mut sequencer);
         }
     }
 }
@@ -251,7 +245,6 @@ pub fn run_use_mob_action(
         Option<&NpcModel>,
         Option<&NpcOverlay>,
         &mut AutoAnimSequencer,
-        &mut AnimationController,
         Option<&NpcMobUse>,
         Option<&NpcBodyRootOffset>,
         Has<PlayerCharacter>,
@@ -267,7 +260,6 @@ pub fn run_use_mob_action(
         model,
         overlay,
         mut sequencer,
-        mut controller,
         npc_mob_use,
         body_root_offset,
         is_player,
@@ -282,13 +274,7 @@ pub fn run_use_mob_action(
             {
                 pose.state = 0;
             }
-            release_mob_use(
-                &mut commands,
-                entity,
-                npc_mob_use,
-                &mut controller,
-                &mut sequencer,
-            );
+            release_mob_use(&mut commands, entity, npc_mob_use, &mut sequencer);
             commands.entity(entity).remove::<ExecutingActionMarker>();
             continue;
         }
@@ -319,7 +305,7 @@ pub fn run_use_mob_action(
             queue_root_motion_animation(
                 &mut desired,
                 entity,
-                &mut controller,
+                &mut sequencer,
                 DesiredAnimation::Run,
                 Some(horizontal.normalize_or_zero()),
             );
@@ -345,8 +331,8 @@ pub fn run_use_mob_action(
             transform.translation = choice.use_pos + Vec3::Y * body_y_offset;
         }
         transform.rotation = choice.use_rot;
-        sequencer.suspend();
-        controller.set_root_motion(false);
+        sequencer.begin_explicit(SequencerState::MobUse);
+        sequencer.set_root_motion(false);
         let pose = mob_animation_name(
             model,
             overlay,
@@ -378,7 +364,7 @@ pub fn run_use_mob_action(
             .flatten();
         let first = transition.as_deref().unwrap_or(&pose);
         queue_named_animation(
-            &mut controller,
+            &mut sequencer,
             model,
             overlay,
             &files,
@@ -454,22 +440,18 @@ pub fn run_use_mob_action(
 #[allow(clippy::type_complexity)]
 pub fn end_use_mob_action(
     mut removed: RemovedComponents<UseMobAction>,
-    mut npcs: Query<(
-        Option<&NpcMobUse>,
-        &mut AutoAnimSequencer,
-        &mut AnimationController,
-    )>,
+    mut npcs: Query<(Option<&NpcMobUse>, &mut AutoAnimSequencer)>,
 ) {
     let _perf = perf_debug!();
     for entity in removed.read() {
-        let Ok((npc_mob_use, mut sequencer, mut controller)) = npcs.get_mut(entity) else {
+        let Ok((npc_mob_use, mut sequencer)) = npcs.get_mut(entity) else {
             continue;
         };
         // The action committed the mob use, the pose belongs to `NpcMobUse` now.
         if npc_mob_use.is_some() {
             continue;
         }
-        controller.set_root_motion(false);
+        sequencer.set_root_motion(false);
         queue_stand_animation(&mut sequencer);
     }
 }
@@ -478,7 +460,6 @@ pub fn release_mob_use(
     commands: &mut Commands,
     npc_entity: Entity,
     mob_use: Option<&NpcMobUse>,
-    controller: &mut AnimationController,
     sequencer: &mut AutoAnimSequencer,
 ) {
     let Some(mob_use) = mob_use else {
@@ -486,7 +467,7 @@ pub fn release_mob_use(
     };
     commands.entity(mob_use.mob).remove::<MobOccupant>();
     commands.entity(npc_entity).remove::<NpcMobUse>();
-    controller.set_root_motion(false);
+    sequencer.set_root_motion(false);
     queue_stand_animation(sequencer);
 }
 

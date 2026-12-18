@@ -5,7 +5,7 @@ use bevy::prelude::*;
 
 use crate::script::async_runtime::ScriptFlowRuntime;
 use zengin_world::{
-    AnimationController, AppState, DialogUiState, GameNpc, NpcAutoTalkOptions, PlayerCharacter,
+    AppState, AutoAnimSequencer, DialogUiState, GameNpc, NpcAutoTalkOptions, PlayerCharacter,
 };
 use zengin_world::{GameTime, advance_game_time};
 use zengin_world::{InventoryUiState, JournalUiState};
@@ -46,7 +46,7 @@ fn runtime_tick(time: Res<Time>, game_time: Res<GameTime>, worker: Res<ScriptFlo
 fn sync_runtime_state(
     worker: Res<ScriptFlowRuntime>,
     npcs: Query<&GameNpc>,
-    perceiving: Query<&GameNpc, With<AnimationController>>,
+    perceiving: Query<&GameNpc, With<AutoAnimSequencer>>,
     player: Query<&GameNpc, With<PlayerCharacter>>,
     auto_talk: Res<NpcAutoTalkOptions>,
     dialog: Res<DialogUiState>,

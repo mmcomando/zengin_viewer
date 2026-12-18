@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use bevy::prelude::*;
 
 use super::selection::{Selection, SelectionKind};
-use crate::AnimationController;
+use crate::AutoAnimSequencer;
 use crate::PlayerCharacter;
 use crate::SpawnFromSavedObject;
 use crate::animation::{AnimationState, AnimationTriggers, animation_ident_from_path};
@@ -44,7 +44,7 @@ pub type NpcHitQueryData = (
     &'static GlobalTransform,
     &'static NpcModel,
     Option<&'static NpcOverlay>,
-    Option<&'static mut AnimationController>,
+    Option<&'static mut AutoAnimSequencer>,
     Option<&'static NpcHitReaction>,
     Option<&'static AnimationState>,
     Has<NpcUnconsciousMarker>,
@@ -341,17 +341,17 @@ fn apply_damage_outcome_one(
 
 /// Whether the victim is in a parry pose and inside its block window.
 fn is_parrying(
-    controller: Option<&AnimationController>,
+    sequencer: Option<&AutoAnimSequencer>,
     state: Option<&AnimationState>,
     triggers: &AnimationTriggers,
 ) -> bool {
-    let (Some(controller), Some(state)) = (controller, state) else {
+    let (Some(sequencer), Some(state)) = (sequencer, state) else {
         return false;
     };
-    if !is_parade_animation(controller.current()) {
+    if !is_parade_animation(sequencer.current_animation()) {
         return false;
     }
-    let Some(path) = Handle::path(controller.current()) else {
+    let Some(path) = Handle::path(sequencer.current_animation()) else {
         return false;
     };
     let Some((scheme, animation)) = animation_ident_from_path(path.path()) else {
