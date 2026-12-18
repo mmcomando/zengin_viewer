@@ -10,10 +10,10 @@
     ZenginSpawnParticleEffect(effect: "FIRE_HOT", translation: (2.88, 0.02, 0.04), rotation: (0.0, 0.0, 0.0)),
     ZenginSpawnParticleEffect(effect: "FIRE_SMOKE", translation: (2.83, 0.7, -0.14), rotation: (0.0, 0.0, 0.0)),
     SetCameraLocation(
-        translation: (3.0, 1.2, 3.0),
+        translation: (3.0, 1.5, 3.0),
         rotation: (-8.0, 0.0, 0.0),
     ),
-    Wait(frame_dt: 90),
+    Wait(frame_dt: 170),
 
     // Assert
     TestScreenshot(path: "00_fireplace.png"),

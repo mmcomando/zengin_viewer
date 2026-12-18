@@ -4,13 +4,10 @@
 //! Only the sprite/box emitter properties are mapped; trails, marks, mesh
 //! emitters, pps splines and animated textures are reported as unimplemented.
 
-use std::{borrow::Cow, collections::HashMap};
+use std::collections::HashMap;
 
 use bevy::prelude::*;
-use bevy_hanabi::{
-    Attribute, BoxedModifier, ExprError, Modifier, ModifierContext, Module, RenderContext,
-    RenderModifier, ShaderWriter, prelude::*,
-};
+use bevy_hanabi::{Attribute, prelude::*};
 use input_core::Options;
 use zen_kit_rs::particle_definitions::{
     ParticleDefinitions as ZkParticleDefinitions, ParticleEffectDefinition,
@@ -274,95 +271,15 @@ fn build_effect(
                 })
                 .load(path),
         );
-        // Additive/multiplicative effects draw the texture's own color (e.g. the
-        // fire flame). Alpha-blended effects only take the texture's alpha mask:
-        // their RGB is dark (smoke), so modulating it would darken the scene.
-        effect = if matches!(
-            alpha_mode,
-            bevy_hanabi::AlphaMode::Add | bevy_hanabi::AlphaMode::Multiply
-        ) {
-            effect.render(ParticleTextureModifier::new(0))
-        } else {
-            effect.render(AlphaOnlyTextureModifier { texture_slot: 0 })
-        };
+        // The engine multiplies the texture's RGBA with the particle color for
+        // every blend mode; smoke relies on the texture's dark brown-gray RGB.
+        effect = effect.render(ParticleTextureModifier::new(0));
     }
 
     CachedEffect {
         handle: effects.add(effect),
         images,
         lifetime: lifetime_max,
-    }
-}
-
-/// Samples a particle texture and multiplies only the opacity by its alpha,
-/// keeping RGB from the authored particle color.
-///
-/// Gothic blend-mode pfx textures (e.g. `FIRESMOKE.TGA`) are dark gray-brown
-/// images with a real alpha mask. Hanabi has no built-in mapping for this and
-/// `Modulate` would multiply the dark RGB over the scene, showing each sprite
-/// as a dark square. `colorStart`/`colorEnd` already carry the intended tint.
-#[derive(Clone, Copy, Debug, Reflect)]
-struct AlphaOnlyTextureModifier {
-    texture_slot: u32,
-}
-
-impl Modifier for AlphaOnlyTextureModifier {
-    fn context(&self) -> ModifierContext {
-        ModifierContext::Render
-    }
-
-    fn as_render(&self) -> Option<&dyn RenderModifier> {
-        Some(self)
-    }
-
-    fn as_render_mut(&mut self) -> Option<&mut dyn RenderModifier> {
-        Some(self)
-    }
-
-    fn into_boxed_render(self: Box<Self>) -> Option<Box<dyn RenderModifier>> {
-        Some(self)
-    }
-
-    fn attributes(&self) -> Cow<'_, [Attribute]> {
-        Cow::Borrowed(&[])
-    }
-
-    fn boxed_clone(&self) -> BoxedModifier {
-        Box::new(*self)
-    }
-
-    fn apply(&self, _module: &mut Module, context: &mut ShaderWriter) -> Result<(), ExprError> {
-        Err(ExprError::InvalidModifierContext(
-            context.modifier_context(),
-            ModifierContext::Render,
-            "",
-        ))
-    }
-}
-
-impl RenderModifier for AlphaOnlyTextureModifier {
-    fn apply_render(
-        &self,
-        _module: &mut Module,
-        context: &mut RenderContext,
-    ) -> Result<(), ExprError> {
-        context.set_needs_uv();
-        let slot = self.texture_slot;
-        let code = format!(
-            "    // AlphaOnlyTextureModifier\n    \
-             var texColor{slot} = textureSample(material_texture_{slot}, material_sampler_{slot}, uv);\n    \
-             color.a = color.a * texColor{slot}.a;\n"
-        );
-        context.fragment_code += &code;
-        Ok(())
-    }
-
-    fn boxed_render_clone(&self) -> Box<dyn RenderModifier> {
-        Box::new(*self)
-    }
-
-    fn as_modifier(&self) -> &dyn Modifier {
-        self
     }
 }
 
