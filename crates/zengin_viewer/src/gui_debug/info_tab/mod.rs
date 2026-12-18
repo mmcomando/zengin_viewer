@@ -1,3 +1,4 @@
+use bevy::diagnostic::DiagnosticsStore;
 use bevy::ecs::system::{Local, SystemParam};
 use bevy::prelude::*;
 use bevy_egui::egui::{self, Ui};
@@ -18,8 +19,8 @@ use zengin_world::{QuickLoad, QuickSave};
 mod sections;
 
 use sections::{
-    debug_npc_section, gizmos_section, info_section, spawn_section, statistics_section,
-    teleport_section, visibility_section, world_section,
+    debug_npc_section, gizmos_section, info_section, performance_section, spawn_section,
+    statistics_section, teleport_section, visibility_section, world_section,
 };
 use zengin_world::TeleportToLocation;
 
@@ -32,6 +33,7 @@ pub(crate) struct InfoParams<'w, 's> {
     render_options: ResMut<'w, RenderOptions>,
     statistics: Res<'w, Statistics>,
     statistics_zengin: Res<'w, StatisticsZengin>,
+    diagnostics: Res<'w, DiagnosticsStore>,
     important_loaded: Res<'w, ImportantLoadedManager>,
     show_options: ResMut<'w, ShowOptions>,
     gizmos_options: ResMut<'w, GizmosOptions>,
@@ -66,6 +68,7 @@ pub(crate) fn info_tab_ui(ui: &mut Ui, info: &mut InfoParams) {
                 &info.important_loaded,
                 &mut info.refresh_statistics,
             );
+            performance_section(ui, &info.diagnostics);
             options_changed |=
                 visibility_section(ui, &mut info.show_options, &mut info.particle_options);
             gizmos_section(ui, &mut info.gizmos_options);

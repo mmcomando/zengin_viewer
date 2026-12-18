@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use bevy::dev_tools::fps_overlay::{FpsOverlayConfig, FpsOverlayPlugin, FrameTimeGraphConfig};
 use bevy::prelude::*;
+use bevy::render::diagnostic::RenderDiagnosticsPlugin;
 
 use crate::gui_debug::egui::GameDebugUI;
 use crate::gui_debug::gizmos::GizmosPlugin;
@@ -33,6 +34,12 @@ impl Plugin for GuiDebugPlugin {
         }
         app.add_plugins(StatisticsPlugin);
         if !renderless && !no_debug_gui {
+            // Enables per-pass CPU/GPU timing and pipeline statistics in
+            // `DiagnosticsStore` (`render/<pass>/elapsed_gpu`, ...). Bevy only
+            // registers it by default with `tracing-tracy`.
+            if !app.is_plugin_added::<RenderDiagnosticsPlugin>() {
+                app.add_plugins(RenderDiagnosticsPlugin);
+            }
             app.add_plugins(fps_overlay_plugin());
         }
     }

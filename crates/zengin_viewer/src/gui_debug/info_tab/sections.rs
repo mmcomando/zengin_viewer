@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+
+use bevy::diagnostic::{DiagnosticsStore, FrameTimeDiagnosticsPlugin};
 use bevy::prelude::*;
 use bevy_egui::egui::{self, Ui};
 
@@ -123,6 +126,122 @@ pub(super) fn statistics_section(
                     ui.end_row();
                 });
         });
+}
+
+/// Frame time, GPU pass timings and render-encode CPU time from `DiagnosticsStore`.
+pub(super) fn performance_section(ui: &mut Ui, diagnostics: &DiagnosticsStore) {
+    egui::CollapsingHeader::new("Performance")
+        .default_open(true)
+        .show(ui, |ui| {
+            let fps = diagnostics
+                .get(&FrameTimeDiagnosticsPlugin::FPS)
+                .and_then(|diagnostic| diagnostic.smoothed());
+            let frame_time = diagnostics
+                .get(&FrameTimeDiagnosticsPlugin::FRAME_TIME)
+                .and_then(|diagnostic| diagnostic.smoothed());
+            let passes = render_pass_timings(diagnostics);
+            let gpu_total: Option<f64> = passes
+                .iter()
+                .filter_map(|(_, gpu, _)| *gpu)
+                .reduce(|sum, value| sum + value);
+            let cpu_total: Option<f64> = passes
+                .iter()
+                .filter_map(|(_, _, cpu)| *cpu)
+                .reduce(|sum, value| sum + value);
+
+            egui::Grid::new("Grid Performance")
+                .num_columns(2)
+                .show(ui, |ui| {
+                    add_metric(ui, "FPS", fps, "");
+                    add_metric(ui, "Frame Time", frame_time, "ms");
+                    ui.label("GPU Render")
+                        .on_hover_text(
+                            "Sum of GPU timestamps of all recorded render passes. Close to Frame Time means GPU-bound.",
+                        );
+                    ui.label(format_metric(gpu_total, "ms"));
+                    ui.end_row();
+                    ui.label("CPU Render")
+                        .on_hover_text(
+                            "Sum of CPU time spent encoding render passes. Compare with Frame Time to spot CPU-bound frames.",
+                        );
+                    ui.label(format_metric(cpu_total, "ms"));
+                    ui.end_row();
+                });
+
+            if passes.is_empty() {
+                ui.label("No render pass timings (renderless or diagnostics disabled)");
+                return;
+            }
+            egui::Grid::new("Grid Render Passes")
+                .num_columns(3)
+                .striped(true)
+                .show(ui, |ui| {
+                    ui.strong("Pass");
+                    ui.strong("GPU ms");
+                    ui.strong("CPU ms");
+                    ui.end_row();
+                    for (name, gpu, cpu) in passes {
+                        ui.label(egui::RichText::new(name).monospace());
+                        ui.label(format_metric(gpu, ""));
+                        ui.label(format_metric(cpu, ""));
+                        ui.end_row();
+                    }
+                });
+        });
+}
+
+fn add_metric(ui: &mut Ui, label: &str, value: Option<f64>, unit: &str) {
+    ui.label(label);
+    ui.label(format_metric(value, unit));
+    ui.end_row();
+}
+
+fn format_metric(value: Option<f64>, unit: &str) -> String {
+    match value {
+        Some(value) if unit.is_empty() => format!("{value:.2}"),
+        Some(value) => format!("{value:.2} {unit}"),
+        None => "-".to_string(),
+    }
+}
+
+/// Collects the `render/<pass>/elapsed_{gpu,cpu}` diagnostics, sorted by GPU
+/// time descending.
+fn render_pass_timings(diagnostics: &DiagnosticsStore) -> Vec<(String, Option<f64>, Option<f64>)> {
+    let mut passes: HashMap<String, (Option<f64>, Option<f64>)> = HashMap::new();
+    for diagnostic in diagnostics.iter() {
+        let components: Vec<&str> = diagnostic.path().components().collect();
+        if components.first() != Some(&"render") || components.len() < 3 {
+            continue;
+        }
+        let Some(field) = components.last() else {
+            continue;
+        };
+        let Some(value) = diagnostic.smoothed().or_else(|| diagnostic.value()) else {
+            continue;
+        };
+        let entry = passes
+            .entry(components[1..components.len() - 1].join("/"))
+            .or_default();
+        match *field {
+            "elapsed_gpu" => entry.0 = Some(value),
+            "elapsed_cpu" => entry.1 = Some(value),
+            _ => {}
+        }
+    }
+    let mut passes: Vec<_> = passes
+        .into_iter()
+        .filter(|(_, (gpu, cpu))| gpu.is_some() || cpu.is_some())
+        .map(|(name, (gpu, cpu))| (name, gpu, cpu))
+        .collect();
+    passes.sort_by(|left, right| {
+        right
+            .1
+            .unwrap_or(0.0)
+            .partial_cmp(&left.1.unwrap_or(0.0))
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| left.0.cmp(&right.0))
+    });
+    passes
 }
 
 /// Visibility toggles for world entities, collapsed by default.
