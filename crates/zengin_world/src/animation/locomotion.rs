@@ -178,21 +178,24 @@ pub fn update_animations(
                     .translation()
                     .distance_squared(global_transform.translation())
                     < ANIMATION_UPDATE_DISTANCE_SQUARED;
-                let in_frustum = match aabb {
-                    Some(aabb) => {
-                        camera
-                            .0
-                            .intersects_obb(aabb, &global_transform.affine(), true, true)
+                if within_near {
+                    true
+                } else {
+                    match aabb {
+                        Some(aabb) => {
+                            camera
+                                .0
+                                .intersects_obb(aabb, &global_transform.affine(), true, true)
+                        }
+                        None => camera.0.intersects_sphere(
+                            &Sphere {
+                                center: global_transform.translation().into(),
+                                radius: 1.0,
+                            },
+                            true,
+                        ),
                     }
-                    None => camera.0.intersects_sphere(
-                        &Sphere {
-                            center: global_transform.translation().into(),
-                            radius: 1.0,
-                        },
-                        true,
-                    ),
-                };
-                within_near || in_frustum
+                }
             }
             (None, _) => true,
         };

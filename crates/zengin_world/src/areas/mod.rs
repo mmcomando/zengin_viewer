@@ -140,10 +140,23 @@ fn detect_area_transitions(
     mut entered: MessageWriter<AreaEntered>,
     mut left: MessageWriter<AreaLeft>,
     mut current: Local<HashSet<Entity>>,
+    mut nearby_npcs: Local<Vec<(Entity, Vec3)>>,
 ) {
     let player_position = players.iter().next().map(|(_, tr)| tr.translation);
     let range_squared = NPC_TOUCH_RANGE * NPC_TOUCH_RANGE;
+    nearby_npcs.clear();
+    for (subject, transform) in &npcs {
+        if let Some(origin) = player_position
+            && transform.translation.distance_squared(origin) > range_squared
+        {
+            continue;
+        }
+        nearby_npcs.push((subject, transform.translation));
+    }
     for (area_entity, area, subjects, mut occupants) in &mut areas {
+        if !subjects.player && !subjects.npc {
+            continue;
+        }
         current.clear();
         if subjects.player {
             for (subject, transform) in &players {
@@ -153,13 +166,8 @@ fn detect_area_transitions(
             }
         }
         if subjects.npc {
-            for (subject, transform) in &npcs {
-                if let Some(origin) = player_position
-                    && transform.translation.distance_squared(origin) > range_squared
-                {
-                    continue;
-                }
-                if area.contains(transform.translation) {
+            for &(subject, position) in &*nearby_npcs {
+                if area.contains(position) {
                     current.insert(subject);
                 }
             }

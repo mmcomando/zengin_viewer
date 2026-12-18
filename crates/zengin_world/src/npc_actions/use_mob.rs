@@ -566,12 +566,11 @@ fn select_mob(
         if occupant.is_some() {
             continue;
         }
-        let Some((use_pos, use_rot, position_tag, ready, attached)) =
+        let Some((use_pos, use_rot, position_tag, ready, attached, distance_squared)) =
             mob_use_transform(&pose, mob_tr, npc_pos, model.is_some() || hidden.is_some())
         else {
             continue;
         };
-        let distance_squared = use_pos.distance_squared(npc_pos);
         if distance_squared > MOB_SEARCH_RADIUS * MOB_SEARCH_RADIUS {
             continue;
         }
@@ -617,7 +616,7 @@ fn mob_choice(
     if occupant.is_some() {
         return None;
     }
-    let (use_pos, use_rot, position_tag, ready, attached) =
+    let (use_pos, use_rot, position_tag, ready, attached, distance_squared) =
         mob_use_transform(&pose, mob_tr, npc_pos, model.is_some() || hidden.is_some())?;
     Some(MobChoice {
         mob: mob_entity,
@@ -625,7 +624,7 @@ fn mob_choice(
         use_pos,
         use_rot,
         position_tag,
-        distance_squared: use_pos.distance_squared(npc_pos),
+        distance_squared,
         ready,
         attached,
         no_move: pose.no_move,
@@ -643,7 +642,7 @@ fn mob_use_transform(
     mob_tr: &GlobalTransform,
     npc_pos: Vec3,
     has_model: bool,
-) -> Option<(Vec3, Quat, Option<String>, bool, bool)> {
+) -> Option<(Vec3, Quat, Option<String>, bool, bool, f32)> {
     let Some(positions) = pose.positions.as_ref() else {
         // A model without extracted nodes is still loading; the npc waits at
         // the vob transform and attaches once the asset is scanned.
@@ -653,12 +652,20 @@ fn mob_use_transform(
             None,
             !has_model,
             false,
+            mob_tr.translation().distance_squared(npc_pos),
         ));
     };
     if positions.is_empty() {
-        return Some((mob_tr.translation(), mob_tr.rotation(), None, true, false));
+        return Some((
+            mob_tr.translation(),
+            mob_tr.rotation(),
+            None,
+            true,
+            false,
+            mob_tr.translation().distance_squared(npc_pos),
+        ));
     }
-    let mut best: Option<(GlobalTransform, Option<String>, f32)> = None;
+    let mut best: Option<(GlobalTransform, Option<&'static str>, f32)> = None;
     for position in positions {
         let world = mob_tr.mul_transform(position.transform);
         let distance_squared = world.translation().distance_squared(npc_pos);
@@ -666,15 +673,18 @@ fn mob_use_transform(
             .as_ref()
             .is_none_or(|(_, _, best_dist)| distance_squared < *best_dist)
         {
-            best = Some((
-                world,
-                position_tag(&position.name).map(str::to_string),
-                distance_squared,
-            ));
+            best = Some((world, position_tag(&position.name), distance_squared));
         }
     }
-    let (world, tag, _) = best?;
-    Some((world.translation(), world.rotation(), tag, true, true))
+    let (world, tag, distance_squared) = best?;
+    Some((
+        world.translation(),
+        world.rotation(),
+        tag.map(str::to_string),
+        true,
+        true,
+        distance_squared,
+    ))
 }
 
 /// `FRONT`/`BACK` animation suffix of a `ZS_POS*` node name.

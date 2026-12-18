@@ -49,16 +49,35 @@ pub use unconscious::{apply_unconscious_animation, restore_after_unconscious};
 pub struct SkeletalAnimations;
 
 fn update_mob_pose_offset(
-    skeletons: Query<(
-        Entity,
-        &AnimationState,
-        Option<&NpcMobUse>,
-        Option<&crate::npc_actions::MobUsePose>,
-    )>,
+    skeletons: Query<
+        (
+            Entity,
+            &AnimationState,
+            Option<&NpcMobUse>,
+            Option<&crate::npc_actions::MobUsePose>,
+        ),
+        Or<(With<NpcMobUse>, With<crate::npc_actions::MobUsePose>)>,
+    >,
+    mut removed_mob_use: RemovedComponents<NpcMobUse>,
+    states: Query<&AnimationState>,
     controllers: Query<&AnimationController>,
     bones: Query<&BoneAnimationData>,
     mut transition_offsets: Local<std::collections::HashMap<Entity, (Vec3, Vec3)>>,
 ) {
+    for entity in removed_mob_use.read() {
+        transition_offsets.remove(&entity);
+        let Ok(state) = states.get(entity) else {
+            continue;
+        };
+        let frame_state = &state.frame_state;
+        frame_state
+            .cancel_root_translation
+            .store(false, std::sync::atomic::Ordering::Release);
+        *frame_state
+            .pose_offset
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Vec3::ZERO;
+    }
     for (entity, state, mob_use, mob_use_pose) in &skeletons {
         let stored = mob_use.map_or(Vec3::ZERO, |mob_use| mob_use.pose_offset);
         // A seated/lying transition is authored from the `ZS_POS*` stand point

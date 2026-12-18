@@ -211,7 +211,7 @@ fn spawn_camera(mut commands: Commands) {
         // Msaa::Sample4,
         // TemporalAntiAliasing::default(),
         ScreenSpaceAmbientOcclusion {
-            quality_level: ScreenSpaceAmbientOcclusionQualityLevel::Ultra,
+            quality_level: ScreenSpaceAmbientOcclusionQualityLevel::High,
             ..default()
         },
         Camera3d::default(),

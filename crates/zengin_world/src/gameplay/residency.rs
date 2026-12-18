@@ -148,6 +148,17 @@ impl ResidencyCache {
 #[derive(Resource, Default)]
 pub(crate) struct EntityResidencyHandles(pub(crate) EntityHashMap<ResidencyHandle>);
 
+/// Marks entities whose [`StreamingProxy`] has been registered with the manager.
+/// The added-proxy query then only matches newly spawned archetypes instead of
+/// scanning every managed entity each frame.
+#[derive(Component)]
+struct StreamingProxySynced;
+
+/// Marks entities whose AABB-based radius has been sent to the manager, keeping
+/// the radius query off the static world entities each frame.
+#[derive(Component)]
+struct ResidencyRadiusSynced;
+
 pub(crate) const RESIDENCY_DESPAWN_SIGNIFICANCE: f32 = 250.0;
 pub(crate) const RESIDENCY_SPAWN_SIGNIFICANCE: f32 = RESIDENCY_DESPAWN_SIGNIFICANCE - 20.0;
 
@@ -224,10 +235,11 @@ fn sync_added_proxies(
     mut manager: ResMut<ResidencyManager>,
     mut cache: ResMut<ResidencyCache>,
     mut handles: ResMut<EntityResidencyHandles>,
-    added: Query<(Entity, &StreamingProxy, &RoughPositionXZ), Added<StreamingProxy>>,
+    added: Query<(Entity, &StreamingProxy, &RoughPositionXZ), Without<StreamingProxySynced>>,
 ) {
     let _perf = dev_util::perf_debug!();
     for (entity, proxy, position) in &added {
+        commands.entity(entity).try_insert(StreamingProxySynced);
         handles.0.insert(entity, proxy.handle);
         match manager.state(proxy.handle) {
             // The entity exists, so it replaces its cached object.
@@ -254,15 +266,14 @@ fn sync_added_proxies(
 
 #[allow(clippy::type_complexity)]
 fn sync_radius(
+    mut commands: Commands,
     mut manager: ResMut<ResidencyManager>,
-    changed: Query<
-        (&StreamingProxy, &Aabb, &Transform),
-        Or<(Added<Aabb>, Changed<Aabb>, Added<StreamingProxy>)>,
-    >,
+    changed: Query<(Entity, &StreamingProxy, &Aabb, &Transform), Without<ResidencyRadiusSynced>>,
 ) {
     let _perf = dev_util::perf_debug!();
-    for (proxy, aabb, transform) in &changed {
+    for (entity, proxy, aabb, transform) in &changed {
         manager.set_radius(proxy.handle, aabb_radius(aabb, transform));
+        commands.entity(entity).try_insert(ResidencyRadiusSynced);
     }
 }
 
@@ -289,6 +300,7 @@ fn aabb_radius(aabb: &Aabb, transform: &Transform) -> f32 {
 }
 
 fn cleanup_despawned_entities(
+    mut commands: Commands,
     mut removed: RemovedComponents<StreamingProxy>,
     mut manager: ResMut<ResidencyManager>,
     mut cache: ResMut<ResidencyCache>,
@@ -297,6 +309,10 @@ fn cleanup_despawned_entities(
 ) {
     let _perf = dev_util::perf_debug!();
     for entity in removed.read() {
+        commands
+            .entity(entity)
+            .try_remove::<StreamingProxySynced>()
+            .try_remove::<ResidencyRadiusSynced>();
         let Some(handle) = handles.0.remove(&entity) else {
             continue;
         };
