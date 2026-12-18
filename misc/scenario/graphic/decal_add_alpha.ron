@@ -1,0 +1,25 @@
+[
+    // Setup
+    IncludeScenario(path: "/common/test_room_free_camera"),
+    TeleportPlayer(translation: (20.0, 0.0, -20.0), rotation: (0.0, 0.0, 0.0)),
+    PlaceCube(
+        translation: (0.0, 1.6, -0.25),
+        rotation: (0.0, 0.0, 0.0),
+        size: (3.0, 3.0, 0.5),
+        color: (red: 0.02, green: 0.02, blue: 0.02),
+    ),
+    ZenginSpawnDecal(
+        texture: "OWDISPIDERWEB.TGA",
+        translation: (0.0, 1.6, 0.0),
+        rotation: (0.0, 0.0, 0.0),
+        dimension: (2.0, 2.0),
+        alpha_func: "add",
+    ),
+    SetCameraLocation(translation: (0.0, 1.6, 3.0), rotation: (0.0, 0.0, 0.0)),
+    Wait(frame_dt: 90),
+
+    // Assert
+    TestScreenshot(path: "00_decal_add_alpha.png"),
+
+    ExitGame,
+]

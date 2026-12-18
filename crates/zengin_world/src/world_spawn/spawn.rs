@@ -539,36 +539,22 @@ pub(crate) fn spawn_decal(
 
 /// Builds the material for a decal quad.
 ///
-/// Additive decals go through an emissive texture on a lit material: Bevy's
-/// unlit path outputs `base_color * texture`, which is dark for an additive
-/// flare texture, while emissive is added on top of lighting and blends
-/// additively. Specular is disabled so the quad itself never shows as a slab.
+/// Bevy's unlit path outputs `base_color * base_color_texture`, and the
+/// additive/multiply alpha modes premultiply that RGB by the output alpha
+/// (`alpha * texture.a`), so transparent texels with non-black RGB stay
+/// invisible.
 fn decal_material(
     texture: Handle<Image>,
     alpha: f32,
     alpha_func: zen_kit_rs::misc::AlphaFunction,
     two_sided: bool,
 ) -> StandardMaterial {
-    let alpha_mode = decal_alpha_mode(alpha_func);
-    let additive = matches!(alpha_mode, AlphaMode::Add);
     StandardMaterial {
-        base_color: if additive {
-            Color::BLACK
-        } else {
-            Color::srgba(1.0, 1.0, 1.0, alpha)
-        },
-        base_color_texture: (!additive).then(|| texture.clone()),
-        emissive: if additive {
-            LinearRgba::rgb(alpha, alpha, alpha)
-        } else {
-            LinearRgba::BLACK
-        },
-        emissive_texture: additive.then_some(texture),
-        alpha_mode,
-        unlit: !additive,
+        base_color: Color::srgba(1.0, 1.0, 1.0, alpha),
+        base_color_texture: Some(texture),
+        alpha_mode: decal_alpha_mode(alpha_func),
+        unlit: true,
         cull_mode: (!two_sided).then_some(Face::Back),
-        reflectance: 0.0,
-        perceptual_roughness: 1.0,
         ..default()
     }
 }
@@ -1704,6 +1690,15 @@ pub(crate) fn spawn_item_entities(
 mod tests {
     use super::*;
     use zen_kit_rs::misc::AlphaFunction;
+
+    #[test]
+    fn additive_decal_material_keeps_texture_alpha_in_the_unlit_path() {
+        let material = decal_material(Handle::default(), 1.0, AlphaFunction::ADD, true);
+        assert!(material.unlit);
+        assert!(material.base_color_texture.is_some());
+        assert!(material.emissive_texture.is_none());
+        assert!(matches!(material.alpha_mode, AlphaMode::Add));
+    }
 
     #[test]
     fn decal_alpha_modes_match_the_authored_blend_functions() {

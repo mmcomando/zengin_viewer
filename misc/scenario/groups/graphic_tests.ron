@@ -2,4 +2,5 @@
     "graphic/fireplace.ron",
     "graphic/particle_gallery.ron",
     "graphic/decals.ron",
+    "graphic/decal_add_alpha.ron",
 ]
