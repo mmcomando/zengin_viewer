@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use avian3d::prelude::*;
 use bevy::camera::primitives::{Aabb, MeshAabb};
 use bevy::camera::visibility::NoAutoAabb;
+use bevy::light::NotShadowCaster;
 use bevy::mesh::skinning::{SkinnedMesh, SkinnedMeshInverseBindposes};
 use bevy::prelude::*;
 
@@ -38,6 +39,10 @@ pub const WAYPOINT: u32 = 1 << 6;
 /// Margin added to a static culling [`Aabb`] of a skinned mesh, in meters, so
 /// animated limbs are not culled near the screen edge.
 pub const SKINNED_MESH_BOUNDS_MARGIN: f32 = 2.0;
+
+/// Models whose bounding sphere radius is below this (in meters) skip the
+/// shadow pass, to reduce number of objects drawing shadows.
+const NO_SHADOW_CASTER_MODEL_RADIUS: f32 = 0.2;
 
 /// Adding this component will spawn child entities with 3d meshes contained in `model_handle`
 #[derive(Component, Default)]
@@ -145,6 +150,25 @@ pub fn convert_zengin_model_to_entities(
                     )
                 },
             );
+        let model_bounds = model
+            .sub_meshes
+            .iter()
+            .filter_map(|sub_mesh| {
+                sub_mesh
+                    .mesh
+                    .get_aabb()
+                    .map(|aabb| transform_aabb(&aabb, &sub_mesh.transform))
+            })
+            .fold(None, |acc: Option<Aabb>, sub_aabb| {
+                Some(acc.map_or(sub_aabb, |aabb| {
+                    Aabb::from_min_max(
+                        sub_aabb.min().min(aabb.min()).into(),
+                        sub_aabb.max().max(aabb.max()).into(),
+                    )
+                }))
+            });
+        let casts_shadow =
+            model_bounds.is_none_or(|aabb| aabb_radius(&aabb) >= NO_SHADOW_CASTER_MODEL_RADIUS);
         // Skinned poses can leave the bind-pose bounds. A static, expanded box
         // avoids Bevy recomputing skinned bounds from all joints every frame.
         let skinned_aabb = Aabb::from_min_max(
@@ -189,6 +213,10 @@ pub fn convert_zengin_model_to_entities(
                 Mesh3d(mesh_handle),
                 MeshMaterial3d(material_handle),
             ));
+
+            if !casts_shadow {
+                sub_entity.insert(NotShadowCaster);
+            }
 
             if let Some(collider) = collider {
                 sub_entity.insert((
@@ -247,6 +275,12 @@ fn attach_child_or_despawn(commands: &mut Commands, parent: Entity, child: Entit
 /// `Mdl_SetVisualBody` texture variation lookup.
 fn texture_with_variation(texture: &str, variant: i32) -> String {
     texture.replace("_V0", &format!("_V{variant}"))
+}
+
+/// Radius of the smallest origin-centred sphere containing the AABB.
+fn aabb_radius(aabb: &Aabb) -> f32 {
+    let corner = aabb.min().abs().max(aabb.max().abs());
+    Vec3::from(corner).length()
 }
 
 /// Transforms a local mesh AABB into model space.

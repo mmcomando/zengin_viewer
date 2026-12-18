@@ -1,5 +1,6 @@
 use super::*;
 
+use bevy::light::NotShadowCaster;
 use bevy::render::render_resource::Face;
 use dev_util::{
     ObjectLoadingMarker, ResidencyHandle, ResidencyManager, RoughPositionXZ, StreamingProxy,
@@ -527,6 +528,7 @@ pub(crate) fn spawn_decal(
                 crate::DecalMarker,
                 Mesh3d(mesh),
                 MeshMaterial3d(material),
+                NotShadowCaster,
                 Visibility::default(),
                 Transform::from_translation(decal.position + normal * 0.01)
                     .with_rotation(decal.rotation),
@@ -621,6 +623,7 @@ pub fn spawn_debug_decal(
         crate::DecalMarker,
         Mesh3d(mesh),
         MeshMaterial3d(material),
+        NotShadowCaster,
         Visibility::default(),
         Transform::from_translation(translation + normal * 0.01).with_rotation(rotation),
     ));

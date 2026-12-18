@@ -1,5 +1,6 @@
 use super::*;
 
+use bevy::light::NotShadowCaster;
 use dev_util::{ObjectLoadingMarker, RoughPositionXZ, StreamingProxy};
 
 use crate::{DYNAMIC_OBJECT, STATIC_OBJECT};
@@ -57,6 +58,7 @@ fn spawn_fall_guard(
         Name::new("WorldFallGuard"),
         Mesh3d(mesh),
         MeshMaterial3d(material),
+        NotShadowCaster,
         RigidBody::Static,
         Collider::cuboid(size.x, size.y, size.z),
         CollisionLayers::from_bits(STATIC_OBJECT, DYNAMIC_OBJECT),
